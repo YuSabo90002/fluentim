@@ -1,7 +1,7 @@
 {
-  description = "Sweet IME: Japanese input method (fcitx5 addon on Linux)";
+  description = "sekkai: implicit-commit Japanese input method (fcitx5 addon on Linux), derived from Sweet IME";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193";
 
   outputs =
     { self, nixpkgs }:
@@ -14,17 +14,17 @@
     in
     {
       packages = forAllSystems (pkgs: rec {
-        sweet-ime = pkgs.callPackage ./nix/package.nix { };
-        default = sweet-ime;
+        sekkai = pkgs.callPackage ./nix/package.nix { };
+        default = sekkai;
       });
 
       overlays.default = final: _prev: {
-        sweet-ime = final.callPackage ./nix/package.nix { };
+        sekkai = final.callPackage ./nix/package.nix { };
       };
 
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.sweet-ime ];
+          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.sekkai ];
           packages = [
             pkgs.rust-analyzer
             pkgs.clippy
@@ -35,7 +35,6 @@
               p.pygobject3
             ]))
           ];
-          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (import ./nix/gui-libs.nix pkgs);
           SWEET_TEST_DBUS_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
           FCITX_ADDON_DIRS = "${pkgs.fcitx5}/lib/fcitx5";
           XDG_DATA_DIRS = "${pkgs.fcitx5}/share:/usr/local/share:/usr/share";

@@ -7,7 +7,7 @@
 //! candidate page) through the getters; returned strings stay valid until
 //! the next call on the same context.
 //!
-//! Live conversion is refined by the neural reranker on a worker thread.
+//! Live conversion runs on a worker thread (the neural reranker is not used).
 //! When a result is ready, the notify callback is called on the worker
 //! thread; the frontend then calls `sweet_apply_live` on its main thread.
 
@@ -39,10 +39,10 @@ pub const RESULT_MODE_CHANGED: u32 = 2;
 /// Where the system dictionary is looked up, first match wins.
 fn dictionary_paths() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    if let Ok(p) = std::env::var("SWEET_IME_DICT") {
+    if let Ok(p) = std::env::var("SEKKAI_DICT") {
         v.push(PathBuf::from(p));
     }
-    if let Some(dir) = option_env!("SWEET_IME_DATADIR") {
+    if let Some(dir) = option_env!("SEKKAI_DATADIR") {
         v.push(PathBuf::from(dir).join("system.dict"));
     }
     if let Some(d) = paths::data_dir() {
@@ -51,7 +51,7 @@ fn dictionary_paths() -> Vec<PathBuf> {
     let dirs =
         std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     for d in dirs.split(':').filter(|d| !d.is_empty()) {
-        v.push(PathBuf::from(d).join("sweet-ime").join("system.dict"));
+        v.push(PathBuf::from(d).join("sekkai").join("system.dict"));
     }
     v
 }
@@ -60,29 +60,12 @@ fn dictionary_paths() -> Vec<PathBuf> {
 pub fn converter() -> Option<&'static Converter> {
     static CONV: OnceLock<Option<Converter>> = OnceLock::new();
     CONV.get_or_init(|| {
-        let conv = dictionary_paths()
+        dictionary_paths()
             .into_iter()
             .find_map(|p| Dictionary::open(&p).ok())
-            .map(Converter::new)?;
-        let conv = paths::with_user_data(conv);
-        Some(match load_zenz() {
-            Some(r) => conv.with_reranker(Box::new(r)),
-            None => conv,
-        })
+            .map(Converter::new)
     })
     .as_ref()
-}
-
-/// Optional neural reranker (not bundled; see `get-zenz.sh`).
-fn load_zenz() -> Option<sweet_zenz::ZenzReranker> {
-    let mut v = Vec::new();
-    if let Ok(p) = std::env::var("SWEET_IME_ZENZ") {
-        v.push(PathBuf::from(p));
-    }
-    v.extend(paths::zenz_file());
-    v.into_iter()
-        .find_map(|p| sweet_zenz::Zenz::load(&p).ok())
-        .map(sweet_zenz::ZenzReranker::new)
 }
 
 fn settings_stamp() -> [Option<SystemTime>; 3] {
@@ -405,7 +388,7 @@ mod tests {
         if !std::path::Path::new(dict).exists() {
             return;
         }
-        unsafe { std::env::set_var("SWEET_IME_DICT", dict) };
+        unsafe { std::env::set_var("SEKKAI_DICT", dict) };
         let mut c = SweetContext::new();
         c.session.options.live_conversion = false;
         c.session.options.suggestions = false;

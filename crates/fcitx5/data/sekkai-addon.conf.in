@@ -1,12 +1,12 @@
 [Addon]
-Name=Sweet IME
-Name[ja]=Sweet IME
+Name=sekkai
+Name[ja]=sekkai
 Category=InputMethod
 Version=@PROJECT_VERSION@
-Library=sweetime
+Library=sekkai
 Type=SharedLibrary
 OnDemand=True
-Configurable=True
+Configurable=False
 
 [Addon/Dependencies]
 0=core:5.0.0

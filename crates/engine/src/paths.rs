@@ -1,43 +1,31 @@
-//! Per-user file locations shared by the text service and the settings app.
+//! Per-user file locations (XDG base directories, Linux only).
+//!
+//! Everything lives under `sekkai`, never under Sweet IME's own directories,
+//! so sekkai and Sweet IME can be installed side by side.
 
 use std::path::PathBuf;
 
-#[cfg(windows)]
-fn env_dir(var: &str) -> Option<PathBuf> {
-    std::env::var_os(var).map(|d| PathBuf::from(d).join("SweetIME"))
-}
+/// Name of the per-user directory under the XDG base directories.
+const APP_DIR: &str = "sekkai";
 
-/// `$var/sweet-ime`, or `$HOME/<fallback>/sweet-ime` (XDG base directories).
-#[cfg(not(any(windows, target_os = "macos")))]
+/// `$var/sekkai`, or `$HOME/<fallback>/sekkai` when `$var` is unset or relative.
 fn xdg_dir(var: &str, fallback: &str) -> Option<PathBuf> {
     let base = std::env::var_os(var)
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(fallback)))?;
-    Some(base.join("sweet-ime"))
+    Some(base.join(APP_DIR))
 }
 
-/// Settings directory: `%APPDATA%\SweetIME` on Windows,
-/// `~/Library/Application Support/SweetIME` on macOS, XDG elsewhere.
+/// Settings directory: `$XDG_CONFIG_HOME/sekkai` (default `~/.config/sekkai`).
 pub fn config_dir() -> Option<PathBuf> {
-    #[cfg(windows)]
-    return env_dir("APPDATA");
-    #[cfg(target_os = "macos")]
-    return std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join("Library/Application Support/SweetIME"));
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return xdg_dir("XDG_CONFIG_HOME", ".config");
+    xdg_dir("XDG_CONFIG_HOME", ".config")
 }
 
 /// Directory for large per-user data (the neural model):
-/// `%LOCALAPPDATA%\SweetIME` on Windows, the settings directory on macOS, XDG elsewhere.
+/// `$XDG_DATA_HOME/sekkai` (default `~/.local/share/sekkai`).
 pub fn data_dir() -> Option<PathBuf> {
-    #[cfg(windows)]
-    return env_dir("LOCALAPPDATA");
-    #[cfg(target_os = "macos")]
-    return config_dir();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return xdg_dir("XDG_DATA_HOME", ".local/share");
+    xdg_dir("XDG_DATA_HOME", ".local/share")
 }
 
 /// Settings file (`key = value` lines, see `Options`).
@@ -99,30 +87,6 @@ pub fn save_saved_user_themes(themes: &[crate::theme::SavedUserTheme]) -> std::i
         return Err(e);
     }
     Ok(())
-}
-
-/// The Windows candidate window's font family, one name per file.
-#[cfg(windows)]
-pub fn candidate_font_file() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("candidate-font.txt"))
-}
-
-#[cfg(windows)]
-pub fn load_candidate_font() -> String {
-    candidate_font_file()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|text| text.lines().next().map(str::trim).map(str::to_owned))
-        .unwrap_or_default()
-}
-
-#[cfg(windows)]
-pub fn save_candidate_font(family: &str) -> std::io::Result<()> {
-    let path =
-        candidate_font_file().ok_or_else(|| std::io::Error::other("no settings directory"))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(path, family)
 }
 
 /// Learning history.

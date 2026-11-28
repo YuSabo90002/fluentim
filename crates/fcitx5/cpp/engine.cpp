@@ -1,17 +1,13 @@
-// Sweet IME input method engine for fcitx5.
+// sekkai input method engine for fcitx5 (derived from Sweet IME).
 //
 // A thin frontend: key events go to the Rust engine (sweet_ime.h), and the
 // resulting commit text, preedit and candidate page are shown through
 // fcitx5's input panel. Candidate windows are drawn by fcitx5 (classicui on
 // Wayland compositors with input-method-v2, such as niri).
 
-#include <fcitx-config/configuration.h>
-#include <fcitx-config/iniparser.h>
-#include <fcitx-config/rawconfig.h>
 #include <fcitx-utils/eventdispatcher.h>
 #include <fcitx-utils/key.h>
 #include <fcitx-utils/log.h>
-#include <fcitx-utils/misc.h>
 #include <fcitx-utils/utf8.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addoninstance.h>
@@ -32,19 +28,11 @@
 
 #include "sweet_ime.h"
 
-#ifndef SWEET_SETTINGS_PATH
-#define SWEET_SETTINGS_PATH "sweet-settings"
-#endif
-
 namespace {
 
-FCITX_DEFINE_LOG_CATEGORY(sweet_log, "sweetime");
+FCITX_DEFINE_LOG_CATEGORY(sweet_log, "sekkai");
 #define SWEET_DEBUG() FCITX_LOGC(sweet_log, Debug)
 #define SWEET_WARN() FCITX_LOGC(sweet_log, Warn)
-
-FCITX_CONFIGURATION(
-    SweetConfig,
-    fcitx::ExternalOption settings{this, "Settings", "Sweet IME の設定", "fcitx://config/addon/sweetime/settings"};);
 
 class SweetEngine;
 
@@ -75,9 +63,9 @@ public:
         : instance_(instance),
           factory_([this](fcitx::InputContext &ic) { return new SweetState(this, ic); }) {
         if (!sweet_init()) {
-            SWEET_WARN() << "system.dict not found; Sweet IME will pass keys through";
+            SWEET_WARN() << "system.dict not found; sekkai will pass keys through";
         }
-        instance_->inputContextManager().registerProperty("sweetimeState", &factory_);
+        instance_->inputContextManager().registerProperty("sekkaiState", &factory_);
         dispatcher_.attach(&instance_->eventLoop());
     }
 
@@ -152,14 +140,6 @@ public:
         return sweet_is_open(state(&ic)->ctx()) ? "あ" : "A";
     }
 
-    const fcitx::Configuration *getConfig() const override { return &config_; }
-
-    void setSubConfig(const std::string &path, const fcitx::RawConfig &) override {
-        if (path == "settings") {
-            launchSettings();
-        }
-    }
-
     /// A candidate was clicked (absolute index).
     void selectCandidate(fcitx::InputContext *ic, uint32_t index) {
         auto *ctx = state(ic)->ctx();
@@ -210,14 +190,9 @@ private:
 
     void updateUI(fcitx::InputContext *ic, SweetContext *ctx);
 
-    static void launchSettings() {
-        fcitx::startProcess({SWEET_SETTINGS_PATH});
-    }
-
     fcitx::Instance *instance_;
     fcitx::FactoryFor<SweetState> factory_;
     fcitx::EventDispatcher dispatcher_;
-    SweetConfig config_;
 };
 
 SweetState::SweetState(SweetEngine *engine, fcitx::InputContext &ic)
