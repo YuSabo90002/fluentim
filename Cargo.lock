@@ -243,8 +243,10 @@ dependencies = [
 name = "sweet-fcitx5"
 version = "0.8.6"
 dependencies = [
+ "anyhow",
+ "sekkai-input",
+ "sekkai-rule",
  "sweet-engine",
- "sweet-zenz",
 ]
 
 [[package]]

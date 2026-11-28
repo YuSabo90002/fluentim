@@ -1,14 +1,14 @@
 // sekkai input method engine for fcitx5 (derived from Sweet IME).
 //
-// A thin frontend: key events go to the Rust engine (sweet_ime.h), and the
-// resulting commit text, preedit and candidate page are shown through
-// fcitx5's input panel. Candidate windows are drawn by fcitx5 (classicui on
-// Wayland compositors with input-method-v2, such as niri).
+// A thin frontend: key events go to the Rust input machine (sweet_ime.h),
+// and the resulting commit text and preedit are shown through fcitx5's input
+// panel. Judgments come back from a worker thread through onLiveReady ->
+// EventDispatcher::schedule -> applyLive -> sweet_apply_live -> updateUI.
+// The document's surrounding text is neither read nor rewritten.
 
 #include <fcitx-utils/eventdispatcher.h>
 #include <fcitx-utils/key.h>
 #include <fcitx-utils/log.h>
-#include <fcitx-utils/utf8.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addoninstance.h>
 #include <fcitx/addonmanager.h>
@@ -36,7 +36,7 @@ FCITX_DEFINE_LOG_CATEGORY(sweet_log, "sekkai");
 
 class SweetEngine;
 
-/// Identifies an input context for the live-conversion callback, which
+/// Identifies an input context for the judgment callback, which
 /// runs on a worker thread and may outlive the context.
 struct NotifyTarget {
     SweetEngine *engine;
@@ -63,7 +63,7 @@ public:
         : instance_(instance),
           factory_([this](fcitx::InputContext &ic) { return new SweetState(this, ic); }) {
         if (!sweet_init()) {
-            SWEET_WARN() << "system.dict not found; sekkai will pass keys through";
+            SWEET_WARN() << "system.dict or the zenz model not found; sekkai will pass keys through";
         }
         instance_->inputContextManager().registerProperty("sekkaiState", &factory_);
         dispatcher_.attach(&instance_->eventLoop());
@@ -77,8 +77,6 @@ public:
         }
         auto *ic = event.inputContext();
         auto *ctx = state(ic)->ctx();
-        // Not normalized: normalize() drops Shift from Shift+letter, which
-        // starts a temporary English word.
         const fcitx::Key key = event.rawKey();
         const auto states = key.states();
         if (states.test(fcitx::KeyState::Super)) {
@@ -96,11 +94,13 @@ public:
         }
         const uint32_t sym = static_cast<uint32_t>(key.sym());
         const uint32_t unicode = fcitx::Key::keySymToUnicode(key.sym());
-        if (!sweet_is_active(ctx)) {
-            setLeftContext(ic, ctx);
-        }
-        const uint32_t r = sweet_process_key(ctx, sym, unicode, mods, allowCloud(ic));
+        const uint32_t r = sweet_process_key(ctx, sym, unicode, mods);
         if (!(r & SWEET_RESULT_CONSUMED)) {
+            // The key goes to the application; anything flushed by it (Enter
+            // with a preedit) is committed first.
+            if (sweet_commit_text(ctx)[0] != '\0') {
+                updateUI(ic, ctx);
+            }
             return;
         }
         event.filterAndAccept();
@@ -148,7 +148,7 @@ public:
         }
     }
 
-    /// Worker thread: a refined live conversion is ready.
+    /// Worker thread: a judgment is ready.
     static void onLiveReady(void *user) {
         auto target = *static_cast<NotifyTarget *>(user);
         target.engine->dispatcher_.schedule([target]() { target.engine->applyLive(target.uuid); });
@@ -157,35 +157,15 @@ public:
 private:
     SweetState *state(fcitx::InputContext *ic) { return ic->propertyFor(&factory_); }
 
-    static bool allowCloud(fcitx::InputContext *ic) {
-        const auto flags = ic->capabilityFlags();
-        return !flags.test(fcitx::CapabilityFlag::Password) &&
-               !flags.test(fcitx::CapabilityFlag::Sensitive);
-    }
-
     void applyLive(const fcitx::ICUUID &uuid) {
         auto *ic = instance_->inputContextManager().findByUUID(uuid);
         if (!ic || instance_->inputMethodEngine(ic) != this) {
             return;
         }
         auto *ctx = state(ic)->ctx();
-        if (sweet_apply_live(ctx, allowCloud(ic))) {
+        if (sweet_apply_live(ctx)) {
             updateUI(ic, ctx);
         }
-    }
-
-    void setLeftContext(fcitx::InputContext *ic, SweetContext *ctx) {
-        std::string left;
-        if (ic->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText) && ic->surroundingText().isValid()) {
-            const auto &st = ic->surroundingText();
-            const std::string &text = st.text();
-            const auto len = fcitx::utf8::length(text);
-            if (len != fcitx::utf8::INVALID_LENGTH && st.cursor() <= len) {
-                auto end = fcitx::utf8::nextNChar(text.begin(), st.cursor());
-                left.assign(text.begin(), end);
-            }
-        }
-        sweet_set_left_context(ctx, left.c_str());
     }
 
     void updateUI(fcitx::InputContext *ic, SweetContext *ctx);
@@ -229,10 +209,14 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
         if (start > end || end > pre.size()) {
             continue;
         }
+        // Every span is underlined; the state is shown by the characters
+        // (decided: kanji and kana, held: hiragana), never by marks.
+        // DontCommit: on focus out fcitx5 must not commit the shown preedit
+        // itself; deactivate() flushes it through the machine (sekkai M001
+        // E8: unresolved romaji resolves by the last rule, nothing twice).
+        (void)attr;
         fcitx::TextFormatFlags fmt = fcitx::TextFormatFlag::Underline;
-        if (attr == SWEET_SPAN_FOCUSED) {
-            fmt |= fcitx::TextFormatFlag::HighLight;
-        }
+        fmt |= fcitx::TextFormatFlag::DontCommit;
         text.append(pre.substr(start, end - start), fmt);
     }
     text.setCursor(static_cast<int>(sweet_preedit_caret(ctx)));

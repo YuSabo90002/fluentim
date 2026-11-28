@@ -3,11 +3,16 @@ name = "sweet-fcitx5"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "C ABI over the Sweet IME engine for the fcitx5 addon"
+description = "C ABI over the sekkai implicit-commit input machine for the fcitx5 addon"
 
 [lib]
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 sweet-engine = { path = "../engine" }
-sweet-zenz = { path = "../zenz" }
+sekkai-rule = { path = "../rule" }
+sekkai-input = { path = "../input" }
+
+[dev-dependencies]
+# Only to name `anyhow::Result` in the mock `sekkai_rule::Judge` of the worker tests.
+anyhow.workspace = true

@@ -40,6 +40,8 @@ nix build .#default        # = .#sekkai
 
 NixOS では flake の input にして、fcitx5 の addon に `packages.<system>.sekkai`（または `overlays.default` の `sekkai`）を足し、fcitx5 を再起動して入力メソッド `sekkai` を有効にします。
 
+導入の詳しい手順（NixOS の設定例・`nix profile install`・fcitx5 での有効化）と、Hyprland（text-input-v3）と X11 のアプリでの確認の手順は、[確認手順書（docs/walkthrough.md）](docs/walkthrough.md)にあります。
+
 出力の配置は `bash scripts/check-nix-output.sh "$(nix build --no-link --print-out-paths .#default)"` で確かめられます。出典の記録は `bash scripts/check-provenance.sh` で確かめられます。
 
 ## 出典とライセンス
