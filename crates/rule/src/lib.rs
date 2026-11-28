@@ -12,15 +12,34 @@
 //!   tacitype `src/sim/mod.rs` `judge_and_flush`, plus `PERIODS` and `COMMAS`. The
 //!   number of decided-input segments to the right is counted by the caller and passed
 //!   in (sekkai M001 SC7); the gold-boundary state of tacitype stays in tacitype.
+//!
+//! Added in sekkai M005 (the existing names and the [`RuleConfig`] defaults do not
+//! change):
+//!
+//! - [`punct`]: the punctuation set [`PUNCT`] (sekkai M005 E10) and [`attach_punct`],
+//!   which attaches punctuation to the preceding segment so it is not counted as a
+//!   segment of its own (sekkai M005 SC7, E9).
+//! - [`stable`]: boundary stability K, [`bound`], [`carry_survival`] and
+//!   [`stable_counts`]; `stable:1` counts the same as `eng` (sekkai M005 E2).
+//! - [`values`]: the value checks shared by the tacitype CLI and settings and the
+//!   sekkai config.txt (hold `1..=4`, K at least 1, `punct`, nats).
+//!
+//! None of these modules reads or writes files, the network or processes.
 
 pub mod engine;
 pub mod logic;
+pub mod punct;
 pub mod rule;
+pub mod stable;
+pub mod values;
 
 pub use engine::{Engine, EngineOptions, EngineStats, FixedSpan, Judge, Request, Response, SegmentView, SpanCandidate};
 pub use rule::{
     COMMAS, Conditions, Counting, HoldReason, PERIODS, RuleConfig, flush_count, hold_reasons, is_period, right_counts,
 };
+pub use punct::{Attached, PUNCT, Punct, attach_punct, is_punct, parse_punct};
+pub use stable::{Bound, bound, carry_survival, stable_counts};
+pub use values::{HOLD_MAX, check_hold, check_nats, parse_stable_k};
 
 /// `Engine` moves to the IME's worker thread (sekkai M001 SC7).
 const _: () = {
