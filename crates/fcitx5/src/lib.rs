@@ -12,6 +12,12 @@
 //! then calls `sweet_apply_live` on its main thread, which applies it with
 //! [`InputMachine::apply_judgment`] (a result for an older reading is dropped).
 //!
+//! The zenz model is xsmall at start; [`select_model`] switches it without
+//! blocking the main loop (sekkai M005 SC4). A result judged by the model in
+//! use before a switch is dropped in `sweet_apply_live` and the reading is
+//! judged again, so every judgment applied after the switch is the new
+//! model's.
+//!
 //! The left context is the machine's own commit log; the document's
 //! surrounding text is neither read nor rewritten. This crate writes no files
 //! (sekkai M001 N4) and prints only the asset loading result to stderr.
@@ -44,7 +50,32 @@ pub const RESULT_MODE_CHANGED: u32 = 2;
 /// highlight; the state is shown by the characters, sekkai M001 SC4).
 const SPAN_INPUT: u32 = 0;
 
-const MODEL_DIR: &str = "zenz-v3.1-xsmall";
+/// The zenz v3.1 model the judge uses. xsmall is the default; small is
+/// installed beside it and chosen through [`select_model`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ZenzModel {
+    #[default]
+    Xsmall,
+    Small,
+}
+
+impl ZenzModel {
+    /// The model's directory under the data directories.
+    pub fn dir_name(self) -> &'static str {
+        match self {
+            ZenzModel::Xsmall => "zenz-v3.1-xsmall",
+            ZenzModel::Small => "zenz-v3.1-small",
+        }
+    }
+
+    /// The model's name in settings and log lines.
+    pub fn key(self) -> &'static str {
+        match self {
+            ZenzModel::Xsmall => "xsmall",
+            ZenzModel::Small => "small",
+        }
+    }
+}
 
 /// Where the system dictionary is looked up, first match wins.
 fn dictionary_paths() -> Vec<PathBuf> {
@@ -65,38 +96,71 @@ fn dictionary_paths() -> Vec<PathBuf> {
     v
 }
 
-/// Where the zenz model is looked up, first one that loads wins.
-fn model_paths() -> Vec<PathBuf> {
+/// Where `model` is looked up, first one that loads wins. `SEKKAI_ZENZ`, when
+/// set, is used for every model (a manual check).
+fn model_paths(model: ZenzModel) -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Ok(p) = std::env::var("SEKKAI_ZENZ") {
         v.push(PathBuf::from(p));
     }
     if let Some(dir) = option_env!("SEKKAI_DATADIR") {
-        v.push(PathBuf::from(dir).join(MODEL_DIR));
+        v.push(PathBuf::from(dir).join(model.dir_name()));
     }
     if let Some(d) = paths::data_dir() {
-        v.push(d.join(MODEL_DIR));
+        v.push(d.join(model.dir_name()));
     }
     v
 }
 
-/// Finds the assets and loads the engine. Prints one line about the result
-/// (paths only, never typed text).
+/// The system dictionary the process loaded at start (reused for later models).
+static DICT: OnceLock<PathBuf> = OnceLock::new();
+
+/// Loads the engine with `model`; `None` when no candidate path loads.
+fn load_model(dict: &Path, model: ZenzModel) -> Option<(PathBuf, Engine)> {
+    model_paths(model)
+        .into_iter()
+        .filter(|m| m.exists())
+        .find_map(|m| Engine::load(dict, &m, EngineOptions::default()).ok().map(|e| (m, e)))
+}
+
+/// Finds the assets and loads the engine with the default model. Prints one
+/// line about the result (paths only, never typed text).
 fn load_engine() -> Option<Engine> {
     let Some(dict) = dictionary_paths().into_iter().find(|p| Dictionary::open(p).is_ok()) else {
         eprintln!("sekkai: system.dict not found");
         return None;
     };
-    let found = model_paths()
-        .into_iter()
-        .filter(|m| m.exists())
-        .find_map(|m| Engine::load(&dict, &m, EngineOptions::default()).ok().map(|e| (m, e)));
-    let Some((model, engine)) = found else {
+    let Some((model, engine)) = load_model(&dict, ZenzModel::default()) else {
         eprintln!("sekkai: zenz model not found");
         return None;
     };
     eprintln!("sekkai: zenz model loaded from {} (system.dict: {})", show(&model), show(&dict));
+    let _ = DICT.set(dict);
     Some(engine)
+}
+
+/// Asks the process's judge to use `model` from now on. Returns at once: the
+/// model loads off the main loop while the current one keeps judging, then
+/// replaces it. Judgments applied after the switch are all the new model's
+/// (older results are dropped and the reading judged again). When the model
+/// cannot be found or loaded, one line goes to the log and the current model
+/// stays. Nothing happens for the model in use, the one being loaded, or when
+/// there is no judge (missing assets).
+pub fn select_model(model: ZenzModel) {
+    let Some(w) = worker() else { return };
+    let Some(dict) = DICT.get().cloned() else { return };
+    w.replace(model.key(), move || {
+        match load_model(&dict, model) {
+            Some((path, engine)) => {
+                eprintln!("sekkai: zenz model {} loaded from {}", model.key(), show(&path));
+                Some(engine)
+            }
+            None => {
+                eprintln!("sekkai: zenz model {} not found; keeping the current model", model.key());
+                None
+            }
+        }
+    });
 }
 
 fn show(p: &Path) -> String {
@@ -107,7 +171,9 @@ fn show(p: &Path) -> String {
 /// when the assets are missing (keys then pass through).
 pub fn worker() -> Option<&'static JudgeWorker> {
     static WORKER: OnceLock<Option<JudgeWorker>> = OnceLock::new();
-    WORKER.get_or_init(|| load_engine().map(JudgeWorker::new)).as_ref()
+    WORKER
+        .get_or_init(|| load_engine().map(|e| JudgeWorker::with_key(ZenzModel::default().key(), e)))
+        .as_ref()
 }
 
 type NotifyFn = extern "C" fn(*mut c_void);
@@ -117,10 +183,11 @@ struct Notify {
     user: usize,
 }
 
-/// Shared with the worker: the latest judgment and how to wake the frontend.
+/// Shared with the worker: the latest judgment (with the epoch of the judge
+/// that made it) and how to wake the frontend.
 #[derive(Default)]
 struct LiveShared {
-    result: Mutex<Option<(JudgeTicket, Response)>>,
+    result: Mutex<Option<(JudgeTicket, Response, u64)>>,
     notify: Mutex<Option<Notify>>,
 }
 
@@ -200,7 +267,9 @@ impl SweetContext {
             let Some(shared) = shared.upgrade() else {
                 return;
             };
-            *shared.result.lock().unwrap_or_else(|e| e.into_inner()) = Some((ticket, resp));
+            // On the worker thread: the epoch of the judge that just ran.
+            let epoch = w.epoch();
+            *shared.result.lock().unwrap_or_else(|e| e.into_inner()) = Some((ticket, resp, epoch));
             shared.notify_ready();
         });
     }
@@ -208,9 +277,15 @@ impl SweetContext {
     /// Main thread, after the notify callback: applies the latest judgment.
     fn apply_live(&mut self) -> bool {
         let r = self.live.result.lock().unwrap_or_else(|e| e.into_inner()).take();
-        let Some((ticket, resp)) = r else {
+        let Some((ticket, resp, epoch)) = r else {
             return false;
         };
+        if worker().is_some_and(|w| w.epoch() != epoch) {
+            // Judged by the model used before a switch: judge it again.
+            self.requested = None;
+            self.request_judgment();
+            return false;
+        }
         if !self.machine.apply_judgment(&ticket, &resp) {
             return false;
         }

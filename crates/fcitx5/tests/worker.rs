@@ -1,9 +1,11 @@
 //! sekkai M001 SC4: judgments run on the worker thread and come back to the
-//! input machine (no dictionary, no model: a mock judge).
+//! input machine (no dictionary, no model: a mock judge). sekkai M005 SC4:
+//! the judge is replaced without blocking the caller or the judgments.
 
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sekkai_input::{InputMachine, JudgeTicket, Key, SpanKind};
 use sekkai_rule::{Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
@@ -220,4 +222,174 @@ fn a_failed_judgment_is_dropped_and_input_goes_on() {
     assert_eq!(m.preedit().text, "かなn");
     m.commit_all();
     assert_eq!(m.take_commit(), "かなん");
+}
+
+/// A mock judge that records which judge (by name) judged which reading.
+struct Named {
+    name: &'static str,
+    inner: SlowMock,
+    log: Arc<Mutex<Vec<(&'static str, String)>>>,
+}
+
+impl Judge for Named {
+    fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
+        self.log.lock().unwrap().push((self.name, req.reading.to_string()));
+        self.inner.judge(req)
+    }
+
+    fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>> {
+        self.inner.draft(reading)
+    }
+}
+
+type JudgeLog = Arc<Mutex<Vec<(&'static str, String)>>>;
+
+fn named(name: &'static str, log: &JudgeLog) -> Named {
+    Named { name, inner: SlowMock::new(&words()), log: Arc::clone(log) }
+}
+
+fn wait_until(what: &str, cond: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !cond() {
+        assert!(start.elapsed() < TIMEOUT, "timed out waiting: {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Judges the machine's current reading and returns who judged it and the
+/// worker's epoch seen inside the completion (as the addon records it).
+fn judge_once(w: &Arc<JudgeWorker>, m: &InputMachine, log: &JudgeLog) -> (&'static str, u64) {
+    let (tx, rx) = channel();
+    let ticket = m.judge_ticket().expect("a reading to judge");
+    let wk = Arc::clone(w);
+    w.submit(ticket.clone(), move |t, r| {
+        let _ = tx.send((t, r, wk.epoch()));
+    });
+    let (t, _, epoch) = rx.recv_timeout(TIMEOUT).expect("judgment notified");
+    assert_eq!(t, ticket);
+    let by = log.lock().unwrap().iter().rev().find(|(_, r)| *r == ticket.reading).expect("judged").0;
+    (by, epoch)
+}
+
+#[test]
+fn replace_returns_at_once_the_old_judge_serves_until_the_new_one_is_loaded() {
+    let log = JudgeLog::default();
+    let w = Arc::new(JudgeWorker::with_key("xsmall", named("xsmall", &log)));
+    let mut m = InputMachine::new(RuleConfig::default());
+
+    // The load waits until released: `replace` must return before that.
+    let (release, gate) = channel::<()>();
+    let new = named("small", &log);
+    let load_done = Arc::new(AtomicBool::new(false));
+    let done = Arc::clone(&load_done);
+    let started = Instant::now();
+    assert!(w.replace("small", move || {
+        let _ = gate.recv_timeout(TIMEOUT);
+        done.store(true, Ordering::SeqCst);
+        Some(new)
+    }));
+    assert!(started.elapsed() < Duration::from_secs(1), "replace returned without waiting");
+    assert!(!load_done.load(Ordering::SeqCst), "replace returned before the load finished");
+    assert_eq!(w.loading(), Some("small"));
+
+    // While loading: the old judge judges, the epoch is unchanged.
+    type_keys(&mut m, "kyouha");
+    assert_eq!(judge_once(&w, &m, &log), ("xsmall", 0));
+    // Asking for the model being loaded does nothing.
+    assert!(!w.replace("small", || -> Option<Named> { panic!("must not load twice") }));
+
+    release.send(()).unwrap();
+    wait_until("the swap", || w.epoch() == 1);
+    assert_eq!(w.current(), "small");
+    assert_eq!(w.loading(), None);
+
+    // After the swap: the new judge judges, with the new epoch.
+    type_keys(&mut m, "ii");
+    assert_eq!(judge_once(&w, &m, &log), ("small", 1));
+
+    // Asking for the model in use does nothing.
+    let called = Arc::new(AtomicBool::new(false));
+    let c = Arc::clone(&called);
+    assert!(!w.replace("small", move || -> Option<Named> {
+        c.store(true, Ordering::SeqCst);
+        None
+    }));
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!called.load(Ordering::SeqCst));
+    assert_eq!(w.epoch(), 1);
+}
+
+#[test]
+fn a_failed_or_panicking_load_keeps_the_old_judge_and_the_worker_running() {
+    let log = JudgeLog::default();
+    let w = Arc::new(JudgeWorker::with_key("xsmall", named("xsmall", &log)));
+    let mut m = InputMachine::new(RuleConfig::default());
+
+    assert!(w.replace("small", || -> Option<Named> { None }));
+    wait_until("the failed load", || w.loading().is_none());
+    type_keys(&mut m, "kyou");
+    assert_eq!(judge_once(&w, &m, &log), ("xsmall", 0));
+
+    assert!(w.replace("small", || -> Option<Named> { panic!("model file is broken") }));
+    wait_until("the panicking load", || w.loading().is_none());
+    type_keys(&mut m, "ha");
+    assert_eq!(judge_once(&w, &m, &log), ("xsmall", 0));
+    assert_eq!(w.current(), "xsmall");
+    assert_eq!(w.epoch(), 0);
+
+    // A later load still works.
+    let new = named("small", &log);
+    assert!(w.replace("small", move || Some(new)));
+    wait_until("the swap", || w.epoch() == 1);
+    type_keys(&mut m, "ii");
+    assert_eq!(judge_once(&w, &m, &log), ("small", 1));
+}
+
+#[test]
+fn asking_for_the_judge_in_use_while_loading_cancels_the_load() {
+    let log = JudgeLog::default();
+    let w = Arc::new(JudgeWorker::with_key("xsmall", named("xsmall", &log)));
+    let mut m = InputMachine::new(RuleConfig::default());
+    let (release, gate) = channel::<()>();
+    let new = named("small", &log);
+    assert!(w.replace("small", move || {
+        let _ = gate.recv_timeout(TIMEOUT);
+        Some(new)
+    }));
+    assert!(w.replace("xsmall", || -> Option<Named> { panic!("the judge in use is not reloaded") }));
+    assert_eq!(w.loading(), None);
+    release.send(()).unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(w.epoch(), 0, "the cancelled load is dropped");
+    type_keys(&mut m, "kyou");
+    assert_eq!(judge_once(&w, &m, &log), ("xsmall", 0));
+}
+
+#[test]
+fn zenz_model_names() {
+    use sweet_fcitx5::ZenzModel;
+    assert_eq!(ZenzModel::default(), ZenzModel::Xsmall);
+    assert_eq!(ZenzModel::Xsmall.dir_name(), "zenz-v3.1-xsmall");
+    assert_eq!(ZenzModel::Small.dir_name(), "zenz-v3.1-small");
+    assert_eq!(ZenzModel::Xsmall.key(), "xsmall");
+    assert_eq!(ZenzModel::Small.key(), "small");
+    // The public entry point T007 calls on a config reload.
+    let _: fn(ZenzModel) = sweet_fcitx5::select_model;
+}
+
+/// Finding only (not part of Verify): with `SEKKAI_TEST_PKG=<nix out>`, loads
+/// the installed small model with the installed dictionary and prints the
+/// load time.
+#[test]
+fn small_model_loads_from_the_package_when_given() {
+    let Ok(pkg) = std::env::var("SEKKAI_TEST_PKG") else { return };
+    let share = std::path::Path::new(&pkg).join("share/sekkai");
+    let start = Instant::now();
+    let engine = sekkai_rule::Engine::load(
+        &share.join("system.dict"),
+        &share.join("zenz-v3.1-small"),
+        sekkai_rule::EngineOptions::default(),
+    );
+    assert!(engine.is_ok(), "small loads");
+    eprintln!("finding: zenz-v3.1-small loaded in {} ms", start.elapsed().as_millis());
 }

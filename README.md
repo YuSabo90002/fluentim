@@ -36,6 +36,7 @@ nix build .#default        # = .#sekkai
 - `lib/fcitx5/sekkai.so`、`share/fcitx5/addon/sekkai.conf`、`share/fcitx5/inputmethod/sekkai.conf`
 - `share/sekkai/system.dict`（ビルド時に Mozc OSS 辞書と SudachiDict から生成）
 - `share/sekkai/zenz-v3.1-xsmall/`（zenz のモデル。Nix の固定出力で取得）
+- `share/sekkai/zenz-v3.1-small/`（zenz の small のモデル。xsmall と同じく Nix の固定出力で取得。導入の大きさは約 173M 増えます。既定は xsmall です）
 - `share/sekkai/licenses/`
 
 NixOS では flake の input にして、fcitx5 の addon に `packages.<system>.sekkai`（または `overlays.default` の `sekkai`）を足し、fcitx5 を再起動して入力メソッド `sekkai` を有効にします。
@@ -70,6 +71,8 @@ sekkai 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流�
 - モデル: <https://huggingface.co/Miwa-Keita/zenz-v3.1-xsmall>、rev `a728931c8b4867a53ca33d1ff3fe7360b0f15cd5`
 - 作者: Miwa Keita
 - ライセンス: CC BY-SA 4.0。モデルは変更せずに入れています。`share/sekkai/licenses/zenz.txt` に入れています。
+- small のモデル: <https://huggingface.co/Miwa-Keita/zenz-v3.1-small>、rev `344612e331bf3ba752a9bfef6633c93c6b933ebb`
+- small の作者・ライセンス: xsmall と同じ（Miwa Keita、CC BY-SA 4.0）。モデルは変更せずに入れています。`share/sekkai/licenses/zenz-small.txt` に入れています。
 
 ### 辞書とモデルの扱い
 
