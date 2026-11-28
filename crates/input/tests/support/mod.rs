@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
-use sekkai_input::{InputMachine, Key, Preedit, SpanKind};
+use std::num::NonZeroU32;
+
+use sekkai_input::{InputConfig, InputMachine, Key, Preedit, Punct, SpanKind};
 use sekkai_rule::{Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
 
 /// Margin of a word that clears the default threshold (3.0).
@@ -93,6 +95,47 @@ impl Judge for Mock {
 
 pub fn machine() -> InputMachine {
     InputMachine::new(RuleConfig::default())
+}
+
+/// A configuration with the given punctuation handling, boundary stability K and hold;
+/// everything else at its default.
+pub fn config(punct: Punct, k: u32, hold: usize) -> InputConfig {
+    InputConfig {
+        rule: RuleConfig { hold, ..RuleConfig::default() },
+        punct,
+        stable_k: NonZeroU32::new(k).unwrap(),
+    }
+}
+
+pub fn machine_with(cfg: InputConfig) -> InputMachine {
+    InputMachine::with_config(cfg)
+}
+
+/// One judgment of the current ticket, applied. Returns `apply_judgment`'s result, or
+/// `None` when the machine asks for nothing.
+pub fn judge_once(m: &mut InputMachine, j: &mut Mock) -> Option<bool> {
+    let t = m.judge_ticket()?;
+    let resp = j.judge(&t.request()).unwrap();
+    Some(m.apply_judgment(&t, &resp))
+}
+
+/// Types `keys` one at a time, judging to completion after each, and returns every
+/// flushed piece in order.
+pub fn type_collect(m: &mut InputMachine, j: &mut Mock, keys: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for c in keys.chars() {
+        m.handle(key_of(c));
+        let t = m.take_commit();
+        if !t.is_empty() {
+            out.push(t);
+        }
+        settle(m, j);
+        let t = m.take_commit();
+        if !t.is_empty() {
+            out.push(t);
+        }
+    }
+    out
 }
 
 /// Judges until the machine asks for nothing more (each judgment completes before the
