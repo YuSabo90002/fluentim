@@ -144,7 +144,7 @@ impl UserHistory {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+        let tmp = path.with_extension(format!("tmp{}", crate::text_file::unique_suffix()));
         {
             let mut f = io::BufWriter::new(std::fs::File::create(&tmp)?);
             for (reading, v) in &self.entries {
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn learn_persist_reload() {
-        let dir = std::env::temp_dir().join(format!("sweet-ime-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sweet-ime-test-{}", crate::text_file::unique_suffix()));
         let path = dir.join("history.tsv");
         let _ = std::fs::remove_file(&path);
         let mut h = UserHistory::with_file(&path);

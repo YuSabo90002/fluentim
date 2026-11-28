@@ -28,91 +28,9 @@ pub fn data_dir() -> Option<PathBuf> {
     xdg_dir("XDG_DATA_HOME", ".local/share")
 }
 
-/// Settings file (`key = value` lines, see `Options`).
+/// Settings file (`config.txt`).
 pub fn config_file() -> Option<PathBuf> {
     config_dir().map(|d| d.join("config.txt"))
-}
-
-/// User-defined theme colors and opacity (`user_theme.txt`).
-pub fn user_theme_file() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("user_theme.txt"))
-}
-
-pub fn load_user_theme() -> crate::UserTheme {
-    user_theme_file()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|t| crate::UserTheme::parse(&t))
-        .unwrap_or_default()
-}
-
-pub fn save_user_theme(theme: &crate::UserTheme) -> std::io::Result<()> {
-    let p = user_theme_file().ok_or_else(|| std::io::Error::other("no settings directory"))?;
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    std::fs::write(p, theme.to_text())
-}
-
-/// Named user-theme presets (`user_themes.txt`).
-pub fn saved_user_themes_file() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("user_themes.txt"))
-}
-
-pub fn load_saved_user_themes() -> std::io::Result<Vec<crate::theme::SavedUserTheme>> {
-    let Some(p) = saved_user_themes_file() else {
-        return Ok(Vec::new());
-    };
-    match std::fs::read_to_string(p) {
-        Ok(text) => Ok(crate::theme::parse_saved_user_themes(&text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(e),
-    }
-}
-
-pub fn save_saved_user_themes(themes: &[crate::theme::SavedUserTheme]) -> std::io::Result<()> {
-    let p =
-        saved_user_themes_file().ok_or_else(|| std::io::Error::other("no settings directory"))?;
-    let dir = p
-        .parent()
-        .ok_or_else(|| std::io::Error::other("no settings directory"))?;
-    std::fs::create_dir_all(dir)?;
-    let tmp = dir.join(format!("user_themes.{}.tmp", std::process::id()));
-    let content = crate::theme::format_saved_user_themes(themes);
-    if let Err(e) = std::fs::write(&tmp, content) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    if let Err(e) = std::fs::rename(&tmp, &p) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    Ok(())
-}
-
-/// Learning history.
-pub fn history_file() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("history.tsv"))
-}
-
-/// Conversions the user reported (see [`crate::reports`]).
-pub fn reports_file() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("reports.tsv"))
-}
-
-/// Words the user registered by hand.
-pub fn user_dict_file() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("user_dict.tsv"))
-}
-
-/// Attaches the learning history and user dictionary in the settings directory.
-pub fn with_user_data(mut converter: crate::Converter) -> crate::Converter {
-    if let Some(path) = history_file() {
-        converter = converter.with_history(crate::UserHistory::with_file(path));
-    }
-    if let Some(path) = user_dict_file() {
-        converter = converter.with_user_dict(crate::UserDictionary::with_file(path));
-    }
-    converter
 }
 
 /// Last modification time of a user file, if available.
@@ -123,67 +41,6 @@ pub fn modified(path: Option<PathBuf>) -> Option<std::time::SystemTime> {
 /// User-installed neural model (`zenz.swz` in [`data_dir`]).
 pub fn zenz_file() -> Option<PathBuf> {
     data_dir().map(|d| d.join("zenz.swz"))
-}
-
-/// Reads the settings file; defaults when missing or unreadable.
-pub fn load_options() -> crate::Options {
-    config_file()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|t| crate::Options::parse(&t))
-        .unwrap_or_default()
-}
-
-/// Writes the settings file.
-pub fn save_options(o: &crate::Options) -> std::io::Result<()> {
-    let p = config_file().ok_or_else(|| std::io::Error::other("no settings directory"))?;
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    std::fs::write(p, o.to_text())
-}
-
-/// Per-application modes (see [`crate::app_modes`]).
-pub fn apps_file() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("apps.txt"))
-}
-
-/// Reads the per-application modes; none when the file is missing.
-pub fn load_app_modes() -> crate::app_modes::AppModes {
-    apps_file()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|t| crate::app_modes::AppModes::parse(&t))
-        .unwrap_or_default()
-}
-
-/// Writes the per-application modes.
-pub fn save_app_modes(m: &crate::app_modes::AppModes) -> std::io::Result<()> {
-    let p = apps_file().ok_or_else(|| std::io::Error::other("no settings directory"))?;
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    std::fs::write(p, m.to_text())
-}
-
-/// Key bindings (see [`crate::keymap`]).
-pub fn keymap_file() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("keymap.txt"))
-}
-
-/// Reads the key bindings; the built-in layout when the file is missing.
-pub fn load_keymap() -> crate::Keymap {
-    keymap_file()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|t| crate::Keymap::parse(&t))
-        .unwrap_or_default()
-}
-
-/// Writes the key bindings.
-pub fn save_keymap(k: &crate::Keymap) -> std::io::Result<()> {
-    let p = keymap_file().ok_or_else(|| std::io::Error::other("no settings directory"))?;
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    std::fs::write(p, k.to_text())
 }
 
 /// The user's romaji table (see [`crate::romaji::parse_rules`]).
@@ -256,7 +113,7 @@ pub fn save_romaji_rules(rules: &[crate::romaji::Rule]) -> std::io::Result<()> {
             "the table is larger than 1 MiB",
         ));
     }
-    let tmp = dir.join(format!("romaji.{}.tmp", std::process::id()));
+    let tmp = dir.join(format!("romaji.{}.tmp", crate::text_file::unique_suffix()));
     let result = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &p));
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
@@ -267,14 +124,6 @@ pub fn save_romaji_rules(rules: &[crate::romaji::Rule]) -> std::io::Result<()> {
 /// Removes the user's romaji table (back to the built-in table).
 pub fn reset_romaji_rules() -> std::io::Result<()> {
     match romaji_table_file().map(std::fs::remove_file) {
-        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
-}
-
-/// Removes the key bindings file (back to the built-in layout).
-pub fn reset_keymap() -> std::io::Result<()> {
-    match keymap_file().map(std::fs::remove_file) {
         Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
