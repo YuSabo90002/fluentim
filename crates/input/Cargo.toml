@@ -1,0 +1,17 @@
+[package]
+name = "sekkai-input"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "sekkai_input"
+path = "src/lib.rs"
+
+[dependencies]
+sekkai-rule = { path = "../rule" }
+sweet-engine = { path = "../engine" }
+
+[dev-dependencies]
+# Only to name `anyhow::Result` in the mock `sekkai_rule::Judge` of the tests.
+anyhow.workspace = true

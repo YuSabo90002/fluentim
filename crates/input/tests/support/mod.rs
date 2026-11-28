@@ -1,0 +1,153 @@
+//! Mock judge and drivers shared by the sekkai-input tests (no dictionary, no model).
+#![allow(dead_code)]
+
+use std::time::Duration;
+
+use sekkai_input::{InputMachine, Key, Preedit, SpanKind};
+use sekkai_rule::{Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
+
+/// Margin of a word that clears the default threshold (3.0).
+pub const SURE: f64 = 5.0;
+/// Margin of a word below the default threshold.
+pub const UNSURE: f64 = 1.0;
+
+/// A `sekkai_rule::Judge` that cuts the reading with a fixed word list (longest match,
+/// left to right). A position no word matches becomes a one-character segment whose
+/// surface is its reading and whose margin is `fallback_margin`.
+pub struct Mock {
+    words: Vec<(String, String, f64)>,
+    pub fallback_margin: f64,
+    pub requests: Vec<(String, String)>,
+}
+
+impl Mock {
+    /// `words`: (reading, surface, margin). Unmatched characters are held (margin 0).
+    pub fn new(words: &[(&str, &str, f64)]) -> Mock {
+        Mock {
+            words: words.iter().map(|&(r, s, m)| (r.to_string(), s.to_string(), m)).collect(),
+            fallback_margin: 0.0,
+            requests: Vec::new(),
+        }
+    }
+
+    /// Every character is its own segment, surface = reading, all decided.
+    pub fn per_char() -> Mock {
+        Mock { words: Vec::new(), fallback_margin: SURE, requests: Vec::new() }
+    }
+
+    pub fn segments(&self, reading: &str) -> Vec<SegmentView> {
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < reading.len() {
+            let rest = &reading[at..];
+            let word = self
+                .words
+                .iter()
+                .filter(|(r, _, _)| rest.starts_with(r.as_str()))
+                .max_by_key(|(r, _, _)| r.len());
+            let (len, surface, margin) = match word {
+                Some((r, s, m)) => (r.len(), s.clone(), *m),
+                None => {
+                    let c = rest.chars().next().unwrap();
+                    (c.len_utf8(), c.to_string(), self.fallback_margin)
+                }
+            };
+            out.push(SegmentView {
+                start: at,
+                end: at + len,
+                reading: reading[at..at + len].to_string(),
+                surface,
+                margin,
+                agree: true,
+                homophone_gap: 10.0,
+                unknown: false,
+                candidates: Vec::new(),
+                unconstrained_differs: None,
+            });
+            at += len;
+        }
+        out
+    }
+}
+
+impl Judge for Mock {
+    fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
+        assert!(req.fixed.is_empty());
+        assert!(!req.detect);
+        assert_eq!(req.cut, Some(req.reading.len()));
+        self.requests.push((req.left_context.to_string(), req.reading.to_string()));
+        Ok(Response {
+            segments: self.segments(req.reading),
+            draft: Vec::new(),
+            fallback_used: false,
+            surviving_candidates: 1,
+            memo: false,
+            elapsed: Duration::ZERO,
+        })
+    }
+
+    fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>> {
+        Ok(self.segments(reading).into_iter().map(|s| SpanCandidate { start: s.start, end: s.end, surface: s.surface }).collect())
+    }
+}
+
+pub fn machine() -> InputMachine {
+    InputMachine::new(RuleConfig::default())
+}
+
+/// Judges until the machine asks for nothing more (each judgment completes before the
+/// state is read, as the asynchronous judge requires).
+pub fn settle(m: &mut InputMachine, j: &mut Mock) {
+    for _ in 0..64 {
+        let Some(t) = m.judge_ticket() else { return };
+        let resp = j.judge(&t.request()).unwrap();
+        assert!(m.apply_judgment(&t, &resp));
+    }
+    panic!("judging did not settle");
+}
+
+pub fn key_of(c: char) -> Key {
+    match c {
+        ' ' => Key::Space,
+        '\n' => Key::Enter,
+        '\u{8}' => Key::Backspace,
+        c => Key::Char(c),
+    }
+}
+
+/// Types `keys` without judging. Returns the `handle` results.
+pub fn type_keys(m: &mut InputMachine, keys: &str) -> Vec<bool> {
+    keys.chars().map(|c| m.handle(key_of(c))).collect()
+}
+
+/// Types `keys`, judging to completion after every keystroke.
+pub fn type_settled(m: &mut InputMachine, j: &mut Mock, keys: &str) -> Vec<bool> {
+    keys.chars()
+        .map(|c| {
+            let r = m.handle(key_of(c));
+            settle(m, j);
+            r
+        })
+        .collect()
+}
+
+/// Preedit parts as (text, kind).
+pub fn parts(p: &Preedit) -> Vec<(String, SpanKind)> {
+    p.spans.iter().map(|&(s, e, k)| (p.text[s..e].to_string(), k)).collect()
+}
+
+/// Spans cover the text left to right without gaps, caret at the end, and no marker
+/// characters are in the text.
+pub fn assert_well_formed(p: &Preedit) {
+    let mut at = 0;
+    for &(s, e, _) in &p.spans {
+        assert_eq!(s, at, "gap or overlap in {p:?}");
+        assert!(e > s, "empty span in {p:?}");
+        at = e;
+    }
+    assert_eq!(at, p.text.len(), "spans do not cover {p:?}");
+    assert_eq!(p.caret, p.text.len());
+    for mark in ['▽', '▼', '[', ']', '|', '「', '」'] {
+        assert!(!p.text.contains(mark), "marker {mark} in {p:?}");
+    }
+}

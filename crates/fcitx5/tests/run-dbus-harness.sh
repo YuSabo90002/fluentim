@@ -1,13 +1,12 @@
 #!/bin/sh
 # Runs dbus_harness.py against a private fcitx5 (own D-Bus session, own
-# config and data directories) with the built addon.
+# config and data directories, no Wayland or X11 frontends) with the built
+# sekkai addon. The desktop's fcitx5 and its settings are not touched.
 #
 #   crates/fcitx5/tests/run-dbus-harness.sh [package dir, default ./result]
 #
 # Needs fcitx5, dbus-run-session and python3 with dbus-python and PyGObject,
-# e.g. inside `nix develop` or:
-#   nix shell nixpkgs#fcitx5 --impure --expr \
-#     'with import <nixpkgs> {}; python3.withPackages (p: [p.dbus-python p.pygobject3])'
+# e.g. inside `nix develop`.
 set -eu
 
 pkg=$(readlink -f "${1:-./result}")
@@ -15,29 +14,33 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+[ -f "$pkg/lib/fcitx5/sekkai.so" ] || { echo "run-dbus-harness: $pkg/lib/fcitx5/sekkai.so not found" >&2; exit 1; }
+
 mkdir -p "$tmp/config/fcitx5" "$tmp/data"
 cat > "$tmp/config/fcitx5/profile" <<PROFILE
 [Groups/0]
 Name=Default
 Default Layout=us
-DefaultIM=sweetime
+DefaultIM=sekkai
 
 [Groups/0/Items/0]
 Name=keyboard-us
 Layout=
 
 [Groups/0/Items/1]
-Name=sweetime
+Name=sekkai
 Layout=
 
 [GroupOrder]
 0=Default
 PROFILE
 
-export XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data"
+# The model and the dictionary must come from the addon's output, not from
+# the environment or the user's data directory.
+unset SEKKAI_DICT SEKKAI_ZENZ WAYLAND_DISPLAY DISPLAY
+export XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache"
 export FCITX_ADDON_DIRS="$pkg/lib/fcitx5${FCITX_ADDON_DIRS:+:$FCITX_ADDON_DIRS}"
 export XDG_DATA_DIRS="$pkg/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-unset WAYLAND_DISPLAY DISPLAY
 
 set --
 if [ -n "${SWEET_TEST_DBUS_CONFIG:-}" ]; then
@@ -46,10 +49,10 @@ fi
 dbus-run-session "$@" -- sh -c '
     fcitx5 --disable=wayland,waylandim,xim,kimpanel,notificationitem,classicui >"$1/fcitx5.log" 2>&1 &
     pid=$!
-    python3 "$2/dbus_harness.py"
+    python3 "$2/dbus_harness.py" "$3" "$1/fcitx5.log"
     status=$?
     kill $pid 2>/dev/null
     wait "$pid" 2>/dev/null || :
     [ $status -eq 0 ] || { echo "--- fcitx5 log"; tail -40 "$1/fcitx5.log"; }
     exit $status
-' sh "$tmp" "$here"
+' sh "$tmp" "$here" "$pkg"

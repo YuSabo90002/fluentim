@@ -33,8 +33,8 @@ SweetContext *sweet_context_new(void);
 void sweet_context_free(SweetContext *ctx);
 void sweet_context_set_notify(SweetContext *ctx, SweetNotifyFn fn, void *user);
 
-uint32_t sweet_process_key(SweetContext *ctx, uint32_t sym, uint32_t unicode, uint32_t mods, bool allow_cloud);
-bool sweet_apply_live(SweetContext *ctx, bool allow_cloud);
+uint32_t sweet_process_key(SweetContext *ctx, uint32_t sym, uint32_t unicode, uint32_t mods);
+bool sweet_apply_live(SweetContext *ctx);
 bool sweet_select_candidate(SweetContext *ctx, uint32_t index);
 void sweet_commit_all(SweetContext *ctx);
 void sweet_reset(SweetContext *ctx);
@@ -55,23 +55,6 @@ int32_t sweet_candidate_cursor(SweetContext *ctx);
 uint32_t sweet_candidate_page_start(SweetContext *ctx);
 uint32_t sweet_candidate_total(SweetContext *ctx);
 uint32_t sweet_candidate_kind(SweetContext *ctx);
-
-typedef struct SweetUiTheme {
-    uint8_t bg[3];
-    uint8_t text[3];
-    uint8_t sub[3];
-    uint8_t hover[3];
-    uint8_t accent[3];
-    uint8_t border[3];
-    float bg_alpha;
-    float hover_alpha;
-    uint8_t panel_padding;
-    bool dark;
-    bool gaming_mode;
-    bool window_fade;
-} SweetUiTheme;
-
-void sweet_ui_load_theme(SweetUiTheme *out);
 
 #ifdef __cplusplus
 }

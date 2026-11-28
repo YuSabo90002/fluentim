@@ -216,12 +216,6 @@ impl Converter {
         self.learning_on.store(learning, Relaxed);
     }
 
-    /// Applies the conversion settings used by all input frontends.
-    pub fn apply_options(&self, options: &crate::Options) {
-        self.configure(options.neural, options.learning);
-        self.set_english_words(options.english_words, options.english_katakana);
-    }
-
     fn learning_enabled(&self) -> bool {
         self.learning_on.load(Relaxed)
     }

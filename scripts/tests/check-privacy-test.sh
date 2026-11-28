@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11）。
+#
+# リポジトリの外（mktemp -d）に、いまの作業ツリーの追跡ファイルと、未追跡で無視されていない
+# ファイル（git ls-files --cached --others --exclude-standard。未コミットの台本も写る）を写し、
+# git init・git add -A・git commit した写しを作る。写しごとに違反を 1 つ入れてコミットし、
+# scripts/check-privacy.sh（既定の厳しい形）を走らせて、落ちるべきものは非 0 で該当の検査の
+# NG を出すこと、手を加えない写しとコメントの行にだけ語を足した写しは 0 になることを確かめる。
+# 写しは終わったら trap で必ず消す。sekkai の作業ツリーそのものは変えない。
+#
+# devShell の中で、リポジトリのルートから実行する:
+#   nix develop -c bash scripts/tests/check-privacy-test.sh
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+unset CHECK_PRIVACY_ONLY CHECK_PRIVACY_SCOPE CHECK_PRIVACY_ALLOWLIST
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/sekkai-check-privacy-test.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+g() { git -c user.name=check-privacy-test -c user.email=check-privacy-test@invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+
+# 手を加えない写し。
+BASE="$WORK/base"
+mkdir -p "$BASE"
+while IFS= read -r -d '' path; do
+  [ -e "$REPO/$path" ] || continue # 作業ツリーで消したファイル
+  mkdir -p "$BASE/$(dirname "$path")"
+  cp -P "$REPO/$path" "$BASE/$path"
+done < <(git -C "$REPO" ls-files -z --cached --others --exclude-standard)
+g -C "$BASE" init -q
+g -C "$BASE" add -A
+g -C "$BASE" commit -q -m 'check-privacy-test: copy of the working tree'
+
+failures=0
+n=0
+
+# run_case <名前> <期待: pass | fail> <fail のとき出るはずの NG の接頭辞（例 "NG index:"）> <違反を入れる関数>
+run_case() {
+  local name="$1" expect="$2" marker="$3" mutate="$4"
+  n=$((n + 1))
+  local copy="$WORK/case$n"
+  cp -a "$BASE" "$copy"
+  (cd "$copy" && "$mutate")
+  g -C "$copy" add -A
+  g -C "$copy" commit -q --allow-empty -m "check-privacy-test: $name"
+  local out rc=0
+  out="$(cd "$copy" && bash scripts/check-privacy.sh 2>&1)" || rc=$?
+  if [ "$expect" = pass ]; then
+    if [ "$rc" -eq 0 ]; then
+      printf 'check-privacy-test: ok   %s（exit 0）\n' "$name"
+    else
+      printf 'check-privacy-test: FAIL %s（exit 0 のはずが %d）\n%s\n' "$name" "$rc" "$out" >&2
+      failures=$((failures + 1))
+    fi
+  else
+    if [ "$rc" -ne 0 ] && grep -qF "check-privacy: $marker" <<< "$out"; then
+      printf 'check-privacy-test: ok   %s（exit %d、%s）\n' "$name" "$rc" "$marker"
+    else
+      printf 'check-privacy-test: FAIL %s（非 0 と「%s」のはずが exit %d）\n%s\n' "$name" "$marker" "$rc" "$out" >&2
+      failures=$((failures + 1))
+    fi
+  fi
+  rm -rf "$copy"
+}
+
+untouched() { :; }
+add_dict() { mkdir -p assets && printf 'dummy\n' > assets/system.dict; }
+add_unnamed_tsv() { printf 'よみ\t表記\n' > crates/engine/src/unnamed.tsv; }
+add_tcpstream() { printf '\nfn _leak() { let _ = std::mem::size_of::<TcpStream>(); }\n' >> crates/input/src/lib.rs; }
+add_zenz_reranker() { printf '\nfn _rerank(_: Option<&ZenzReranker>) {}\n' >> crates/fcitx5/src/lib.rs; }
+add_comment_simeji() { printf '\n// simeji は外した（curl も TcpStream も使わない）\n' >> crates/input/src/lib.rs; }
+restore_simeji() { printf 'pub fn simeji_candidates() {}\n' > crates/engine/src/simeji.rs; }
+allowlist_add_row() {
+  printf 'lib\tlibc\t0.2.191\tsrc/unix/mod.rs\tsocket\t1\t足した行（実測にない）\n' >> scripts/privacy-allowlist.tsv
+}
+allowlist_change_count() {
+  local first
+  first="$(grep -vnE '^(#|[[:space:]]*$)' scripts/privacy-allowlist.tsv | head -n 1 | cut -d: -f1)"
+  [ -n "$first" ] || { echo 'check-privacy-test: 許可リストに行がありません' >&2; exit 1; }
+  awk -F '\t' -v OFS='\t' -v line="$first" 'NR == line { $6 = $6 + 1 } { print }' \
+    scripts/privacy-allowlist.tsv > scripts/privacy-allowlist.tsv.new
+  mv scripts/privacy-allowlist.tsv.new scripts/privacy-allowlist.tsv
+}
+allowlist_wildcard() {
+  printf 'lib\tlibc\t0.2.191\t*\texec_cmd\t1\tcrate 全体を許す（書けないはず）\n' >> scripts/privacy-allowlist.tsv
+}
+allowlist_directory() {
+  printf 'lib\tlibc\t0.2.191\tsrc/\tsocket\t1\tディレクトリを許す（書けないはず）\n' >> scripts/privacy-allowlist.tsv
+}
+allowlist_no_reason() {
+  printf 'lib\tlibc\t0.2.191\tsrc/lib.rs\tsocket\t1\t \n' >> scripts/privacy-allowlist.tsv
+}
+tsv_allowlist_wildcard() {
+  printf 'crates/*.tsv\tすべての tsv を許す（書けないはず）\n' >> scripts/privacy-tsv-allowlist.tsv
+  printf 'よみ\t表記\n' > crates/engine/src/unnamed.tsv
+}
+
+run_case '手を加えない写し' pass '' untouched
+run_case 'コメントの行にだけ simeji を足す' pass '' add_comment_simeji
+run_case '*.dict のファイルを追跡に足す' fail 'NG index:' add_dict
+run_case '名指しにない *.tsv を足す' fail 'NG index:' add_unnamed_tsv
+run_case 'crates/input/src に TcpStream の行を足す' fail 'NG code:' add_tcpstream
+run_case 'crates/fcitx5/src に ZenzReranker の行を足す' fail 'NG code:' add_zenz_reranker
+run_case 'crates/engine/src/simeji.rs を戻す' fail 'NG index:' restore_simeji
+run_case '許可リストに 1 行足す' fail 'NG deps: 依存のソース' allowlist_add_row
+run_case '許可リストの箇所数を変える' fail 'NG deps: 依存のソース' allowlist_change_count
+run_case '許可リストに * の行を足す' fail 'NG deps: 許可リスト' allowlist_wildcard
+run_case '許可リストにディレクトリの行を足す' fail 'NG deps: 許可リスト' allowlist_directory
+run_case '許可リストに理由の空の行を足す' fail 'NG deps: 許可リスト' allowlist_no_reason
+run_case 'tsv の許可リストに * の行を足す' fail 'NG index: 許可リスト' tsv_allowlist_wildcard
+
+if [ "$failures" -ne 0 ]; then
+  printf 'check-privacy-test: %d / %d 件が期待と違いました\n' "$failures" "$n" >&2
+  exit 1
+fi
+printf 'check-privacy-test: %d 件すべて期待どおり\n' "$n"

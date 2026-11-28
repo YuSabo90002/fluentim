@@ -1,5 +1,18 @@
 //! Decoding of text files that other input methods export.
 
+/// A suffix for a temporary file name that differs between calls (and, in
+/// practice, between processes): the current time in nanoseconds plus a
+/// per-process counter.
+pub(crate) fn unique_suffix() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{nanos}-{}", COUNTER.fetch_add(1, Relaxed))
+}
+
 /// Text from a file: UTF-16 with a byte order mark (Microsoft IME and
 /// Google Japanese Input exports), or else UTF-8 with or without a BOM.
 ///

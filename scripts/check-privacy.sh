@@ -1,0 +1,487 @@
+#!/usr/bin/env bash
+# sekkai の秘匿検査（sekkai M001 SC8・E10・E2、N1・N2、N11）。
+# 打った内容や辞書・モデルが公開リポジトリと外部へ出ないこと、範囲外のクレートと通信の
+# 部分が残っていないこと、fcitx5 クレートと状態機械が禁止の部分を参照しないことを確かめる。
+# tacitype の scripts/check-privacy.sh の骨組み（5 検査）に倣うが、語の規則は sekkai 用に書いた。
+#
+# devShell の中で、リポジトリのルートから実行する（リポジトリを読むだけで、何も書かない）:
+#   nix develop -c bash scripts/check-privacy.sh
+#
+# 検査（どれかが落ちると非 0）:
+#   1. tree — 作業ツリー: `git status --porcelain` が空。
+#      CHECK_PRIVACY_SCOPE=generated のときは、`git status --porcelain --untracked-files=all`
+#      の項目のうち target/・result・result-*・data/・third_party/ の下のものと
+#      *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log に当たるものだけを数える
+#      （自分のパッチを未コミットで持つ task Verify 用。既定は厳しい形）。
+#   2. index — 追跡ファイル（`git ls-files`）:
+#      - *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log がない（辞書もモデルもない。E2）。
+#      - *.tsv は scripts/privacy-tsv-allowlist.tsv に名指しした同梱データと、2 つの許可リスト
+#        自身だけ。名指しの行が追跡されていなければ（古い行）それも落ちる。
+#      - 範囲外のクレートと通信の部分のパスに追跡ファイルが 0 件: crates/{tsf,tsf-shim,macos,
+#        android,installer,settings,ui}/・android/・macos/・crates/engine/src/simeji.rs・
+#        crates/engine/src/reports.rs・crates/settings/src/update.rs・crates/engine/src/session.rs・
+#        crates/engine/src/session/・crates/engine/tests/session.rs・crates/fcitx5/cpp/ui.cpp。
+#   3. code — crates/ の Rust・C・C++ のソース（*.rs *.c *.cc *.cpp *.h。データファイルは見ない）:
+#      - curl・simeji・std::net・TcpStream・UdpSocket・TcpListener・reqwest・ureq・hyper・isahc・
+#        deleteSurroundingText・delete_surrounding_text・surroundingText がない（N1・N2）。
+#      - Command::new は下の CODE_COMMAND_ALLOW（ファイル・箇所数・理由）の外にない。
+#      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）と状態機械（crates/input/src）に
+#        ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・UndoCommit
+#        の参照がない（crates/zenz の ZenzReranker のソースは上流との差分を小さくするため残す）。
+#      先頭の空白の後が `//` の行（`///`・`//!` を含むコメント）は数えない。
+#   4. crates — `cargo tree --workspace --locked --offline -e normal` に reqwest・ureq・hyper・
+#      curl・isahc・eframe（とそれで始まる名前の crate）がない。
+#   5. deps — 依存のソース: `cargo metadata --format-version 1 --locked --offline
+#      --filter-platform x86_64-unknown-linux-gnu` の resolve で、ワークスペースのメンバーから
+#      通常の辺（dep_kinds[].kind が null）で届く外部の crate（source が null でないもの。
+#      ワークスペースのメンバーは検査 3 が見る）を読む。lib・proc-macro の target は src_path の
+#      ディレクトリの下の .rs（bin/・tests/・benches/・examples/ は除く）、build script はその
+#      1 ファイル。`//` で始まる行は数えない。数えるパターン:
+#        exec_cmd  Command::new（std::process の Command を import したファイルだけ）
+#        socket    TcpStream UdpSocket TcpListener UnixStream UnixListener UnixDatagram
+#                  tokio::net mio::net libc::socket libc::connect
+#        exec_libc libc::exec* libc::fork libc::posix_spawn* libc::system libc::popen
+#        dlopen    Library::new
+#      (role, crate, version, path, pattern, count) の集合が scripts/privacy-allowlist.tsv と
+#      完全に一致すること。新しい箇所・箇所数の変化・もう見つからない許可の行はどれも落ち、
+#      差分を出す。
+#
+# 静的な走査の限界: ソースの文字列を読むだけなので、マクロ展開・別名の import
+# （`use std::process::Command as C` の後の `C::new`）・行をまたぐパス・build script が
+# 生成するコードを通る呼び出しは見えない。/* */ のブロックコメントの中の語は数える。
+# 到達は呼び出しのグラフで証明しないので、許可リストの各行に sekkai から届かない、または
+# 害がない理由を書く。
+#
+# 許可リストの書き方（N11。広く取りすぎて実質的に何も検査しなくならないように）:
+#   - どの許可リストも 1 行 1 ファイル（検査 5 と検査 3 は 1 パターンと箇所数も）で、理由の列を
+#     空にしない。`*`・`?` などのワイルドカード、ディレクトリ単位、crate 全体の許可は書けず、
+#     そういう行を読み込むとこの台本が落ちる。
+#   - scripts/privacy-allowlist.tsv（検査 5）: タブ区切り 7 列
+#     role crate version path pattern count reason。照合は reason を除く 6 列の完全一致。
+#     依存を更新して差分が出たら、増えた・変わった箇所のソースを読んで届くかを確かめ、
+#     理由を書いた行に直して、その理由を書いたコミットで更新する。
+#   - scripts/privacy-tsv-allowlist.tsv（検査 2）: タブ区切り 2 列 path reason。追跡してよい
+#     *.tsv を 1 ファイルずつ名指しする。
+#   - CODE_COMMAND_ALLOW（検査 3、この台本の中）: "path<TAB>count<TAB>reason" の配列。
+#     いまは 0 件。
+#
+# 環境変数:
+#   CHECK_PRIVACY_ONLY       tree,index,code,crates,deps のカンマ区切りの部分集合（既定はすべて）
+#   CHECK_PRIVACY_SCOPE      all | generated（検査 1、上を見る）
+#   CHECK_PRIVACY_ALLOWLIST  検査 5 の許可リスト（既定は scripts/privacy-allowlist.tsv）
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO"
+
+# 検査 3 の Command::new の許可。1 要素 = "path<TAB>count<TAB>reason"（いまは 0 件）。
+CODE_COMMAND_ALLOW=()
+
+SCOPE="${CHECK_PRIVACY_SCOPE:-all}"
+case "$SCOPE" in
+  all | generated) ;;
+  *) printf 'check-privacy: error: CHECK_PRIVACY_SCOPE は all か generated です（%s）\n' "$SCOPE" >&2; exit 2 ;;
+esac
+
+ONLY="${CHECK_PRIVACY_ONLY:-tree,index,code,crates,deps}"
+declare -A RUN=()
+IFS=',' read -r -a _only <<< "$ONLY"
+for c in "${_only[@]}"; do
+  case "$c" in
+    tree | index | code | crates | deps) RUN[$c]=1 ;;
+    *) printf 'check-privacy: error: CHECK_PRIVACY_ONLY は tree・index・code・crates・deps のカンマ区切りです（%s）\n' "$c" >&2; exit 2 ;;
+  esac
+done
+want() { [ -n "${RUN[$1]:-}" ]; }
+
+ALLOWLIST="${CHECK_PRIVACY_ALLOWLIST:-$REPO/scripts/privacy-allowlist.tsv}"
+TSV_ALLOWLIST="scripts/privacy-tsv-allowlist.tsv"
+
+fail=0
+bad() { printf 'check-privacy: NG %s\n' "$*" >&2; fail=1; }
+ok() { printf 'check-privacy: ok %s\n' "$*" >&2; }
+
+# 辞書・モデル・ログの拡張子。
+is_data_file() {
+  case "$1" in
+    *.dict | *.dic | *.safetensors | *.swz | *.gguf | *.jsonl | *.log) return 0 ;;
+  esac
+  return 1
+}
+
+# 作業ツリーに出てはいけない生成物のパス（検査 1 の generated）。
+is_generated() {
+  case "$1" in
+    target | target/* | result | result-* | data | data/* | third_party | third_party/*) return 0 ;;
+  esac
+  is_data_file "$1"
+}
+
+# 1 つのファイルの相対パスか（ワイルドカード・ディレクトリ・絶対パス・.. を許さない）。
+is_one_file_path() {
+  local p="$1" ext="$2"
+  case "$p" in
+    '' | /* | */ | *'*'* | *'?'* | *'['* | *']'* | *'{'* | *'}'* | *' '*) return 1 ;;
+  esac
+  [[ "$p" =~ (^|/)\.\.?(/|$) ]] && return 1
+  [[ "$p" == *"$ext" ]] || return 1
+  return 0
+}
+
+# --- 1. 作業ツリー --------------------------------------------------------------
+
+if want tree; then
+  if [ "$SCOPE" = all ]; then
+    status="$(git status --porcelain)"
+    if [ -n "$status" ]; then
+      bad "tree: git status --porcelain が空ではありません:"
+      printf '%s\n' "$status" >&2
+    else
+      ok "tree: git status --porcelain は空"
+    fi
+  else
+    hits=()
+    # -z: 項目は NUL 区切り。改名・複写は元のパスを次の項目に持つ。
+    while IFS= read -r -d '' entry; do
+      xy="${entry:0:2}"
+      path="${entry:3}"
+      if is_generated "$path"; then hits+=("$path"); fi
+      if [[ "$xy" == R* || "$xy" == C* ]]; then
+        IFS= read -r -d '' src || true
+        if is_generated "$src"; then hits+=("$src"); fi
+      fi
+    done < <(git status --porcelain=v1 -z --untracked-files=all)
+    if [ "${#hits[@]}" -gt 0 ]; then
+      bad "tree: git status に生成物・辞書・モデルのパスがあります:"
+      printf '  %s\n' "${hits[@]}" >&2
+    else
+      ok "tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）"
+    fi
+  fi
+fi
+
+# --- 2. 追跡ファイル ------------------------------------------------------------
+
+# 範囲外のクレートと通信の部分。末尾が / のものはディレクトリ、それ以外は 1 ファイル。
+REMOVED_PATHS=(
+  crates/tsf/ crates/tsf-shim/ crates/macos/ crates/android/ crates/installer/ crates/settings/ crates/ui/
+  android/ macos/
+  crates/engine/src/simeji.rs
+  crates/engine/src/reports.rs
+  crates/settings/src/update.rs
+  crates/engine/src/session.rs
+  crates/engine/src/session/
+  crates/engine/tests/session.rs
+  crates/fcitx5/cpp/ui.cpp
+)
+
+# privacy-tsv-allowlist.tsv を読み、名指しのパスを 1 行ずつ出す。書き方の誤りは行番号つきで報告する。
+read_tsv_allowlist() {
+  local file="$1" n=0 line path reason rest err=0
+  if [ ! -f "$file" ]; then
+    printf 'check-privacy:   %s がありません\n' "$file" >&2
+    return 1
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    [[ "$line" =~ ^# || "$line" =~ ^[[:space:]]*$ ]] && continue
+    IFS=$'\t' read -r path reason rest <<< "$line"
+    if [ -n "${rest:-}" ] || [[ "$line" != *$'\t'* ]]; then
+      printf 'check-privacy:   %s:%d: 列の数が 2（path reason）ではありません\n' "$file" "$n" >&2; err=1
+    elif ! is_one_file_path "$path" .tsv; then
+      printf 'check-privacy:   %s:%d: path が 1 つの .tsv ファイルの相対パスではありません（ワイルドカード・ディレクトリは書けません）\n' "$file" "$n" >&2; err=1
+    elif [[ ! "$reason" =~ [^[:space:]] ]]; then
+      printf 'check-privacy:   %s:%d: reason が空です\n' "$file" "$n" >&2; err=1
+    else
+      printf '%s\n' "$path"
+    fi
+  done < "$file"
+  return "$err"
+}
+
+if want index; then
+  mapfile -d '' -t tracked_all < <(git ls-files -z)
+  data_hits=()
+  for path in "${tracked_all[@]}"; do
+    if is_data_file "$path"; then data_hits+=("$path"); fi
+  done
+  if [ "${#data_hits[@]}" -gt 0 ]; then
+    bad "index: git ls-files に辞書・モデル・ログのファイルがあります:"
+    printf '  %s\n' "${data_hits[@]}" >&2
+  else
+    ok "index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない"
+  fi
+
+  if ! tsv_named="$(read_tsv_allowlist "$TSV_ALLOWLIST")"; then
+    bad "index: 許可リスト $TSV_ALLOWLIST の書き方が正しくありません（上の行番号を見てください）"
+  else
+    declare -A tsv_ok=([scripts/privacy-allowlist.tsv]=1 [scripts/privacy-tsv-allowlist.tsv]=1)
+    declare -A is_tracked=()
+    for path in "${tracked_all[@]}"; do is_tracked[$path]=1; done
+    stale=()
+    while IFS= read -r path; do
+      [ -n "$path" ] || continue
+      tsv_ok[$path]=1
+      [ -n "${is_tracked[$path]:-}" ] || stale+=("$path")
+    done <<< "$tsv_named"
+    tsv_hits=()
+    for path in "${tracked_all[@]}"; do
+      case "$path" in *.tsv) [ -n "${tsv_ok[$path]:-}" ] || tsv_hits+=("$path") ;; esac
+    done
+    if [ "${#tsv_hits[@]}" -gt 0 ] || [ "${#stale[@]}" -gt 0 ]; then
+      bad "index: 追跡している *.tsv が $TSV_ALLOWLIST の名指しと一致しません:"
+      [ "${#tsv_hits[@]}" -eq 0 ] || printf '  名指しにない: %s\n' "${tsv_hits[@]}" >&2
+      [ "${#stale[@]}" -eq 0 ] || printf '  名指しにあるが追跡されていない: %s\n' "${stale[@]}" >&2
+    else
+      ok "index: 追跡している *.tsv は名指しした同梱データと許可リストだけ"
+    fi
+  fi
+
+  removed_hits=()
+  for path in "${tracked_all[@]}"; do
+    for r in "${REMOVED_PATHS[@]}"; do
+      if [[ "$r" == */ ]]; then
+        [[ "$path" == "$r"* ]] && { removed_hits+=("$path"); break; }
+      else
+        [[ "$path" == "$r" ]] && { removed_hits+=("$path"); break; }
+      fi
+    done
+  done
+  if [ "${#removed_hits[@]}" -gt 0 ]; then
+    bad "index: 範囲外のクレート・通信の部分・旧 Session のパスに追跡ファイルがあります:"
+    printf '  %s\n' "${removed_hits[@]}" >&2
+  else
+    ok "index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない"
+  fi
+fi
+
+# --- 3. crates/ のソース ----------------------------------------------------------
+
+# grep -n の出力は "file:line:text"。text がコメントだけの行（先頭の空白の後が //）を落とす。
+drop_comment_lines() { grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true; }
+
+# 追跡している crates/ の下のソースから、パターン（ERE）に当たる行を出す。$1 は ERE、残りはパス接頭辞。
+grep_sources() {
+  local re="$1"; shift
+  git ls-files -z -- "$@" \
+    | { grep -zE '\.(rs|c|cc|cpp|h)$' || true; } \
+    | xargs -0 -r grep -nHE -- "$re" \
+    | drop_comment_lines
+}
+
+if want code; then
+  net_re='\b(curl|simeji|TcpStream|UdpSocket|TcpListener|reqwest|ureq|hyper|isahc|deleteSurroundingText|delete_surrounding_text|surroundingText)\b|std::net\b'
+  net_hits="$(grep_sources "$net_re" crates/ || true)"
+  if [ -n "$net_hits" ]; then
+    bad "code: crates/ のソースに通信・HTTP クライアント・surrounding text の語があります:"
+    printf '%s\n' "$net_hits" >&2
+  else
+    ok "code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない"
+  fi
+
+  # Command::new の許可（N11 の形を確かめてから使う）。
+  declare -A cmd_allow=()
+  allow_bad=0
+  for entry in "${CODE_COMMAND_ALLOW[@]}"; do
+    IFS=$'\t' read -r a_path a_count a_reason a_rest <<< "$entry"
+    if [ -n "${a_rest:-}" ] || ! is_one_file_path "$a_path" '' || [[ ! "$a_path" =~ \.(rs|c|cc|cpp|h)$ ]] \
+      || [[ ! "$a_count" =~ ^[1-9][0-9]*$ ]] || [[ ! "${a_reason:-}" =~ [^[:space:]] ]]; then
+      printf 'check-privacy:   CODE_COMMAND_ALLOW の要素の書き方が正しくありません: %s\n' "$entry" >&2
+      allow_bad=1
+    else
+      cmd_allow[$a_path]="$a_count"
+    fi
+  done
+  if [ "$allow_bad" -ne 0 ]; then
+    bad "code: 検査 3 の Command::new の許可は 1 ファイル・箇所数・理由の形で書いてください"
+  else
+    declare -A cmd_found=()
+    while IFS= read -r hit; do
+      [ -n "$hit" ] || continue
+      f="${hit%%:*}"
+      c="$(printf '%s\n' "${hit#*:*:}" | grep -oE '\bCommand::new\b' | wc -l)"
+      cmd_found[$f]=$(( ${cmd_found[$f]:-0} + c ))
+    done < <(grep_sources '\bCommand::new\b' crates/ || true)
+    cmd_diff=()
+    for f in "${!cmd_found[@]}"; do
+      [ "${cmd_allow[$f]:-0}" = "${cmd_found[$f]}" ] || cmd_diff+=("$f: 実測 ${cmd_found[$f]} 箇所、許可 ${cmd_allow[$f]:-0} 箇所")
+    done
+    for f in "${!cmd_allow[@]}"; do
+      [ -n "${cmd_found[$f]:-}" ] || cmd_diff+=("$f: 実測 0 箇所、許可 ${cmd_allow[$f]} 箇所")
+    done
+    if [ "${#cmd_diff[@]}" -gt 0 ]; then
+      bad "code: crates/ のソースの Command::new が許可と一致しません:"
+      printf '  %s\n' "${cmd_diff[@]}" >&2
+    else
+      ok "code: crates/ のソースの Command::new は許可（${#CODE_COMMAND_ALLOW[@]} 件）の外にない"
+    fi
+  fi
+
+  ref_re='\b(ZenzReranker|with_reranker|with_history|with_user_dict|correct_with_gain|UndoCommit)\b'
+  ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/input/src/ || true)"
+  if [ -n "$ref_hits" ]; then
+    bad "code: fcitx5 クレートか状態機械に禁止の部分（再順位付け・学習・補正・取り消し）の参照があります:"
+    printf '%s\n' "$ref_hits" >&2
+  else
+    ok "code: fcitx5 クレートと状態機械に ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・UndoCommit の参照はない"
+  fi
+fi
+
+# --- 4. 依存の木 ------------------------------------------------------------------
+
+if want crates; then
+  if ! tree="$(cargo tree --workspace --locked --offline -e normal 2>/dev/null)"; then
+    bad "crates: cargo tree --workspace --locked --offline -e normal が失敗しました（devShell の中で、依存を取得済みで実行してください）"
+  else
+    dep_hits="$(printf '%s\n' "$tree" | grep -E '(^|[^A-Za-z0-9_-])(reqwest|ureq|hyper|curl|isahc|eframe)[A-Za-z0-9_-]* v[0-9]' | sort -u || true)"
+    if [ -n "$dep_hits" ]; then
+      bad "crates: 依存の木に通信か画面のクレートがあります:"
+      printf '%s\n' "$dep_hits" >&2
+    else
+      ok "crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない"
+    fi
+  fi
+fi
+
+# --- 5. 依存のソース ----------------------------------------------------------------
+
+# 標準入力に cargo metadata の JSON、第 1 引数に許可リスト。差分があれば非 0（3 は書き方の誤り）。
+DEPS_SCAN='
+import json, os, re, sys
+
+allow_path = sys.argv[1]
+meta = json.load(sys.stdin)
+
+# 許可リストを読む（N11: 1 行 1 ファイル 1 パターン、箇所数と理由つき、ワイルドカードなし）。
+allowed = set()
+errors = []
+try:
+    lines = open(allow_path, encoding="utf-8").read().split("\n")
+except OSError as e:
+    print(f"check-privacy:   許可リストを読めません: {e}", file=sys.stderr)
+    sys.exit(3)
+for n, line in enumerate(lines, 1):
+    if line.startswith("#") or not line.strip():
+        continue
+    cols = line.split("\t")
+    why = None
+    if len(cols) != 7:
+        why = f"列の数が 7 ではありません（{len(cols)}）"
+    else:
+        role, crate, version, path, pattern, count, reason = cols
+        if role not in ("lib", "proc-macro", "build"):
+            why = "role が lib・proc-macro・build のどれでもありません"
+        elif not re.fullmatch(r"[A-Za-z0-9_-]+", crate):
+            why = "crate が名前ではありません（ワイルドカードは書けません）"
+        elif not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?", version):
+            why = "version が版ではありません"
+        elif (re.search(r"[*?\[\]{}\s]", path) or not path.endswith(".rs") or path.startswith("/")
+              or re.search(r"(^|/)\.\.?(/|$)", path)):
+            why = "path が 1 つの .rs ファイルの相対パスではありません（ワイルドカード・ディレクトリ・crate 全体は書けません）"
+        elif pattern not in ("exec_cmd", "socket", "exec_libc", "dlopen"):
+            why = "pattern が exec_cmd・socket・exec_libc・dlopen のどれでもありません"
+        elif not re.fullmatch(r"[1-9][0-9]*", count):
+            why = "count が正の整数ではありません"
+        elif not reason.strip():
+            why = "reason が空です"
+    if why:
+        errors.append(f"check-privacy:   {allow_path}:{n}: {why}")
+    else:
+        allowed.add(tuple(cols[:6]))
+if errors:
+    print("\n".join(errors), file=sys.stderr)
+    sys.exit(3)
+
+# ワークスペースのメンバーから通常の辺で届く外部の crate。
+nodes = {n["id"]: [d["pkg"] for d in n["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+         for n in meta["resolve"]["nodes"]}
+reach = set()
+stack = list(meta["workspace_members"])
+while stack:
+    i = stack.pop()
+    if i in reach:
+        continue
+    reach.add(i)
+    stack.extend(nodes.get(i, []))
+
+PATTERNS = {
+    "socket": re.compile(r"\b(TcpStream|UdpSocket|TcpListener|UnixStream|UnixListener|UnixDatagram)\b"
+                         r"|\b(tokio|mio)::net\b|\blibc::(socket|connect)\b"),
+    "exec_libc": re.compile(r"\blibc::(exec[a-z]*|fork|posix_spawn[a-z]*|system|popen)\b"),
+    "dlopen": re.compile(r"\bLibrary::new\b"),
+}
+IMPORTS_COMMAND = re.compile(r"std::process::(\{[^}]*\bCommand\b|Command\b)|process::Command\b")
+COMMAND_NEW = re.compile(r"\bCommand::new\b")
+SKIP_DIRS = {"bin", "tests", "benches", "examples"}
+
+files = set()
+for p in meta["packages"]:
+    if p["source"] is None or p["id"] not in reach:
+        continue
+    root = os.path.dirname(p["manifest_path"])
+    for t in p["targets"]:
+        kinds = t["kind"]
+        if "custom-build" in kinds:
+            role = "build"
+        elif "proc-macro" in kinds:
+            role = "proc-macro"
+        elif any(k in ("lib", "rlib", "dylib", "cdylib", "staticlib") for k in kinds):
+            role = "lib"
+        else:
+            continue
+        if role == "build":
+            files.add((role, p["name"], p["version"], root, t["src_path"]))
+            continue
+        for d, subdirs, names in os.walk(os.path.dirname(t["src_path"])):
+            subdirs[:] = sorted(s for s in subdirs if s not in SKIP_DIRS)
+            for name in names:
+                if name.endswith(".rs"):
+                    files.add((role, p["name"], p["version"], root, os.path.join(d, name)))
+
+found = set()
+for role, crate, version, root, f in files:
+    try:
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            text = "\n".join(l for l in fh.read().split("\n") if not l.lstrip().startswith("//"))
+    except OSError:
+        continue
+    rel = os.path.relpath(f, root)
+    counts = {"exec_cmd": len(COMMAND_NEW.findall(text)) if IMPORTS_COMMAND.search(text) else 0}
+    for k, rx in PATTERNS.items():
+        counts[k] = sum(1 for _ in rx.finditer(text))
+    for k in ("exec_cmd", "socket", "exec_libc", "dlopen"):
+        if counts[k] > 0:
+            found.add((role, crate, version, rel, k, str(counts[k])))
+
+only_allowed = sorted(allowed - found)
+only_found = sorted(found - allowed)
+if only_allowed or only_found:
+    for row in only_allowed:
+        print("  - " + "\t".join(row), file=sys.stderr)
+    for row in only_found:
+        print("  + " + "\t".join(row), file=sys.stderr)
+    sys.exit(1)
+print(len(found))
+'
+
+if want deps; then
+  if ! command -v python3 > /dev/null 2>&1; then
+    bad "deps: python3 がありません（devShell の中で実行してください）"
+  elif ! meta="$(cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-unknown-linux-gnu 2>/dev/null)"; then
+    bad "deps: cargo metadata --locked --offline が失敗しました（devShell の中で、依存を取得済みで実行してください）"
+  else
+    rc=0
+    count="$(printf '%s' "$meta" | python3 -I -c "$DEPS_SCAN" "$ALLOWLIST")" || rc=$?
+    case "$rc" in
+      0) ok "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（${count} 件）" ;;
+      3) bad "deps: 許可リスト $ALLOWLIST の書き方が正しくありません（上の行番号を見てください）" ;;
+      *) bad "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所が許可リスト $ALLOWLIST と一致しません（- は許可リストだけ、+ は実測だけ）" ;;
+    esac
+  fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+  printf 'check-privacy: 失敗\n' >&2
+  exit 1
+fi
+printf 'check-privacy: すべて ok\n' >&2

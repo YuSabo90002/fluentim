@@ -388,7 +388,7 @@ impl UserDictionary {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+        let tmp = path.with_extension(format!("tmp{}", crate::text_file::unique_suffix()));
         {
             let mut f = io::BufWriter::new(std::fs::File::create(&tmp)?);
             f.write_all(self.export().as_bytes())?;
@@ -443,7 +443,7 @@ mod tests {
 
     #[test]
     fn add_save_reload_and_import() {
-        let dir = std::env::temp_dir().join(format!("sweet-ime-userdict-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sweet-ime-userdict-{}", crate::text_file::unique_suffix()));
         let path = dir.join("user_dict.tsv");
         let _ = std::fs::remove_dir_all(&dir);
         let mut d = UserDictionary::with_file(&path);
@@ -498,7 +498,7 @@ mod tests {
     fn refuses_to_overwrite_an_unreadable_dictionary() {
         let path = std::env::temp_dir().join(format!(
             "sweet-ime-invalid-userdict-{}.tsv",
-            std::process::id()
+            crate::text_file::unique_suffix()
         ));
         let bytes = [0xff, 0xfe, 0x00];
         std::fs::write(&path, bytes).unwrap();
