@@ -1,0 +1,14 @@
+# check-privacy.sh 検査 2 の許可リスト（追跡してよい *.tsv）。
+# UTF-8、タブ区切り。列: path reason。1 行 1 ファイル。ワイルドカード・ディレクトリ単位の行は書かない。reason は空にしない。
+# ここにない *.tsv を追跡すると落ちる。ここにあって追跡されていない行も落ちる。2 つの許可リスト自身は台本が許す。
+# どれも上流 sweet-ime aff073b から取り込んだ手書きの同梱データで、打った内容やコーパスの派生物ではない。
+crates/cli/data/terms.tsv	上流の同梱データ: 技術用語・ネットの言い回し・数の変換の評価用の手書きの例文（Mozc の evaluation.tsv の列）で、engine の build.rs と dictc が読む
+crates/dictc/src/compounds.tsv	上流の同梱データ: dictc が辞書に足す複合語の手書きの読みと表記とコスト
+crates/dictc/src/cost_adjustments.tsv	上流の同梱データ: dictc がシステム辞書の語のコストを直す手書きの補正値
+crates/engine/src/emoji.tsv	上流の同梱データ: engine の special.rs が読む絵文字・顔文字の手書きの読みの表
+crates/engine/src/english.tsv	上流の同梱データ: engine の english.rs と build.rs が読む英単語のつづりとかな候補の手書きの表
+crates/engine/src/net_slang.tsv	上流の同梱データ: dictc と engine の dict.rs が読むネットの言い回しの手書きの読みと表記とコスト
+crates/engine/src/tech_terms.tsv	上流の同梱データ: dictc と engine の dict.rs・build.rs が読む技術用語の手書きの読みと表記とコスト
+crates/engine/src/vrchat.tsv	上流の同梱データ: dictc と engine の dict.rs・build.rs が読む VRChat の用語の手書きの読みと表記とコスト
+eval/everyday.tsv	上流の同梱データ: sweet-cli の eval が読む日常の例文の手書きの評価用データ（Mozc の evaluation.tsv の列）
+eval/newwords.tsv	上流の同梱データ: sweet-cli の eval が読む新しい語（2015 年以降）の手書きの評価用データ（Mozc の evaluation.tsv の列）

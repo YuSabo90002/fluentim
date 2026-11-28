@@ -1,0 +1,11 @@
+# check-privacy.sh 検査 5 の許可リスト（依存のソースの外部コマンド起動・ソケット通信・動的ロードの箇所）。
+# UTF-8、タブ区切り。列: role crate version path pattern count reason。
+# 1 行 1 ファイル 1 パターン（と箇所数）。ワイルドカード・ディレクトリ単位・crate 全体の行は書かない。reason は空にしない（書き方の誤りは台本が落とす）。
+# 照合は reason を除く 6 列の完全一致（箇所数が増えても減っても落ちる）。依存を更新して差分が出たら、その箇所のソースを読んで理由を書き直し、理由を書いたコミットで更新する。
+build	anyhow	1.0.104	build.rs	exec_cmd	2	ビルド時に build.rs が rustc を起動して版と機能を調べるだけで、実行時のバイナリ（fcitx5 addon）には入らない
+build	libc	0.2.191	build.rs	exec_cmd	5	ビルド時に build.rs が rustc（と RUSTC_WRAPPER）を起動して版を調べるだけで、残りの 2 箇所は freebsd・emscripten 向けのビルドでだけ freebsd-version・emcc を起動する。実行時のバイナリには入らない
+build	proc-macro2	1.0.107	build.rs	exec_cmd	2	ビルド時に build.rs が rustc を起動して版と機能を調べるだけで、実行時のバイナリには入らない
+build	quote	1.0.47	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --version を起動するだけで、実行時のバイナリには入らない
+build	serde	1.0.229	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --version を起動するだけで、実行時のバイナリには入らない
+build	serde_core	1.0.229	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --version を起動するだけで、実行時のバイナリには入らない
+build	zmij	1.0.23	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --version を起動するだけで、実行時のバイナリには入らない
