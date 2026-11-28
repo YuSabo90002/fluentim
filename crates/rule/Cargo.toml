@@ -1,0 +1,15 @@
+[package]
+name = "sekkai-rule"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "sekkai_rule"
+path = "src/lib.rs"
+
+[dependencies]
+sweet-engine = { path = "../engine" }
+sweet-zenz = { path = "../zenz" }
+anyhow.workspace = true
+serde = { version = "1", features = ["derive"] }
