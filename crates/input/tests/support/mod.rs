@@ -6,7 +6,7 @@ use std::time::Duration;
 use std::num::NonZeroU32;
 
 use sekkai_input::{InputConfig, InputMachine, Key, Preedit, Punct, SpanKind};
-use sekkai_rule::{Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
+use sekkai_rule::{FixedSpan, Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
 
 /// Margin of a word that clears the default threshold (3.0).
 pub const SURE: f64 = 5.0;
@@ -18,8 +18,13 @@ pub const UNSURE: f64 = 1.0;
 /// surface is its reading and whose margin is `fallback_margin`.
 pub struct Mock {
     words: Vec<(String, String, f64)>,
+    /// Other candidates (reading, surface): listed in `SegmentView.candidates` of every
+    /// segment whose range they overlap from its start or inside it, in this order.
+    alts: Vec<(String, String)>,
     pub fallback_margin: f64,
     pub requests: Vec<(String, String)>,
+    /// `Request.fixed` of each request, in order.
+    pub fixed: Vec<Vec<FixedSpan>>,
 }
 
 impl Mock {
@@ -27,19 +32,47 @@ impl Mock {
     pub fn new(words: &[(&str, &str, f64)]) -> Mock {
         Mock {
             words: words.iter().map(|&(r, s, m)| (r.to_string(), s.to_string(), m)).collect(),
+            alts: Vec::new(),
             fallback_margin: 0.0,
             requests: Vec::new(),
+            fixed: Vec::new(),
         }
+    }
+
+    /// Adds other candidates (reading, surface) to the segments they overlap.
+    pub fn with_alts(mut self, alts: &[(&str, &str)]) -> Mock {
+        self.alts.extend(alts.iter().map(|&(r, s)| (r.to_string(), s.to_string())));
+        self
     }
 
     /// Every character is its own segment, surface = reading, all decided.
     pub fn per_char() -> Mock {
-        Mock { words: Vec::new(), fallback_margin: SURE, requests: Vec::new() }
+        Mock { words: Vec::new(), alts: Vec::new(), fallback_margin: SURE, requests: Vec::new(), fixed: Vec::new() }
     }
 
     pub fn segments(&self, reading: &str) -> Vec<SegmentView> {
+        self.segments_fixed(reading, &[])
+    }
+
+    /// The segments with `fixed` honoured: a boundary at every fixed end, and the given
+    /// surface where `surface` is `Some`; the reading after the last fixed end is cut by
+    /// longest match.
+    pub fn segments_fixed(&self, reading: &str, fixed: &[FixedSpan]) -> Vec<SegmentView> {
         let mut out = Vec::new();
         let mut at = 0;
+        for f in fixed {
+            assert!(f.end > at && f.end <= reading.len() && reading.is_char_boundary(f.end), "bad fixed {fixed:?}");
+            let r = &reading[at..f.end];
+            let word = self.words.iter().filter(|(w, _, _)| w == r).last();
+            let surface = match (&f.surface, word) {
+                (Some(s), _) => s.clone(),
+                (None, Some((_, s, _))) => s.clone(),
+                (None, None) => r.to_string(),
+            };
+            let margin = word.map_or(self.fallback_margin, |w| w.2);
+            out.push(self.view(reading, at, f.end, surface, margin, true));
+            at = f.end;
+        }
         while at < reading.len() {
             let rest = &reading[at..];
             let word = self
@@ -54,32 +87,51 @@ impl Mock {
                     (c.len_utf8(), c.to_string(), self.fallback_margin)
                 }
             };
-            out.push(SegmentView {
-                start: at,
-                end: at + len,
-                reading: reading[at..at + len].to_string(),
-                surface,
-                margin,
-                agree: true,
-                homophone_gap: 10.0,
-                unknown: false,
-                candidates: Vec::new(),
-                unconstrained_differs: None,
-            });
+            out.push(self.view(reading, at, at + len, surface, margin, false));
             at += len;
         }
         out
+    }
+
+    /// One segment with its candidates: the top first, then every alternative that
+    /// starts in `[start, end)` (only those of exactly this range when `exact`, as the
+    /// engine does with a fixed boundary), position by position.
+    fn view(&self, reading: &str, start: usize, end: usize, surface: String, margin: f64, exact: bool) -> SegmentView {
+        let mut candidates = vec![SpanCandidate { start, end, surface: surface.clone() }];
+        for (p, _) in reading[start..end].char_indices() {
+            let p = start + p;
+            for (r, s) in &self.alts {
+                let c = SpanCandidate { start: p, end: p + r.len(), surface: s.clone() };
+                let fits = reading[p..].starts_with(r.as_str());
+                let allowed = !exact || (p == start && c.end == end);
+                if fits && allowed && !candidates.contains(&c) {
+                    candidates.push(c);
+                }
+            }
+        }
+        SegmentView {
+            start,
+            end,
+            reading: reading[start..end].to_string(),
+            surface,
+            margin,
+            agree: true,
+            homophone_gap: 10.0,
+            unknown: false,
+            candidates,
+            unconstrained_differs: None,
+        }
     }
 }
 
 impl Judge for Mock {
     fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
-        assert!(req.fixed.is_empty());
         assert!(!req.detect);
         assert_eq!(req.cut, Some(req.reading.len()));
         self.requests.push((req.left_context.to_string(), req.reading.to_string()));
+        self.fixed.push(req.fixed.to_vec());
         Ok(Response {
-            segments: self.segments(req.reading),
+            segments: self.segments_fixed(req.reading, req.fixed),
             draft: Vec::new(),
             fallback_used: false,
             surviving_candidates: 1,
@@ -179,8 +231,9 @@ pub fn parts(p: &Preedit) -> Vec<(String, SpanKind)> {
     p.spans.iter().map(|&(s, e, k)| (p.text[s..e].to_string(), k)).collect()
 }
 
-/// Spans cover the text left to right without gaps, caret at the end, and no marker
-/// characters are in the text.
+/// Spans cover the text left to right without gaps, and no marker characters are in
+/// the text. Without a `Selected` span the caret is at the end; with one, there is
+/// exactly one `Selected` span and the caret is at its start.
 pub fn assert_well_formed(p: &Preedit) {
     let mut at = 0;
     for &(s, e, _) in &p.spans {
@@ -189,7 +242,12 @@ pub fn assert_well_formed(p: &Preedit) {
         at = e;
     }
     assert_eq!(at, p.text.len(), "spans do not cover {p:?}");
-    assert_eq!(p.caret, p.text.len());
+    let selected: Vec<_> = p.spans.iter().filter(|s| s.2 == SpanKind::Selected).collect();
+    match selected.as_slice() {
+        [] => assert_eq!(p.caret, p.text.len(), "caret not at the end in {p:?}"),
+        [s] => assert_eq!(p.caret, s.0, "caret not at the start of Selected in {p:?}"),
+        _ => panic!("more than one Selected span in {p:?}"),
+    }
     for mark in ['▽', '▼', '[', ']', '|', '「', '」'] {
         assert!(!p.text.contains(mark), "marker {mark} in {p:?}");
     }
