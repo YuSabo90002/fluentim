@@ -15,13 +15,13 @@
 //! The defaults of `stable_k` and `hold` are the ones measured in tacitype
 //! (`docs/public-corpus.md`, section 「数え方の比較（M005）」:
 //! 「sekkai の既定: `stable_k = 1`・`hold = 3`（E5 の (1)）」). The others are
-//! threshold 3.0, strong 1.39, all hold conditions on, `punct = attach` and
-//! `zenz_model = xsmall`. `sekkai_rule::RuleConfig::default()` is left as is;
+//! threshold 3.0, strong 1.39, all hold conditions on, `punct = attach`,
+//! `comma = attach` (sekkai M006 E8) and `zenz_model = xsmall`. `sekkai_rule::RuleConfig::default()` is left as is;
 //! the defaults live in this layer.
 
 use std::num::NonZeroU32;
 
-use sekkai_input::{InputConfig, Punct};
+use sekkai_input::{Comma, InputConfig, Punct, parse_comma};
 use sekkai_rule::{Conditions, RuleConfig, check_hold, check_nats, parse_punct, parse_stable_k};
 
 use crate::ZenzModel;
@@ -41,6 +41,7 @@ pub const KEYS: &[&str] = &[
     "disagreement",
     "unknown_word",
     "punct",
+    "comma",
     "stable_k",
     "zenz_model",
 ];
@@ -66,6 +67,7 @@ impl Default for Settings {
                     conditions: Conditions { homophones: true, reselected: true, disagreement: true, unknown_word: true },
                 },
                 punct: Punct::Attach,
+                comma: Comma::Attach,
                 stable_k: DEFAULT_STABLE_K,
             },
             zenz_model: ZenzModel::Xsmall,
@@ -89,6 +91,11 @@ impl Settings {
             "punct" => match self.input.punct {
                 Punct::Attach => "attach",
                 Punct::Count => "count",
+            }
+            .to_string(),
+            "comma" => match self.input.comma {
+                Comma::Attach => "attach",
+                Comma::Period => "period",
             }
             .to_string(),
             "stable_k" => self.input.stable_k.to_string(),
@@ -133,6 +140,7 @@ impl Settings {
             "disagreement" => r.conditions.disagreement = flag(value)?,
             "unknown_word" => r.conditions.unknown_word = flag(value)?,
             "punct" => self.input.punct = parse_punct(value)?,
+            "comma" => self.input.comma = parse_comma(value)?,
             "stable_k" => self.input.stable_k = parse_stable_k(value)?,
             "zenz_model" => {
                 self.zenz_model = match value {
@@ -159,6 +167,7 @@ impl Settings {
             "disagreement" => r.conditions.disagreement = d.input.rule.conditions.disagreement,
             "unknown_word" => r.conditions.unknown_word = d.input.rule.conditions.unknown_word,
             "punct" => self.input.punct = d.input.punct,
+            "comma" => self.input.comma = d.input.comma,
             "stable_k" => self.input.stable_k = d.input.stable_k,
             "zenz_model" => self.zenz_model = d.zenz_model,
             _ => {}

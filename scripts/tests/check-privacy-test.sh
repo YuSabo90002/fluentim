@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11、M005 N4）。
+# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11、M005 N4、M006 E13）。
 #
 # リポジトリの外（mktemp -d）に、いまの作業ツリーの追跡ファイルと、未追跡で無視されていない
 # ファイル（git ls-files --cached --others --exclude-standard。未コミットの台本も写る）を写し、
@@ -78,6 +78,37 @@ add_fopen_cpp() {
   [ -n "$f" ] || { echo 'check-privacy-test: crates/fcitx5/cpp に .cpp がありません' >&2; exit 1; }
   printf '\nstatic void sekkaiSave() { (void)fopen("typed.txt", "w"); }\n' >> "$f"
 }
+# M006 E13: 窓を作る API の 1 行を足す。$1 は API の名前、$2 は足すソースの種類（rs | cpp）。
+window_api_line() {
+  local api="$1" kind="$2" f
+  if [ "$kind" = cpp ]; then
+    f="$(git ls-files 'crates/fcitx5/cpp/*.cpp' | head -n 1)"
+    [ -n "$f" ] || { echo 'check-privacy-test: crates/fcitx5/cpp に .cpp がありません' >&2; exit 1; }
+    printf '\nstatic void *sekkaiWindow() { return (void *)&%s; }\n' "$api" >> "$f"
+  else
+    printf '\nfn _window() { let _ = %s; }\n' "$api" >> crates/input/src/lib.rs
+  fi
+}
+add_gtk_window_new() { window_api_line gtk_window_new cpp; }
+add_gtk_window() { window_api_line GtkWindow cpp; }
+add_qwidget() { window_api_line QWidget cpp; }
+add_qwindow() { window_api_line QWindow cpp; }
+add_qmainwindow() { window_api_line QMainWindow cpp; }
+add_wl_surface() { window_api_line wl_compositor_create_surface rs; }
+add_xdg_surface() { window_api_line xdg_surface_get_toplevel cpp; }
+add_layer_shell() { window_api_line zwlr_layer_shell_v1_get_layer_surface rs; }
+add_xcb_window() { window_api_line xcb_create_window cpp; }
+add_xcreatewindow() { window_api_line XCreateWindow cpp; }
+add_xcreatesimplewindow() { window_api_line XCreateSimpleWindow rs; }
+cpp_append() {
+  local f
+  f="$(git ls-files 'crates/fcitx5/cpp/*.cpp' | head -n 1)"
+  [ -n "$f" ] || { echo 'check-privacy-test: crates/fcitx5/cpp に .cpp がありません' >&2; exit 1; }
+  printf '\n%s\n' "$1" >> "$f"
+}
+add_display_only_list() { cpp_append 'static auto sekkaiList() { return std::make_unique<fcitx::DisplayOnlyCandidateList>(); }'; }
+add_candidate_list_class() { cpp_append 'class SekkaiList : public fcitx::CandidateList {};'; }
+add_user_interface_class() { cpp_append 'class SekkaiPanel final : public fcitx::UserInterface {};'; }
 add_comment_simeji() { printf '\n// simeji は外した（curl も TcpStream も使わない）\n' >> crates/input/src/lib.rs; }
 restore_simeji() { printf 'pub fn simeji_candidates() {}\n' > crates/engine/src/simeji.rs; }
 allowlist_add_row() {
@@ -116,6 +147,20 @@ run_case 'crates/fcitx5/src に fs::write の行を足す' fail 'NG code:' add_f
 run_case 'crates/input/src に File::create の行を足す' fail 'NG code:' add_file_create
 run_case 'crates/rule/src に OpenOptions の行を足す' fail 'NG code:' add_open_options
 run_case 'crates/fcitx5/cpp に fopen の行を足す' fail 'NG code:' add_fopen_cpp
+run_case 'crates/fcitx5/cpp に gtk_window_new の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_gtk_window_new
+run_case 'crates/fcitx5/cpp に GtkWindow の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_gtk_window
+run_case 'crates/fcitx5/cpp に QWidget の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_qwidget
+run_case 'crates/fcitx5/cpp に QWindow の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_qwindow
+run_case 'crates/fcitx5/cpp に QMainWindow の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_qmainwindow
+run_case 'crates/input/src に wl_compositor_create_surface の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_wl_surface
+run_case 'crates/fcitx5/cpp に xdg_surface の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_xdg_surface
+run_case 'crates/input/src に zwlr_layer_shell の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_layer_shell
+run_case 'crates/fcitx5/cpp に xcb_create_window の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_xcb_window
+run_case 'crates/fcitx5/cpp に XCreateWindow の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_xcreatewindow
+run_case 'crates/input/src に XCreateSimpleWindow の行を足す' fail 'NG code: crates/ のソースに窓を作る API' add_xcreatesimplewindow
+run_case 'crates/fcitx5/cpp に DisplayOnlyCandidateList の行を足す' fail 'NG code: crates/fcitx5/cpp に CommonCandidateList 以外' add_display_only_list
+run_case 'crates/fcitx5/cpp に fcitx::CandidateList を継承する class を足す' fail 'NG code: crates/fcitx5/cpp に CommonCandidateList 以外' add_candidate_list_class
+run_case 'crates/fcitx5/cpp に fcitx::UserInterface を継承する class を足す' fail 'NG code: crates/fcitx5/cpp に CommonCandidateList 以外' add_user_interface_class
 run_case '許可リストに 1 行足す' fail 'NG deps: 依存のソース' allowlist_add_row
 run_case '許可リストの箇所数を変える' fail 'NG deps: 依存のソース' allowlist_change_count
 run_case '許可リストに * の行を足す' fail 'NG deps: 許可リスト' allowlist_wildcard

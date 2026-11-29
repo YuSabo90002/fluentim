@@ -13,12 +13,30 @@ depend on the model's output is a pass/fail check (sekkai M001 SC3, SC4, SC5,
 E4, E7, E8); how often a long sentence flushes on its own is printed as a
 finding.
 
+The candidate window (sekkai M006 SC6) is observed through the
+`UpdateClientSideUI` signal of the input context: the private fcitx5 runs
+without classicui and the context asks for a client side input panel, so the
+candidates, the selected one and the aux line come to the harness. Every
+preedit update is checked for its visible format (underline, plus a highlight
+on the target of candidate mode only) and for marks; the result is one check
+at the end. What the candidates are depends on the model and is printed as a
+finding (counts only).
+
 The config.txt scenes (sekkai M005 SC4, E6, E7, E8) write
 `$XDG_CONFIG_HOME/sekkai/config.txt` of the private fcitx5 (a temporary
 directory set by run-dbus-harness.sh) and move its mtime forward explicitly
 after every write, so the mtime resolution never hides a change. They compare
 runs of the same keystrokes, each started from a fresh focus (an empty commit
 log), so the only difference between two runs is the setting.
+
+sekkai M006 adds the edit mode (BackSpace after a sentence that ends with a
+period), the forced commits (Ctrl+K in normal input, Home, End, Tab and Escape
+with a preedit), the comma setting (`comma = period|attach`, sekkai M006 E8)
+and a long sentence held up to its period (`stable_k = 50`, E11). Their
+pass/fail checks look at what is eaten, committed, where the caret is and
+which span is romaji, never at the model's words; the format check above covers
+them too. These checks do not replace the walkthrough by hand of each path
+(sekkai M006 N6).
 """
 
 import os
@@ -40,14 +58,25 @@ CLIENT_SIDE_INPUT_PANEL = 1 << 39
 
 UNDERLINE = 1 << 3
 HIGHLIGHT = 1 << 4
+DONT_COMMIT = 1 << 5
 
 SHIFT = 1 << 0
+CTRL = 1 << 2
 
 KEYSYMS = {
     " ": 0x20,
     "space": 0x20,
     "Return": 0xFF0D,
     "BackSpace": 0xFF08,
+    "Escape": 0xFF1B,
+    "Left": 0xFF51,
+    "Up": 0xFF52,
+    "Right": 0xFF53,
+    "Down": 0xFF54,
+    "Home": 0xFF50,
+    "End": 0xFF57,
+    "Tab": 0xFF09,
+    "Henkan": 0xFF23,
 }
 
 # Marks a preedit must never contain (the state is shown by the characters).
@@ -73,7 +102,21 @@ path, _uuid = im.CreateInputContext([("program", "sekkai-harness")])
 ic = dbus.Interface(bus.get_object("org.fcitx.Fcitx5", path), "org.fcitx.Fcitx.InputContext1")
 controller = dbus.Interface(bus.get_object("org.fcitx.Fcitx5", "/controller"), "org.fcitx.Fcitx.Controller1")
 
-state = {"commit": "", "commits": [], "preedit": "", "formats": [], "updated": time.time()}
+state = {"commit": "", "commits": [], "preedit": "", "formats": [], "cursor": 0, "spans": [],
+         "candidates": [], "candidate_index": -1, "aux_down": "", "updated": time.time()}
+
+# Every preedit update whose visible format is not underline (plus the
+# highlight of candidate mode on one span), or that shows a mark.
+format_violations = []
+# The last preedit update had a highlight; whether candidates were shown is
+# known from the UpdateClientSideUI that follows it (fcitx5 sends the preedit
+# first and the input panel after it).
+highlight_pending = [False]
+client_side_ui_count = [0]
+# Every preedit update in order: (empty, caret, highlighted span indexes). The
+# first update of candidate mode is followed by an empty update and the same
+# preedit again (sekkai M006 SC2), seen here as that order.
+preedit_log = []
 
 
 def on_commit(text):
@@ -81,14 +124,42 @@ def on_commit(text):
     state["commits"].append(str(text))
 
 
-def on_preedit(spans, _cursor):
-    state["preedit"] = "".join(str(s) for s, _ in spans)
-    state["formats"] = [int(f) for s, f in spans if str(s)]
+def on_preedit(spans, cursor):
+    pairs = [(str(s), int(f)) for s, f in spans if str(s)]
+    text = "".join(t for t, _ in pairs)
+    state["preedit"] = text
+    state["formats"] = [f for _, f in pairs]
+    state["spans"] = pairs
+    state["cursor"] = int(cursor)
     state["updated"] = time.time()
+    visible = [f & ~DONT_COMMIT for _, f in pairs]
+    bad = [v for v in visible if v not in (UNDERLINE, UNDERLINE | HIGHLIGHT)]
+    if bad:
+        format_violations.append(f"format other than underline/highlight: {bad}")
+    highlights = sum(1 for v in visible if v & HIGHLIGHT)
+    if highlights > 1:
+        format_violations.append(f"{highlights} highlighted spans")
+    if MARKS & set(text):
+        format_violations.append(f"marks in the preedit: {sorted(MARKS & set(text))}")
+    highlight_pending[0] = highlights > 0
+    preedit_log.append((text == "", int(cursor), [i for i, v in enumerate(visible) if v & HIGHLIGHT]))
+
+
+def on_client_side_ui(_preedit, _cursor, _aux_up, aux_down, candidates, candidate_index, _layout,
+                      _has_prev, _has_next):
+    client_side_ui_count[0] += 1
+    state["candidates"] = [str(text) for _label, text in candidates]
+    state["candidate_index"] = int(candidate_index) if state["candidates"] else -1
+    state["aux_down"] = "".join(str(s) for s, _ in aux_down)
+    state["updated"] = time.time()
+    if highlight_pending[0] and not state["candidates"]:
+        format_violations.append("highlight without candidates")
+    highlight_pending[0] = False
 
 
 ic.connect_to_signal("CommitString", on_commit)
 ic.connect_to_signal("UpdateFormattedPreedit", on_preedit)
+ic.connect_to_signal("UpdateClientSideUI", on_client_side_ui)
 
 
 def pump(seconds=0.02):
@@ -127,7 +198,16 @@ def key(name, mods=0, wait=True):
 
 
 def clear():
-    state.update(commit="", commits=[], preedit="", formats=[])
+    state.update(commit="", commits=[], preedit="", formats=[], cursor=0, spans=[], candidates=[],
+                 candidate_index=-1, aux_down="")
+
+
+def fresh_focus():
+    ic.FocusOut()
+    pump(0.3)
+    ic.FocusIn()
+    pump(0.2)
+    clear()
 
 
 failures = 0
@@ -177,7 +257,7 @@ for line in log.splitlines():
 # (1b) sekkai M005 E7: with no config.txt the first key reads the measured
 # defaults and logs them on one line.
 DEFAULT_LINE = ("sekkai: config: threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, "
-                "reselected = true, disagreement = true, unknown_word = true, punct = attach, stable_k = 1, "
+                "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, "
                 "zenz_model = xsmall")
 check("no config.txt: one line of the defaults", [l for l in log_lines() if l.startswith("sekkai: config")],
       [DEFAULT_LINE])
@@ -239,6 +319,270 @@ pump(0.3)
 print(f"     finding: long sentence flushed {len(natural)} time(s) before Enter: {natural!r}")
 print(f"     finding: committed in total {state['commit']!r}")
 
+# --- candidate window (sekkai M006 SC6) --------------------------------------
+
+E1_KEYS = (("j", CTRL), ("Henkan", 0), ("k", CTRL), ("Escape", 0), ("Left", 0), ("Right", 0), ("Up", 0),
+           ("Down", 0), ("Home", 0), ("End", 0), ("Tab", 0))
+
+
+def type_text(keys):
+    eaten = True
+    for ch in keys:
+        eaten = key(ch) and eaten
+    return eaten
+
+
+def highlighted(spans):
+    return [i for i, (_, f) in enumerate(spans) if f & HIGHLIGHT]
+
+
+# (11) sekkai M006 E1: with no preedit the table's keys go to the app.
+fresh_focus()
+for name, mods in E1_KEYS:
+    check(f"empty preedit: {'Ctrl+' if mods else ''}{name} not eaten", key(name, mods), False)
+check("empty preedit: the table's keys commit nothing", state["commit"], "")
+check("empty preedit: no candidate window", state["candidates"], [])
+
+# (12) Ctrl+J shows the candidate window: one or more candidates, the range in
+# auxDown, the head highlighted, the caret at 0.
+SENTENCE = "kyouhaamegafuru"
+fresh_focus()
+type_text(SENTENCE)
+before = state["preedit"]
+ui_before = client_side_ui_count[0]
+check("Ctrl+J with a preedit: eaten", key("j", CTRL), True)
+check("Ctrl+J: UpdateClientSideUI arrives", client_side_ui_count[0] > ui_before, True)
+check("Ctrl+J: one or more candidates", len(state["candidates"]) >= 1, True)
+check("Ctrl+J: the first candidate selected", state["candidate_index"], 0)
+check("Ctrl+J: auxDown not empty", state["aux_down"] != "", True)
+check("Ctrl+J: exactly one highlighted span, the first", highlighted(state["spans"]), [0])
+check("Ctrl+J: caret at 0", state["cursor"], 0)
+print(f"     finding: Ctrl+J: {len(state['candidates'])} candidate(s) on the page")
+
+# (13) Ctrl+J again moves the selection.
+key("j", CTRL)
+check("Ctrl+J in candidate mode: the selection moves", state["candidate_index"], 1)
+
+# (14) sekkai M006 E4: Escape goes back to the preedit before Ctrl+J and the
+# window closes.
+check("Escape in candidate mode: eaten", key("Escape"), True)
+check("Escape: the preedit as before Ctrl+J", state["preedit"], before)
+check("Escape: the candidates gone", state["candidates"], [])
+check("Escape: no highlight", highlighted(state["spans"]), [])
+check("Escape: nothing committed", state["commit"], "")
+
+# (15) Ctrl+K in candidate mode commits the selected candidate.
+key("j", CTRL)
+check("Ctrl+K in candidate mode: eaten", key("k", CTRL), True)
+check("Ctrl+K in candidate mode: commit arrives", state["commit"] != "", True)
+key("Return", wait=False)
+pump(0.3)
+
+# (16) Enter in candidate mode commits everything and goes to the app.
+fresh_focus()
+type_text(SENTENCE)
+key("j", CTRL)
+check("Enter in candidate mode: candidates shown first", len(state["candidates"]) >= 1, True)
+check("Enter in candidate mode: not eaten", key("Return"), False)
+check("Enter in candidate mode: commit arrives", state["commit"] != "", True)
+check("Enter in candidate mode: preedit cleared", state["preedit"], "")
+check("Enter in candidate mode: candidates gone", state["candidates"], [])
+
+# (17) sekkai M006 E4: Left with a preedit commits everything and goes to the app.
+fresh_focus()
+type_text(SENTENCE)
+check("Left with a preedit: not eaten", key("Left"), False)
+check("Left with a preedit: commit arrives", state["commit"] != "", True)
+check("Left with a preedit: preedit cleared", state["preedit"], "")
+
+# (18) Candidates with another boundary (wave 1 risk): cycling through every
+# candidate of the head shows two or more ranges for one of these sentences.
+CYCLE_SENTENCES = ("kyouhaamegafuru", "watashihaashitanoasaharokujiniokiru", "niwanihaniwaniwatorigairu",
+                   "kanojohakoukounosenseidesu", "ashitahayamanoboridesu")
+CYCLE_MAX = 60
+ranges_found = False
+for n, keys in enumerate(CYCLE_SENTENCES):
+    fresh_focus()
+    type_text(keys)
+    key("j", CTRL)
+    start = (tuple(state["candidates"]), state["candidate_index"])
+    ranges = {state["aux_down"]}
+    steps = 0
+    if start[0]:
+        for steps in range(1, CYCLE_MAX + 1):
+            key("j", CTRL)
+            ranges.add(state["aux_down"])
+            if (tuple(state["candidates"]), state["candidate_index"]) == start:
+                break
+    print(f"     finding: cycle sentence {n}: {steps} step(s) back to the first, {len(ranges)} range(s)")
+    key("Escape")
+    key("Return", wait=False)
+    pump(0.3)
+    if len(ranges - {""}) >= 2:
+        ranges_found = True
+        break
+check("candidate cycle: two or more ranges in auxDown for one sentence", ranges_found, True)
+
+# --- edit mode and forced commits (sekkai M006 SC1, SC7) ----------------------
+
+ASCII_TAIL = re.compile(r"[\x21-\x7e]+$")
+PERIOD_SENTENCE = SENTENCE + "."
+
+
+def nbytes(text):
+    return len(text.encode("utf-8"))
+
+
+def flush_with_return():
+    key("Return", wait=False)
+    pump(0.3)
+
+
+def open_edit():
+    """Types PERIOD_SENTENCE from a fresh focus and presses BackSpace. Returns
+    the preedit before BackSpace and whether BackSpace was eaten."""
+    fresh_focus()
+    type_text(PERIOD_SENTENCE)
+    before = state["preedit"]
+    return before, key("BackSpace")
+
+
+# (19) BackSpace after a sentence ending with a period opens edit mode: the
+# key is eaten, only the last span is the typed ASCII romaji, the caret is at
+# the end; Left moves the caret one keystroke; Escape goes back to the preedit
+# before BackSpace.
+before, eaten = open_edit()
+check("edit: the sentence ends with 。 before BackSpace", before.endswith("。"), True)
+check("edit: BackSpace eaten", eaten, True)
+spans = state["spans"]
+# fcitx5 sends neighbouring spans of the same format as one, so the romaji is
+# found as the ASCII run at the end of the text, not as a span of its own.
+m = ASCII_TAIL.search(state["preedit"])
+tail = m.group(0) if m else ""
+rest = state["preedit"][:m.start()] if m else state["preedit"]
+check("edit: the end of the preedit is ASCII romaji", tail != "" and rest != "", True)
+check("edit: no letters before the romaji", re.search(r"[\x21-\x7e]", rest) is None, True)
+check("edit: the caret at the end", state["cursor"], nbytes(state["preedit"]))
+check("edit: no highlight, no candidates", (highlighted(spans), state["candidates"]), ([], []))
+check("edit: nothing committed", state["commit"], "")
+at_end = state["cursor"]
+check("edit: Left eaten", key("Left"), True)
+check("edit: Left moves the caret one keystroke", state["cursor"], at_end - 1)
+check("edit: Escape eaten", key("Escape"), True)
+check("edit: Escape goes back to the preedit before BackSpace", state["preedit"], before)
+check("edit: Escape commits nothing", state["commit"], "")
+flush_with_return()
+
+# (20) Enter in edit mode is eaten and commits nothing.
+before, eaten = open_edit()
+check("edit: Enter eaten", key("Return"), True)
+check("edit: Enter commits nothing", state["commit"], "")
+check("edit: Enter keeps the preedit", state["preedit"] != "", True)
+flush_with_return()
+
+# (21) Ctrl+J in edit mode ends the edit and shows the candidates.
+before, eaten = open_edit()
+check("edit: Ctrl+J eaten", key("j", CTRL), True)
+check("edit: Ctrl+J shows one or more candidates", len(state["candidates"]) >= 1, True)
+check("edit: Ctrl+J highlights the first span only", highlighted(state["spans"]), [0])
+key("Escape")
+flush_with_return()
+
+# (22) Left past the start of the preedit commits everything and goes to the app.
+before, eaten = open_edit()
+lefts = []
+for _ in range(len(PERIOD_SENTENCE) + 5):
+    lefts.append(key("Left"))
+    if not lefts[-1]:
+        break
+check("edit: Left eaten until the start, then passed on", lefts[-1] is False and all(lefts[:-1]), True)
+check("edit: left past the start commits everything", state["commit"] != "" and state["preedit"] == "", True)
+print(f"     finding: edit: {len(lefts) - 1} Left key(s) eaten before the start")
+
+# (23) sekkai M006 E9: Ctrl+K in normal input commits the first segment and the
+# rest stays in the preedit.
+fresh_focus()
+type_text(SENTENCE)
+check("Ctrl+K in normal input: eaten", key("k", CTRL), True)
+check("Ctrl+K in normal input: commit arrives", state["commit"] != "", True)
+check("Ctrl+K in normal input: preedit remains", state["preedit"] != "", True)
+check("Ctrl+K in normal input: no candidates", state["candidates"], [])
+print(f"     finding: Ctrl+K: committed {len(state['commit'])} character(s), "
+      f"{len(state['preedit'])} left in the preedit")
+flush_with_return()
+
+# (24) sekkai M006 E4, E12: Home, End, Tab and Escape with a preedit commit
+# everything and go to the app.
+for name in ("Home", "End", "Tab", "Escape"):
+    fresh_focus()
+    type_text(SENTENCE)
+    check(f"{name} with a preedit: not eaten", key(name), False)
+    check(f"{name} with a preedit: everything committed", state["commit"] != "" and state["preedit"] == "", True)
+
+# (27) sekkai M006 SC2: the first update of candidate mode is shown again after
+# an empty preedit, with the caret at the start of the highlighted head. A
+# text-input-v3 client (GTK 4) sends its cursor rectangle only when the preedit
+# text changes, and then the rectangle of the preedit laid out before; the
+# repeat makes it send the rectangle of the caret at the head, under which the
+# compositor puts fcitx5's candidate window. The pass/fail is the order of the
+# updates only; where the window appears is the walkthrough by hand (N6).
+
+
+def reanchored(events):
+    """An empty update follows an update of candidate mode (caret 0, head
+    highlighted), and the last update is that preedit again."""
+    head = [i for i, (empty, caret, hl) in enumerate(events) if not empty and caret == 0 and hl == [0]]
+    if not head:
+        return False
+    empties = [i for i, (empty, _c, _h) in enumerate(events) if empty and i > head[0]]
+    last = events[-1]
+    return bool(empties) and not last[0] and last[1] == 0 and last[2] == [0] and len(events) - 1 > empties[0]
+
+
+def first_update(name, enter, prepare):
+    """prepare() leaves a preedit; enter() is the key that shows candidates."""
+    prepare()
+    mark = len(preedit_log)
+    eaten = enter()
+    events = preedit_log[mark:]
+    shown = len(state["candidates"]) >= 1
+    check(f"{name}: eaten and candidates shown", eaten and shown, True)
+    check(f"{name}: shown again after an empty update, caret 0, head highlighted", reanchored(events), True)
+    check(f"{name}: the preedit kept", state["preedit"] != "" and state["cursor"] == 0, True)
+    return shown
+
+
+def typed_sentence():
+    fresh_focus()
+    type_text(SENTENCE)
+
+
+first_update("first Ctrl+J: normal input", lambda: key("j", CTRL), typed_sentence)
+mark = len(preedit_log)
+key("j", CTRL)
+check("first Ctrl+J: the next candidate is not repeated",
+      [e for e in preedit_log[mark:] if e[0]], [])
+key("Escape")
+flush_with_return()
+first_update("first Ctrl+J: Henkan", lambda: key("Henkan"), typed_sentence)
+key("Escape")
+flush_with_return()
+first_update("first Ctrl+J: from edit mode", lambda: key("j", CTRL), lambda: open_edit())
+key("Escape")
+flush_with_return()
+for name, enter in (("Ctrl+K", lambda: key("k", CTRL)), ("Down", lambda: key("Down"))):
+    typed_sentence()
+    key("j", CTRL)
+    mark = len(preedit_log)
+    eaten = enter()
+    events = preedit_log[mark:]
+    if state["candidates"]:
+        check(f"first Ctrl+J: {name} to the next segment: shown again after an empty update",
+              eaten and reanchored(events), True)
+    else:
+        print(f"     finding: {name}: no next segment after the head was committed")
+    flush_with_return()
+
 # --- config.txt (sekkai M005 SC4) ---------------------------------------------
 
 CONFIG = os.path.join(os.environ["XDG_CONFIG_HOME"], "sekkai", "config.txt")
@@ -260,14 +604,6 @@ def new_lines(mark):
 
 def config_lines(lines):
     return [l for l in lines if l.startswith("sekkai: config:")]
-
-
-def fresh_focus():
-    ic.FocusOut()
-    pump(0.3)
-    ic.FocusIn()
-    pump(0.2)
-    clear()
 
 
 def run_long():
@@ -358,6 +694,63 @@ key("Return", wait=False)
 pump(0.3)
 check("E8: everything typed is committed", state["commit"].startswith(before_commit) and state["commit"] != "", True)
 
+# (25) sekkai M006 E8: `comma = period` flushes up to the comma on the next
+# key; `comma = attach` does not; an invalid value logs one line and falls
+# back to attach.
+COMMA_KEYS = "kyouha,"
+write_config("comma = period\n")
+mark = len(log_lines())
+fresh_focus()
+eaten = type_text(COMMA_KEYS)
+check("comma = period: read again on the next key",
+      [("punct = attach, comma = period," in l) for l in config_lines(new_lines(mark))], [True])
+check("comma = period: nothing committed before the next key", state["commit"], "")
+eaten = key("a") and eaten
+check("comma = period: the next key commits up to the comma", state["commit"].endswith("、"), True)
+check("comma = period: the key starts a new preedit", state["preedit"] != "", True)
+check("comma = period: every key eaten", eaten, True)
+flush_with_return()
+
+write_config("comma = attach\n")
+mark = len(log_lines())
+fresh_focus()
+eaten = type_text(COMMA_KEYS) and key("a")
+check("comma = attach: read again", [("comma = attach," in l) for l in config_lines(new_lines(mark))], [True])
+check("comma = attach: the key after the comma does not commit up to it",
+      state["commit"].endswith("、"), False)
+check("comma = attach: every key eaten", eaten, True)
+print(f"     finding: comma = attach: {len(state['commits'])} commit(s) after the comma")
+flush_with_return()
+
+write_config("comma = both\n")
+mark = len(log_lines())
+fresh_focus()
+eaten = key("a")
+lines = new_lines(mark)
+check("comma = both: one line", len([l for l in lines if "config.txt:1:" in l and "comma" in l]), 1)
+check("comma = both: no other warning", len([l for l in lines if "config.txt:" in l]), 1)
+check("comma = both: back to attach", [("comma = attach," in l) for l in config_lines(lines)], [True])
+check("comma = both: the key eaten", eaten, True)
+flush_with_return()
+
+# (26) sekkai M006 E11, SC7: with `stable_k = 50` nothing flushes on its own,
+# and a long sentence held up to its period stays shown whole while it grows.
+write_config("stable_k = 50\n")
+fresh_focus()
+shown = True
+eaten = True
+for ch in LONG + ".":
+    eaten = key(ch) and eaten
+    shown = shown and state["preedit"] != "" and state["commits"] == []
+held = state["preedit"]
+check("long sentence: every key eaten", eaten, True)
+check("long sentence: shown after every key, nothing committed before the period", shown, True)
+check("long sentence: the preedit ends with 。 and has no letters",
+      held.endswith("。") and re.search(r"[A-Za-z]", held) is None, True)
+flush_with_return()
+check("long sentence: Return commits the whole preedit shown", state["commit"] == held, True)
+print(f"     finding: long sentence: {len(held)} character(s), {nbytes(held)} byte(s) held up to the period")
+
 # (10) sekkai M005 SC4: `zenz_model = small` loads small from the addon's
 # output off the main loop; keys typed meanwhile are not lost.
 fresh_focus()
@@ -393,6 +786,9 @@ if settle_times:
     p95 = s[min(len(s) - 1, int(len(s) * 0.95))]
     print(f"     finding: keystroke -> last preedit update over {len(s)} keys: "
           f"median {statistics.median(s) * 1000:.0f} ms, p95 {p95 * 1000:.0f} ms (includes D-Bus)")
+
+# sekkai M006 E14: every preedit update of every scene above.
+check("every preedit update: only underline and the leading highlight, no marks", format_violations, [])
 
 print("ALL PASSED" if failures == 0 else f"{failures} FAILED")
 sys.exit(1 if failures else 0)

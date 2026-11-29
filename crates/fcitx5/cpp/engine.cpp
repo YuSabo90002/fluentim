@@ -6,6 +6,7 @@
 // EventDispatcher::schedule -> applyLive -> sweet_apply_live -> updateUI.
 // The document's surrounding text is neither read nor rewritten.
 
+#include <fcitx-utils/event.h>
 #include <fcitx-utils/eventdispatcher.h>
 #include <fcitx-utils/key.h>
 #include <fcitx-utils/log.h>
@@ -22,6 +23,7 @@
 #include <fcitx/text.h>
 #include <fcitx/userinterface.h>
 
+#include <ctime>
 #include <memory>
 #include <string>
 #include <vector>
@@ -51,6 +53,11 @@ public:
     SweetState &operator=(const SweetState &) = delete;
 
     SweetContext *ctx() const { return ctx_; }
+
+    /// Whether the last updateUI showed candidates.
+    bool candidatesShown = false;
+    /// Fires once after the first update of candidate mode (see reanchor).
+    std::unique_ptr<fcitx::EventSourceTime> reanchorTimer;
 
 private:
     SweetContext *ctx_;
@@ -169,6 +176,8 @@ private:
     }
 
     void updateUI(fcitx::InputContext *ic, SweetContext *ctx);
+    void scheduleReanchor(fcitx::InputContext *ic);
+    void reanchor(fcitx::InputContext *ic);
 
     fcitx::Instance *instance_;
     fcitx::FactoryFor<SweetState> factory_;
@@ -210,13 +219,16 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
             continue;
         }
         // Every span is underlined; the state is shown by the characters
-        // (decided: kanji and kana, held: hiragana), never by marks.
+        // (decided: kanji and kana, held: hiragana), never by marks. The
+        // target of candidate mode is also highlighted (sekkai M006 SC6, E14).
         // DontCommit: on focus out fcitx5 must not commit the shown preedit
         // itself; deactivate() flushes it through the machine (sekkai M001
         // E8: unresolved romaji resolves by the last rule, nothing twice).
-        (void)attr;
         fcitx::TextFormatFlags fmt = fcitx::TextFormatFlag::Underline;
         fmt |= fcitx::TextFormatFlag::DontCommit;
+        if (attr == SWEET_SPAN_FOCUSED) {
+            fmt |= fcitx::TextFormatFlag::HighLight;
+        }
         text.append(pre.substr(start, end - start), fmt);
     }
     text.setCursor(static_cast<int>(sweet_preedit_caret(ctx)));
@@ -226,31 +238,87 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
         panel.setPreedit(text);
     }
 
+    // Candidate mode: fcitx5's own candidate window (no window of sekkai's,
+    // sekkai M006 N3), vertical, without labels (digits are typed as text,
+    // sekkai M006 E6). The page holding the selected candidate is shown, so
+    // the selection is always visible. The range goes to the aux line as is.
     const uint32_t n = sweet_candidate_count(ctx);
-    if (n > 0) {
-        const bool suggestion = sweet_candidate_kind(ctx) == 1;
-        const uint32_t first = sweet_candidate_page_start(ctx);
+    const int cursor = sweet_candidate_cursor(ctx);
+    const bool shown = n > 0 && cursor >= 0 && cursor < static_cast<int>(n);
+    // The first update of candidate mode: entering it (Ctrl+J or Henkan in
+    // normal input or edit mode), or the next segment after the head was
+    // committed (Ctrl+K, Down).
+    auto *st = state(ic);
+    const bool first = shown && (!st->candidatesShown || !commit.empty());
+    st->candidatesShown = shown;
+    if (shown) {
+        constexpr int kPageSize = 9;
         auto list = std::make_unique<fcitx::CommonCandidateList>();
         list->setLayoutHint(fcitx::CandidateLayoutHint::Vertical);
-        list->setPageSize(static_cast<int>(n));
-        std::vector<std::string> labels;
+        list->setPageSize(kPageSize);
+        list->setLabels(std::vector<std::string>(kPageSize, ""));
         for (uint32_t i = 0; i < n; ++i) {
-            list->append<SweetCandidateWord>(this, sweet_candidate(ctx, i), first + i);
-            // Digits type text while predictions are shown, so no labels.
-            labels.push_back(suggestion ? "" : std::to_string(i + 1) + ". ");
+            list->append<SweetCandidateWord>(this, sweet_candidate(ctx, i), i);
         }
-        list->setLabels(labels);
-        const int cursor = sweet_candidate_cursor(ctx);
-        if (cursor >= 0 && cursor < static_cast<int>(n)) {
-            list->setGlobalCursorIndex(cursor);
-        }
+        list->setGlobalCursorIndex(cursor);
+        list->setPage(cursor / kPageSize);
         panel.setCandidateList(std::move(list));
-        const std::string footer =
-            suggestion ? "Tab で選択"
-                       : std::to_string(first + static_cast<uint32_t>(cursor) + 1) + " / " +
-                             std::to_string(sweet_candidate_total(ctx));
-        panel.setAuxDown(fcitx::Text(footer));
+        panel.setAuxDown(fcitx::Text(sweet_candidate_aux(ctx)));
     }
+    ic->updatePreedit();
+    ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+    if (first && ic->capabilityFlags().test(fcitx::CapabilityFlag::Preedit)) {
+        scheduleReanchor(ic);
+    }
+}
+
+// sekkai M006 SC2, SC6: fcitx5's candidate window goes under the highlighted
+// head only if the application reports the caret at the head. A
+// text-input-v3 client of GTK (gtkimcontextwayland.c of GTK 4.22 and 3.24)
+// sends its cursor rectangle only on a `done` whose preedit text differs from
+// the one shown, and the rectangle it sends is the one computed for the
+// preedit laid out before (set_cursor_location only stores it, after an idle
+// relayout). So the first update of candidate mode reports the caret of
+// normal input, at the end of the preedit before Ctrl+J, and the compositor
+// keeps the window there until the next change of the preedit text. Once the
+// client has laid out the caret at the head, the shown preedit is sent once
+// empty and once again as it is: the empty one is a change of text, so the
+// client sends the rectangle of the caret at the head. The text, the caret,
+// the formats and the candidates stay those of the state (sekkai M006 E14).
+constexpr uint64_t kReanchorDelayUsec = 100 * 1000;
+
+void SweetEngine::scheduleReanchor(fcitx::InputContext *ic) {
+    auto *st = state(ic);
+    const uint64_t when = fcitx::now(CLOCK_MONOTONIC) + kReanchorDelayUsec;
+    if (st->reanchorTimer) {
+        st->reanchorTimer->setTime(when);
+        st->reanchorTimer->setOneShot();
+        return;
+    }
+    // The timer belongs to the context's state, so it never outlives ic.
+    st->reanchorTimer = instance_->eventLoop().addTimeEvent(
+        CLOCK_MONOTONIC, when, 0, [this, ic](fcitx::EventSourceTime *, uint64_t) {
+            reanchor(ic);
+            return true;
+        });
+}
+
+void SweetEngine::reanchor(fcitx::InputContext *ic) {
+    auto *ctx = state(ic)->ctx();
+    const int cursor = sweet_candidate_cursor(ctx);
+    if (!ic->hasFocus() || instance_->inputMethodEngine(ic) != this ||
+        !ic->capabilityFlags().test(fcitx::CapabilityFlag::Preedit) || cursor < 0 ||
+        static_cast<uint32_t>(cursor) >= sweet_candidate_count(ctx)) {
+        return;
+    }
+    auto &panel = ic->inputPanel();
+    const fcitx::Text shown = panel.clientPreedit();
+    if (shown.empty()) {
+        return;
+    }
+    panel.setClientPreedit(fcitx::Text());
+    ic->updatePreedit();
+    panel.setClientPreedit(shown);
     ic->updatePreedit();
     ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
 }

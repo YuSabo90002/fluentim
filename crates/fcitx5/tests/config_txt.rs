@@ -4,10 +4,14 @@
 //! 打鍵を失わない。知らない key は無視して、fcitx5 のログに 1 行出す。値が不正な key は、
 //! その key だけ既定値に戻し、ログに 1 行出す」. E7: no file or an empty file runs with
 //! the measured defaults.
+//!
+//! sekkai M006 E8 (held-out, user ruling, INTENT): 「読点の設定は comma = attach|period、
+//! 既定 attach。…値が不正なら既定に戻し、fcitx5 のログに 1 行出す（M005 E6 と同じ）」:
+//! the config.txt side of the `comma` key.
 
 use std::num::NonZeroU32;
 
-use sekkai_input::{InputConfig, Punct};
+use sekkai_input::{Comma, InputConfig, Punct};
 use sweet_fcitx5::{Settings, ZenzModel, parse_config};
 
 /// The line T006 recorded in tacitype's docs/public-corpus.md, section
@@ -33,6 +37,7 @@ reselected = false
 disagreement = false
 unknown_word = false
 punct = count
+comma = period
 stable_k = 4
 zenz_model = small
 ";
@@ -48,6 +53,7 @@ fn all_set() -> Settings {
     r.conditions.disagreement = false;
     r.conditions.unknown_word = false;
     s.input.punct = Punct::Count;
+    s.input.comma = Comma::Period;
     s.input.stable_k = NonZeroU32::new(4).unwrap();
     s.zenz_model = ZenzModel::Small;
     s
@@ -64,6 +70,7 @@ fn e7_defaults_are_the_measured_values() {
     let c = d.input.rule.conditions;
     assert!(c.homophones && c.reselected && c.disagreement && c.unknown_word);
     assert_eq!(d.input.punct, Punct::Attach);
+    assert_eq!(d.input.comma, Comma::Attach);
     assert_eq!(d.zenz_model, ZenzModel::Xsmall);
     // The state machine's own default stays as T004 fixed it.
     assert_eq!(InputConfig::default().rule, sekkai_rule::RuleConfig::default());
@@ -109,7 +116,7 @@ fn e6_unknown_key_is_ignored_with_one_warning() {
         let (s, w) = parse_config(&text);
         assert_eq!(s, all_set(), "{key}");
         assert_eq!(w.len(), 1, "{key}: {w:?}");
-        assert!(w[0].contains("config.txt:11:"), "{w:?}");
+        assert!(w[0].contains("config.txt:12:"), "{w:?}");
         assert!(w[0].contains(key), "{w:?}");
         assert!(!w[0].contains('\n'));
     }
@@ -123,6 +130,10 @@ fn e6_invalid_value_resets_only_that_key_with_one_warning() {
         ("stable_k", "0"),
         ("stable_k", "1.5"),
         ("punct", "both"),
+        ("comma", "both"),
+        ("comma", "count"),
+        ("comma", "Period"),
+        ("comma", ""),
         ("threshold_nats", "-1"),
         ("homophones", "yes"),
         ("zenz_model", "large"),
@@ -137,7 +148,7 @@ fn e6_invalid_value_resets_only_that_key_with_one_warning() {
         let text = format!("{ALL_SET}{key} = {value}\n");
         let (s, w) = parse_config(&text);
         assert_eq!(w.len(), 1, "{key} = {value}: {w:?}");
-        assert!(w[0].contains("config.txt:11:") && w[0].contains(key), "{w:?}");
+        assert!(w[0].contains("config.txt:12:") && w[0].contains(key), "{w:?}");
         assert!(!w[0].contains('\n'));
         assert_eq!(s.value(key), default.value(key), "{key} = {value}");
         // Every other key keeps the value written.
@@ -176,6 +187,58 @@ fn summary_names_every_key_and_value() {
     assert!(line.contains("punct = attach") && line.contains("zenz_model = xsmall"), "{line}");
 }
 
+/// The line of the defaults in effect (the D-Bus check's `DEFAULT_LINE` without the
+/// `sekkai: config: ` prefix).
+const DEFAULT_SUMMARY: &str = "threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, \
+reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, \
+zenz_model = xsmall";
+
+#[test]
+fn e8_default_summary_has_comma_right_after_punct() {
+    assert_eq!(Settings::default().summary(), DEFAULT_SUMMARY);
+    let keys = sweet_fcitx5::config::KEYS;
+    let p = keys.iter().position(|k| *k == "punct").unwrap();
+    assert_eq!(keys[p + 1], "comma");
+    let (s, w) = parse_config("comma = period\n");
+    assert!(w.is_empty(), "{w:?}");
+    assert!(s.summary().contains("punct = attach, comma = period, stable_k = 1"), "{}", s.summary());
+}
+
+#[test]
+fn e8_comma_reads_period_and_attach() {
+    for (text, want) in [
+        ("comma = period\n", Comma::Period),
+        ("comma = attach\n", Comma::Attach),
+        ("  comma=period  # forced\n", Comma::Period),
+        ("comma = period\ncomma = attach\n", Comma::Attach),
+        ("punct = count\ncomma = period\n", Comma::Period),
+    ] {
+        let (s, w) = parse_config(text);
+        assert!(w.is_empty(), "{text:?}: {w:?}");
+        assert_eq!(s.input.comma, want, "{text:?}");
+        let mut d = Settings::default();
+        d.input.comma = want;
+        d.input.punct = s.input.punct;
+        assert_eq!(s, d, "{text:?}: no other key changes");
+    }
+}
+
+#[test]
+fn e8_invalid_comma_falls_back_to_attach_with_one_warning() {
+    for value in ["both", "count", "PERIOD", "1", "attach period"] {
+        let text = format!("hold = 2\npunct = count\ncomma = {value}\nstable_k = 3\n");
+        let (s, w) = parse_config(&text);
+        assert_eq!(w.len(), 1, "{value}: {w:?}");
+        assert!(w[0].contains("config.txt:3:") && w[0].contains("comma"), "{w:?}");
+        assert!(w[0].contains("attach"), "names the default: {w:?}");
+        assert!(!w[0].contains('\n'));
+        assert_eq!(s.input.comma, Comma::Attach, "{value}");
+        assert_eq!(s.input.rule.hold, 2);
+        assert_eq!(s.input.punct, Punct::Count);
+        assert_eq!(s.input.stable_k.get(), 3);
+    }
+}
+
 /// A small deterministic generator (no extra dependency).
 struct Lcg(u64);
 
@@ -189,7 +252,7 @@ impl Lcg {
 #[test]
 fn e6_any_bytes_never_panic() {
     let pieces: &[&[u8]] = &[
-        b"hold", b"stable_k", b"punct", b"zenz_model", b"threshold_nats", b"homophones", b"=", b"#", b" ",
+        b"hold", b"stable_k", b"punct", b"comma", b"period", b"zenz_model", b"threshold_nats", b"homophones", b"=", b"#", b" ",
         b"\t", b"\n", b"\r", b"1", b"0", b"-", b"+", b".", b"e309", b"inf", b"true", b"small", b"\xff",
         b"\xe3\x81", b"\xe3\x81\x82", b"\0", "、".as_bytes(), b"99999999999999999999999",
     ];

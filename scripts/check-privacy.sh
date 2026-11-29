@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sekkai の秘匿検査（sekkai M001 SC8・E10・E2、N1・N2、N11、M005 N4）。
+# sekkai の秘匿検査（sekkai M001 SC8・E10・E2、N1・N2、N11、M005 N4、M006 E13・N3）。
 # 打った内容や辞書・モデルが公開リポジトリと外部へ出ないこと、範囲外のクレートと通信の
 # 部分が残っていないこと、fcitx5 クレートと状態機械が禁止の部分を参照しないことを確かめる。
 # tacitype の scripts/check-privacy.sh の骨組み（5 検査）に倣うが、語の規則は sekkai 用に書いた。
@@ -32,6 +32,13 @@
 #        File::create・OpenOptions・fs::create_dir・fs::create_dir_all・fs::rename・fs::remove_file・
 #        fs::copy・fs::hard_link・fs::set_permissions・fopen・ofstream）もない。config.txt を読む
 #        部分も含めて、打った内容をディスクに書かない（M005 N4）。許可の行は置かない。
+#      - sekkai 独自の窓がない（M006 E13・N3）: crates/ のソースに窓を作る API（gtk_window_new・
+#        gtk_application_window_new・GtkWindow・QWidget・QWindow・QMainWindow・QQuickWindow・
+#        wl_compositor_create_surface・xdg_surface・xdg_toplevel・zwlr_layer_shell・xcb_create_window・
+#        XCreateWindow・XCreateSimpleWindow。語の頭で当て、後ろに続く名前も数える）がない。
+#        crates/fcitx5/cpp では、候補は CommonCandidateList だけを通る: DisplayOnlyCandidateList がなく、
+#        名前が CandidateList で終わる型（fcitx::CandidateList を含む）か fcitx::UserInterface を
+#        継承する class・struct がない（継承の行は 1 行に書かれたものを見る）。許可の行は置かない。
 #      先頭の空白の後が `//` の行（`///`・`//!` を含むコメント）は数えない。
 #   4. crates — `cargo tree --workspace --locked --offline -e normal` に reqwest・ureq・hyper・
 #      curl・isahc・eframe（とそれで始まる名前の crate）がない。
@@ -329,6 +336,26 @@ if want code; then
     printf '%s\n' "$ref_hits" >&2
   else
     ok "code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・UndoCommit・ファイルへの書き込みの API の参照はない"
+  fi
+
+  # M006 E13・N3: sekkai 独自の窓を作らない（許可の行は置かない）。
+  window_re='\b(gtk_window_new|gtk_application_window_new|GtkWindow|QWidget|QWindow|QMainWindow|QQuickWindow|wl_compositor_create_surface|xdg_surface|xdg_toplevel|zwlr_layer_shell|xcb_create_window|XCreateWindow|XCreateSimpleWindow)'
+  window_hits="$(grep_sources "$window_re" crates/ || true)"
+  if [ -n "$window_hits" ]; then
+    bad "code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）があります:"
+    printf '%s\n' "$window_hits" >&2
+  else
+    ok "code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない"
+  fi
+
+  # 候補は CommonCandidateList だけを通る。ほかの候補の列と UserInterface の継承を拒む。
+  cand_re='\bDisplayOnlyCandidateList\b|\b(class|struct)\b[^;{]*[^:]:([^:;{][^;{]*)?\b(fcitx::)?([A-Za-z_][A-Za-z0-9_]*CandidateList|CandidateList|UserInterface)\b'
+  cand_hits="$(grep_sources "$cand_re" crates/fcitx5/cpp/ || true)"
+  if [ -n "$cand_hits" ]; then
+    bad "code: crates/fcitx5/cpp に CommonCandidateList 以外の候補の列か fcitx::UserInterface の継承があります:"
+    printf '%s\n' "$cand_hits" >&2
+  else
+    ok "code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない"
   fi
 fi
 

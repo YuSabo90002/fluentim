@@ -49,12 +49,12 @@ uint32_t sweet_preedit_caret(SweetContext *ctx);
 uint32_t sweet_preedit_span_count(SweetContext *ctx);
 void sweet_preedit_span(SweetContext *ctx, uint32_t i, uint32_t *start, uint32_t *end, uint32_t *attr);
 
+// Candidate mode: every candidate (absolute indexes), the selected one (-1:
+// no list) and the selected candidate's range for setAuxDown.
 uint32_t sweet_candidate_count(SweetContext *ctx);
 const char *sweet_candidate(SweetContext *ctx, uint32_t i);
 int32_t sweet_candidate_cursor(SweetContext *ctx);
-uint32_t sweet_candidate_page_start(SweetContext *ctx);
-uint32_t sweet_candidate_total(SweetContext *ctx);
-uint32_t sweet_candidate_kind(SweetContext *ctx);
+const char *sweet_candidate_aux(SweetContext *ctx);
 
 #ifdef __cplusplus
 }

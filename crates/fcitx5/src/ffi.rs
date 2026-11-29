@@ -82,15 +82,16 @@ pub unsafe extern "C" fn sweet_apply_live(p: *mut SweetContext) -> bool {
     guard(false, || c.apply_live())
 }
 
-/// Picks entry `index` (absolute) of the candidate list. M001 shows no list
-/// (sekkai M003), so nothing changes.
+/// Picks entry `index` (absolute) of the candidate list: it becomes the
+/// selected candidate, as cycling does (nothing flushes). Returns whether the
+/// state changed (the frontend then reads the snapshot).
 ///
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sweet_select_candidate(p: *mut SweetContext, index: u32) -> bool {
-    let _ = (p, index);
-    false
+    let c = unsafe { ctx(p) };
+    guard(false, || c.select_candidate(index as usize))
 }
 
 /// Commits whatever is shown (focus lost, reset).
@@ -175,7 +176,8 @@ pub unsafe extern "C" fn sweet_preedit_span_count(p: *mut SweetContext) -> u32 {
     unsafe { ctx(p) }.snap.spans.len() as u32
 }
 
-/// Span `i`: byte range and attribute (always 0, input, in M001).
+/// Span `i`: byte range and attribute (`SWEET_SPAN_FOCUSED` for the target of
+/// candidate mode, `SWEET_SPAN_INPUT` otherwise).
 ///
 /// # Safety
 /// `p` is a live context; the out pointers are valid.
@@ -196,7 +198,8 @@ pub unsafe extern "C" fn sweet_preedit_span(
     }
 }
 
-/// Number of candidates on the shown page (0: no list).
+/// Number of candidates (0: no list). Every candidate is returned; the
+/// frontend pages them.
 ///
 /// # Safety
 /// `p` is a live context.
@@ -205,6 +208,8 @@ pub unsafe extern "C" fn sweet_candidate_count(p: *mut SweetContext) -> u32 {
     unsafe { ctx(p) }.snap.candidates.len() as u32
 }
 
+/// Candidate `i` (absolute), empty when out of range.
+///
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
@@ -216,7 +221,7 @@ pub unsafe extern "C" fn sweet_candidate(p: *mut SweetContext, i: u32) -> *const
         .map_or(c"".as_ptr(), |s| s.as_ptr())
 }
 
-/// Selected row on the page, or -1 (suggestions).
+/// The selected candidate (absolute), or -1 without candidates.
 ///
 /// # Safety
 /// `p` is a live context.
@@ -225,27 +230,12 @@ pub unsafe extern "C" fn sweet_candidate_cursor(p: *mut SweetContext) -> i32 {
     unsafe { ctx(p) }.snap.cursor
 }
 
-/// Absolute index of the first candidate on the page.
+/// Reading of the selected candidate's range (hiragana, no marks), shown as
+/// is through `setAuxDown`; empty without candidates (sekkai M006 SC6).
 ///
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_candidate_page_start(p: *mut SweetContext) -> u32 {
-    unsafe { ctx(p) }.snap.page_start
-}
-
-/// # Safety
-/// `p` is a live context.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_candidate_total(p: *mut SweetContext) -> u32 {
-    unsafe { ctx(p) }.snap.total
-}
-
-/// 0: conversion candidates, 1: predictions (Tab to enter).
-///
-/// # Safety
-/// `p` is a live context.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_candidate_kind(p: *mut SweetContext) -> u32 {
-    unsafe { ctx(p) }.snap.kind
+pub unsafe extern "C" fn sweet_candidate_aux(p: *mut SweetContext) -> *const c_char {
+    unsafe { ctx(p) }.snap.aux.as_ptr()
 }
