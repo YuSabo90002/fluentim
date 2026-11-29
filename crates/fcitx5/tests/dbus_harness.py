@@ -113,6 +113,10 @@ format_violations = []
 # first and the input panel after it).
 highlight_pending = [False]
 client_side_ui_count = [0]
+# Every preedit update in order: (empty, caret, highlighted span indexes). The
+# first update of candidate mode is followed by an empty update and the same
+# preedit again (sekkai M006 SC2), seen here as that order.
+preedit_log = []
 
 
 def on_commit(text):
@@ -138,6 +142,7 @@ def on_preedit(spans, cursor):
     if MARKS & set(text):
         format_violations.append(f"marks in the preedit: {sorted(MARKS & set(text))}")
     highlight_pending[0] = highlights > 0
+    preedit_log.append((text == "", int(cursor), [i for i, v in enumerate(visible) if v & HIGHLIGHT]))
 
 
 def on_client_side_ui(_preedit, _cursor, _aux_up, aux_down, candidates, candidate_index, _layout,
@@ -513,6 +518,70 @@ for name in ("Home", "End", "Tab", "Escape"):
     type_text(SENTENCE)
     check(f"{name} with a preedit: not eaten", key(name), False)
     check(f"{name} with a preedit: everything committed", state["commit"] != "" and state["preedit"] == "", True)
+
+# (27) sekkai M006 SC2: the first update of candidate mode is shown again after
+# an empty preedit, with the caret at the start of the highlighted head. A
+# text-input-v3 client (GTK 4) sends its cursor rectangle only when the preedit
+# text changes, and then the rectangle of the preedit laid out before; the
+# repeat makes it send the rectangle of the caret at the head, under which the
+# compositor puts fcitx5's candidate window. The pass/fail is the order of the
+# updates only; where the window appears is the walkthrough by hand (N6).
+
+
+def reanchored(events):
+    """An empty update follows an update of candidate mode (caret 0, head
+    highlighted), and the last update is that preedit again."""
+    head = [i for i, (empty, caret, hl) in enumerate(events) if not empty and caret == 0 and hl == [0]]
+    if not head:
+        return False
+    empties = [i for i, (empty, _c, _h) in enumerate(events) if empty and i > head[0]]
+    last = events[-1]
+    return bool(empties) and not last[0] and last[1] == 0 and last[2] == [0] and len(events) - 1 > empties[0]
+
+
+def first_update(name, enter, prepare):
+    """prepare() leaves a preedit; enter() is the key that shows candidates."""
+    prepare()
+    mark = len(preedit_log)
+    eaten = enter()
+    events = preedit_log[mark:]
+    shown = len(state["candidates"]) >= 1
+    check(f"{name}: eaten and candidates shown", eaten and shown, True)
+    check(f"{name}: shown again after an empty update, caret 0, head highlighted", reanchored(events), True)
+    check(f"{name}: the preedit kept", state["preedit"] != "" and state["cursor"] == 0, True)
+    return shown
+
+
+def typed_sentence():
+    fresh_focus()
+    type_text(SENTENCE)
+
+
+first_update("first Ctrl+J: normal input", lambda: key("j", CTRL), typed_sentence)
+mark = len(preedit_log)
+key("j", CTRL)
+check("first Ctrl+J: the next candidate is not repeated",
+      [e for e in preedit_log[mark:] if e[0]], [])
+key("Escape")
+flush_with_return()
+first_update("first Ctrl+J: Henkan", lambda: key("Henkan"), typed_sentence)
+key("Escape")
+flush_with_return()
+first_update("first Ctrl+J: from edit mode", lambda: key("j", CTRL), lambda: open_edit())
+key("Escape")
+flush_with_return()
+for name, enter in (("Ctrl+K", lambda: key("k", CTRL)), ("Down", lambda: key("Down"))):
+    typed_sentence()
+    key("j", CTRL)
+    mark = len(preedit_log)
+    eaten = enter()
+    events = preedit_log[mark:]
+    if state["candidates"]:
+        check(f"first Ctrl+J: {name} to the next segment: shown again after an empty update",
+              eaten and reanchored(events), True)
+    else:
+        print(f"     finding: {name}: no next segment after the head was committed")
+    flush_with_return()
 
 # --- config.txt (sekkai M005 SC4) ---------------------------------------------
 
