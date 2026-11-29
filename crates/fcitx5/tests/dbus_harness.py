@@ -37,6 +37,17 @@ pass/fail checks look at what is eaten, committed, where the caret is and
 which span is romaji, never at the model's words; the format check above covers
 them too. These checks do not replace the walkthrough by hand of each path
 (sekkai M006 N6).
+
+sekkai M007 adds the English-Japanese scenes (SC2, SC3, E2, E5, N4): an
+English word and Space after Japanese (`kyouha` then `test`, and `kyouhatest`
+in one run), a word with capitals (`GitHub`), an English word right before a
+period and Enter, and a word readable both ways (`made`) held after Space until
+the right context and Enter flush it. Their pass/fail checks look only at the
+text committed around the word, the U+0020 after it, the preedit being empty
+or kept, and the typed letters surviving as letters or kana; whether `made`
+flushes as letters or kana depends on the model and is printed as a finding.
+They support, and do not replace, the walkthrough by hand recorded per path
+(sekkai M007 N5).
 """
 
 import os
@@ -582,6 +593,98 @@ for name, enter in (("Ctrl+K", lambda: key("k", CTRL)), ("Down", lambda: key("Do
     else:
         print(f"     finding: {name}: no next segment after the head was committed")
     flush_with_return()
+
+# --- English words (sekkai M007 SC2, SC3) ------------------------------------
+
+LETTERS = re.compile(r"[A-Za-z]")
+
+
+def type_cased(keys):
+    """Types keys as typed, with Shift held for the capitals. Returns whether
+    every key was eaten."""
+    eaten = True
+    for ch in keys:
+        eaten = key(ch, SHIFT if ch.isupper() else 0) and eaten
+    return eaten
+
+
+# (28) sekkai M007 SC2, E2, E4: an English word and Space after Japanese flush
+# the Japanese on its left first, then the word and one U+0020; nothing is left
+# in the preedit. Typed after a pause (`kyouha`, then `test`) and in one run
+# without a space (`kyouhatest`).
+for name, parts in (("kyouha, then test", ("kyouha", "test")), ("kyouhatest", ("kyouhatest",))):
+    fresh_focus()
+    eaten = all([type_cased(part) for part in parts])
+    check(f"English + Space ({name}): every letter eaten", eaten, True)
+    check(f"English + Space ({name}): nothing committed before Space", state["commit"], "")
+    check(f"English + Space ({name}): Space eaten", key("space"), True)
+    total = state["commit"]
+    left = total[:-len("test ")] if total.endswith("test ") else None
+    check(f"English + Space ({name}): the commit ends with 'test '", total.endswith("test "), True)
+    check(f"English + Space ({name}): the Japanese on the left flushed first, without letters",
+          left is not None and left != "" and LETTERS.search(left) is None, True)
+    check(f"English + Space ({name}): the preedit is empty", state["preedit"], "")
+    print(f"     finding: English + Space ({name}): committed {total!r} in {len(state['commits'])} commit(s)")
+    flush_with_return()
+
+# (29) sekkai M007 E5: the word flushes in the case it was typed in.
+fresh_focus()
+check("English + Space (GitHub): every letter eaten", type_cased("GitHub"), True)
+check("English + Space (GitHub): Space eaten", key("space"), True)
+check("English + Space (GitHub): the commit ends with 'GitHub '", state["commit"].endswith("GitHub "), True)
+check("English + Space (GitHub): the preedit is empty", state["preedit"], "")
+flush_with_return()
+
+# (30) sekkai M007 E2: an English word right before a period flushes without a
+# space when the period flushes; Enter flushes a trailing English word without a
+# space and goes to the app.
+fresh_focus()
+type_cased("kyouhatest.")
+check("English before a period: nothing committed before the next key", state["commit"], "")
+type_cased("a")
+check("English before a period: the commit ends with 'test。' (no space)", state["commit"].endswith("test。"), True)
+check("English before a period: the Japanese on the left without letters",
+      LETTERS.search(state["commit"][:-len("test。")]) is None and state["commit"] != "test。", True)
+flush_with_return()
+fresh_focus()
+type_cased("kyouhatest")
+check("English before Enter: Enter not eaten", key("Return"), False)
+check("English before Enter: the commit ends with 'test' (no space)",
+      state["commit"].endswith("test") and LETTERS.search(state["commit"][:-len("test")]) is None, True)
+check("English before Enter: the preedit is empty", state["preedit"], "")
+
+# (31) sekkai M007 SC3, E2, E6, N4: a word readable both ways stays held after
+# Space (full-width space in the preedit, nothing committed); the right context
+# and Enter flush everything, the typed letters kept as letters or as kana.
+BOTH = "made"
+RIGHT = "ikimasu"
+fresh_focus()
+check("both ways: every letter eaten", type_cased(BOTH), True)
+check("both ways: Space eaten", key("space"), True)
+held = state["preedit"]
+check("both ways: nothing committed at Space", state["commit"], "")
+check("both ways: held in the preedit with the full-width space", held.endswith("\u3000") and held != "\u3000", True)
+check("both ways: held as the spelling or as kana",
+      held.startswith(BOTH) or LETTERS.search(held) is None, True)
+print(f"     finding: both ways: held as {held!r}")
+type_cased(RIGHT)
+print(f"     finding: both ways: after the right context: committed {state['commit']!r}, preedit {state['preedit']!r}")
+check("both ways: Enter not eaten", key("Return"), False)
+total = state["commit"]
+check("both ways: Enter flushes everything", total != "" and state["preedit"] == "", True)
+check("both ways: the typed letters kept as the spelling or as kana",
+      total.startswith(BOTH + " ") or (LETTERS.search(total) is None and "\u3000" in total), True)
+print(f"     finding: both ways: flushed as {'the spelling' if total.startswith(BOTH) else 'kana'}: {total!r}")
+
+# (32) sekkai M007 E7: Ctrl+J on a word readable both ways lists its spelling as
+# typed among the candidates.
+fresh_focus()
+type_cased("Made")
+check("both ways: Ctrl+J eaten", key("j", CTRL), True)
+check("both ways: Ctrl+J lists the spelling as typed", "Made" in state["candidates"], True)
+print(f"     finding: both ways: Ctrl+J: {len(state['candidates'])} candidate(s)")
+key("Escape")
+flush_with_return()
 
 # --- config.txt (sekkai M005 SC4) ---------------------------------------------
 
