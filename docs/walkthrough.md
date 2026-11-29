@@ -104,6 +104,12 @@ wc -l /tmp/sweet-ime-before.txt
 fcitx5 -rd 2>&1 | tee /tmp/fcitx5-sekkai.log
 ```
 
+`nix profile` で入れたときは、2. の `FCITX_ADDON_DIRS`（`$HOME/.nix-profile/lib/fcitx5` を含む）と `XDG_DATA_DIRS` を付けたまま起動します。付けずに起動すると、ログに `Could not locate library sekkai.so` が出て `sekkai` が読まれません。
+
+```sh
+FCITX_ADDON_DIRS="$HOME/.nix-profile/lib/fcitx5:${FCITX_ADDON_DIRS:-}" XDG_DATA_DIRS="$HOME/.nix-profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" fcitx5 -rd 2>&1 | tee /tmp/fcitx5-sekkai.log
+```
+
 ログに次の行が出ることを見ます。`<out>` は 1. の `$out` で、NixOS では system の closure の中の同じストアパスです。
 
 ```text
@@ -144,10 +150,11 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
 - **前提**: 「導入」の 4. で `fcitx5 -rd` を端末で動かし、入力メソッドを `sekkai` にしておきます。fcitx5 の `classicui`（候補窓を描く）・`waylandim`・`xim` の addon は有効のままにします。config.txt は消しておくか、既定値だけにします（「config.txt」の節）。
 - **作者の機にないアプリ・繋がらない経路・描かれない書式**: そのアプリや経路を黙って省きません。記録欄のその経路の行に「機にない」「繋がらない（繋がった方式: …）」「下線が描かれない」「強調が描かれない」などと観察を書きます。その行は最終レビューで `NEEDS-USER` として作者が裁定します（`sekkai M006 E16`・`E20`）。
 - **打った文を記録欄に写すとき**: 手順書の「確認に使う文」だけを打ち、ほかの私的な文は打ちません。
+- **起動の行**: 各節の起動の行は `setsid -f env … <コマンド>` の形です。アプリが入っていないときは `setsid -f env … nix shell nixpkgs#<パッケージ> -c <コマンド> …` の形の行を使います。末尾の `&` で後ろに回すと、端末を閉じたときや、エージェントの `!` などの一度きりのシェルから起動したときにアプリが殺されるので、`setsid -f` で端末から切り離します。
 
 ### 共通の手順（キーと見えるはずのもの）
 
-各経路の節は、この手順の番号で指します。文は「確認に使う文」の表のものを使います。`Ctrl+J` の代わりに変換キー（`Henkan`）でも同じに動くことを、少なくとも 1 回は見ます（`sekkai M006 E10`）。
+各経路の節は、この手順の番号で指します。文は「確認に使う文」の表のものを使います。変換キー（`Henkan`）が `Ctrl+J` と同じに動くことは、日本語キーボードがあれば `Ctrl+J` の代わりに変換キーを少なくとも 1 回押して手で見ます。日本語キーボードがないときは、機械の確認で認める（単体テスト `crates/fcitx5/tests/keysym.rs` と D-Bus の確認の Henkan（keysym 0xFF23）の場面、「機械で確かめる部分」）ことにし、記録欄の変換キーの行にそう書きます（`sekkai M006 E10`、INTENT Corrections C4）。機械の確認で認めるのは変換キーの行だけで、ほかの手順は手で見ます（`sekkai M006 N6`）。
 
 1. **preedit が空のとき**（`sekkai M006 E1`）: 文字を何も打たずに、`Ctrl+J`・変換・`Ctrl+K`・`Esc`・左右上下の矢印・`Home`・`End`・`Tab`・`BackSpace`・`Enter`・`Space` を 1 回ずつ押します。どれもアプリの普段の動き（`Ctrl+J`・`Ctrl+K` はアプリのその機能、矢印はカーソルの移動、`Enter` は改行など）になり、sekkai は何も出さないことを見ます。
 2. **普段の入力**: 一文の打鍵列を `,` の手前まで（`kyouha`）打ちます。
@@ -155,12 +162,14 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
    - 打鍵の直後は打った分がひらがなで、判定が戻ると漢字かな交じりに変わる。入力は止まらない。打ちかけのローマ字（例 `k`）は末尾に英字のまま出る。
 3. **候補表示中**: 2. の続きで一文を `kyouha,ekimaenohonnya` まで打ち、`Ctrl+J` を押します。
    - fcitx5 の候補窓が出て、下の欄（`setAuxDown`）に選んでいる候補の範囲の読み（ひらがな）、縦に候補が並ぶ。preedit では先頭の文節（選んでいる候補の表記）の区間だけが強調され、ほかの区間は下線だけ。カーソルは preedit の先頭。
+   - 最初の `Ctrl+J` で、候補窓が先頭の文節（強調の区間）の下に出る。preedit の末尾（`Ctrl+J` の前のカーソルの位置）の下に残らない。
    - `Ctrl+J`（と変換）で次の候補、上矢印で前の候補に移る。最後の候補で `Ctrl+J` を押すと最初に、最初の候補で上矢印を押すと最後に戻る（`sekkai M006 E2`）。巡回すると、下の欄の範囲が変わる候補（区切りの違う候補）があることを見る。候補が 1 つだけのときは変わらない。
    - 判定が戻る前に `Ctrl+J` を押したときは、範囲のひらがなだけの候補で出て、判定が戻ると候補が増える。
 4. **候補表示中の範囲と戻し**（3. の続き）:
    - 左矢印で先頭の文節を 1 文字縮め、右矢印で 1 文字伸ばす。そのたびに下の欄の範囲と候補が作り直され、選択が最初の候補に戻る。先頭の文節が読み 1 文字のときの左と、preedit の残り全部のときの右は、何も変えない（`sekkai M006 E3`）。
    - `Esc` で、`Ctrl+J` を押す直前の preedit（区切りと表記）に戻り、候補窓が消える（`sekkai M006 E4`）。
-   - もう一度 `Ctrl+J` で候補を出し、数字（例 `1`）を打つと、選んだ候補が承認されて preedit に残り（決定済みの表記）、数字が末尾に入り、候補窓が消える（`sekkai M006 E6`。候補の番号選びにはならない）。`Space` でも同じに、承認して末尾に全角の空白が入る。
+   - もう一度 `Ctrl+J` で候補を出し、数字（例 `1`）を打つと、選んでいる候補が本文に流れ、数字が preedit の末尾に入り、候補窓が消える（`sekkai M006 E6`、INTENT Corrections C4。候補の番号選びにはならない）。文字（例 `a`）でも同じに、選んでいる候補が本文に流れて文字が preedit の末尾に入る。`Space` でも同じに、選んでいる候補が本文に流れ、全角の空白が preedit の末尾に入る。
+   - もう一度 `Ctrl+J` で候補を出し、`Ctrl+J` で別の候補を選んでから `BackSpace` を押すと、選んでいる候補の範囲がローマ字に戻って編集モードに入る。そこで `Esc` を押すと、`BackSpace` の直前の候補表示中（選んでいた候補のまま、候補窓も出る）に戻る。もう一度 `Esc` で `Ctrl+J` の前の preedit に戻る（`sekkai M006 E4`、INTENT Corrections C4）。
 5. **強制確定**:
    - 候補表示中の `Ctrl+K`: 選んでいる候補が本文に流れ、次の文節の候補が出る。下矢印でも同じ（`sekkai M006 E9`）。
    - 普段の入力中の `Ctrl+K`: preedit の先頭の文節がその場で本文に流れ、残りは preedit に残る。
@@ -170,7 +179,7 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
    - 左右の矢印でカーソルが 1 打鍵ずつ動く。文節の端を越えると、隣の文節がローマ字になり、抜けた文節は変換し直されて漢字かな交じりに戻る。
    - 文字はカーソルの位置に入る。`BackSpace` はカーソルの左の 1 打鍵を消す。
    - `Enter` で普段の入力に戻り、本文には何も入らず、改行も入らない。
-   - もう一度 `BackSpace` で編集モードに入り、`Esc` を押すと、`BackSpace` の直前の preedit に戻る。
+   - もう一度 `BackSpace` で編集モードに入り、`Esc` を押すと、`BackSpace` の直前の preedit に戻る。候補表示中から `BackSpace` で入った編集モードの `Esc` は、`BackSpace` の直前の候補表示中（選んでいた候補のまま）に戻る（4. の手順）。
    - もう一度 `BackSpace` で入り、`Ctrl+J` を押すと、編集が終わって先頭の文節の候補が出る。`Esc` で戻す。
    - もう一度 `BackSpace` で入り、左矢印を押し続ける。preedit の先頭を左に越えたとき、preedit の全部が本文に流れ、左矢印がアプリに渡る（本文のカーソルが 1 つ左へ動く）。
    - 一文を打ち直して `BackSpace` で入り、右矢印で末尾を右に越えると、普段の入力に戻る（カーソルが preedit の末尾）。
@@ -191,14 +200,15 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
 - **アプリ**: GTK4 の GNOME Text Editor、Qt 6 のアプリ（例 KWrite）、Firefox の 3 つです。`GTK_IM_MODULE` と `QT_IM_MODULE` を外して起動するので、IM モジュールでなく text-input-v3 を通ります。
 
   ```sh
-  env -u GTK_IM_MODULE -u QT_IM_MODULE gnome-text-editor &
-  # 入っていなければ: env -u GTK_IM_MODULE -u QT_IM_MODULE nix run nixpkgs#gnome-text-editor &
-  env -u GTK_IM_MODULE -u QT_IM_MODULE QT_QPA_PLATFORM=wayland kwrite &
-  # 入っていなければ: env -u GTK_IM_MODULE -u QT_IM_MODULE QT_QPA_PLATFORM=wayland nix run nixpkgs#kdePackages.kwrite &
-  env -u GTK_IM_MODULE -u QT_IM_MODULE MOZ_ENABLE_WAYLAND=1 firefox --new-instance --profile "$(mktemp -d)" about:blank &
+  setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE gnome-text-editor
+  # 入っていなければ: setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE nix shell nixpkgs#gnome-text-editor -c gnome-text-editor
+  setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE QT_QPA_PLATFORM=wayland kwrite
+  # 入っていなければ（KWrite は nixpkgs の kdePackages.kate に入っている）: setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE QT_QPA_PLATFORM=wayland nix shell nixpkgs#kdePackages.kate -c kwrite
+  setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE MOZ_ENABLE_WAYLAND=1 firefox --new-instance --profile "$(mktemp -d)" "data:text/html,<textarea cols=80 rows=10></textarea>"
+  # 入っていなければ: setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE MOZ_ENABLE_WAYLAND=1 nix shell nixpkgs#firefox -c firefox --new-instance --profile "$(mktemp -d)" "data:text/html,<textarea cols=80 rows=10></textarea>"
   ```
 
-  Firefox は一時プロファイルで開き、アドレス欄でなくページの入力欄（例 `data:text/html,<textarea cols=80 rows=10></textarea>` を開いた欄）で打ちます。
+  Firefox は一時プロファイルで開き、アドレス欄でなくページの入力欄（`data:text/html,<textarea cols=80 rows=10></textarea>` を開いた欄）で打ちます。
 
 - **繋がった方式の確かめ方**: アプリを `WAYLAND_DEBUG=1` で起動すると、使った Wayland のプロトコルの名前が分かります。次の関数は、プロトコルの名前だけを抜き出して出します（打った文字は出しません）。`zwp_text_input_manager_v3` が出れば text-input-v3 です。
 
@@ -206,6 +216,8 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
   tiproto() { WAYLAND_DEBUG=1 "$@" 2>&1 >/dev/null | grep --line-buffered -oE 'zwp_text_input_manager_v[0-9]+|zwp_input_method_context_v1' | awk '!seen[$0]++'; }
   env -u GTK_IM_MODULE -u QT_IM_MODULE tiproto gnome-text-editor
   ```
+
+  `tiproto` はシェルの関数なので、`nix shell nixpkgs#<パッケージ> -c` の後には直接書けません。入っていないアプリでは、`nix shell nixpkgs#<パッケージ>` で入ったシェルの中で関数を定義して `tiproto <コマンド>` を使うか、「text-input-v1（Chromium）」の節のように `sh -c` の中に同じ抜き出しを書きます。
 
   Qt 6 のアプリで `zwp_text_input_manager_v3` が出ず、preedit が出ないときは、その旨（出た名前）を記録欄に書きます（`sekkai M006 E16`）。
 
@@ -215,8 +227,10 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
 
 1. 上の起動の行でアプリを開き、`tiproto` で繋がった方式を確かめて記録欄に書きます。
 2. 「共通の手順」の 1.〜8. を行い、各キーが表どおりに動き、表どおりに見えることを見ます。候補表示中は fcitx5 の候補窓に範囲と候補が出ることを見ます（候補窓の見え方の細部は「候補窓」の節）。
-3. preedit の区間の下線や先頭の強調が描かれないアプリでは、その旨を記録欄に書きます。範囲は候補窓の下の欄に必ず出るので、範囲の確認は候補窓で行います。
-4. 結果を記録欄の「text-input-v3」の書式で、アプリごとに残します。
+3. **最初の Ctrl+J の候補窓の位置**: 一文を途中まで打って最初の `Ctrl+J` を押すと、候補窓が先頭の文節（強調の区間）の下に出ることを見ます。preedit の末尾（`Ctrl+J` の前のカーソルの位置）の下に残ったら `ng` です。sekkai は、候補表示中に入った最初の更新の約 100 ms 後に、同じ preedit を一度だけ空にしてすぐ送り直し、アプリにカーソルの位置（先頭）を送り直させます（GTK の text-input-v3 は preedit の文字が変わったときにだけカーソルの位置を送るため）。そのため、`Ctrl+J` の直後に preedit が一瞬ちらつくことがあります。ちらつきは所見として書きます。
+   - **Firefox で見ること**: 最初の `Ctrl+J` の後に、(a) 候補窓が先頭の文節の下に移るか、(b) preedit が消えたまま戻らない・二重に出る・本文に何かが入るなど、一瞬の空の preedit で表記が変わらないか、(c) その後の `Ctrl+J`・上矢印・`Esc`・`Ctrl+K` が「共通の手順」どおりに動くか、を見ます。(b) が起きたら `ng` として、見えた様子を記録欄の「気づいた点」に書きます。
+4. preedit の区間の下線や先頭の強調が描かれないアプリでは、その旨を記録欄に書きます。範囲は候補窓の下の欄に必ず出るので、範囲の確認は候補窓で行います。
+5. 結果を記録欄の「text-input-v3」の書式で、アプリごとに残します。
 
 ## text-input-v1（Chromium）
 
@@ -225,24 +239,27 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
 - **アプリ**: Chromium を、Wayland で IME を使い text-input-v1 を選ぶ引数で起動します。一時プロファイルを使います。
 
   ```sh
-  env -u GTK_IM_MODULE -u QT_IM_MODULE chromium --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=1 --user-data-dir="$(mktemp -d)" &
-  # 入っていなければ: env -u GTK_IM_MODULE -u QT_IM_MODULE nix run nixpkgs#chromium -- --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=1 --user-data-dir="$(mktemp -d)" &
+  setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE chromium --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=1 --user-data-dir="$(mktemp -d)" "data:text/html,<textarea cols=80 rows=10></textarea>"
+  # 入っていなければ: setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE nix shell nixpkgs#chromium -c chromium --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=1 --user-data-dir="$(mktemp -d)" "data:text/html,<textarea cols=80 rows=10></textarea>"
   ```
 
-- **text-input-v1 で繋がったことの確かめ方**（`sekkai M006 E18`）: 2 つを見て、両方を記録欄に書きます。
-  1. `chrome://version` を開き、「コマンドライン」の欄に `--enable-wayland-ime` と `--wayland-text-input-version=1` があること。
-  2. 「text-input-v3」の節の `tiproto` で起動し、`zwp_text_input_manager_v1` が出ること（`zwp_text_input_manager_v3` だけが出たら、text-input-v1 では繋がっていません）。
+- **text-input-v1 で繋がったことの確かめ方**（`sekkai M006 E18`）: 2 つを見て、両方の出力を記録欄の `text-input-v1 の繋がりの証拠` の行にそのまま貼ります。この行が埋まっていない「Chromium ok」は、text-input-v1 の経路の証拠になりません（起動の引数だけでは、Chromium が text-input-v1 で繋がったことは分かりません）。
+  1. 確認に使う Chromium の窓で、新しいタブに `chrome://version` を開き、「コマンドライン」の行をそのまま写します。`--enable-wayland-ime` と `--wayland-text-input-version=1` があることを見ます。
+  2. プロトコルの名前の出力。次の行で Chromium を起動し、ページの入力欄をクリックして 1 文字打ってから、出力のファイルを見ます。`zwp_text_input_manager_v1` が出れば text-input-v1 で繋がっています（`zwp_text_input_manager_v3` だけが出たら、text-input-v1 では繋がっていません）。ファイルにはプロトコルの名前だけが入り、打った文字は入りません（`grep -o` で名前だけを抜き出しています）。`nix shell` の中から起動するので、関数 `tiproto` でなく、同じ抜き出しを `sh -c` の中に書いています。入っている Chromium を使うときは、`nix shell nixpkgs#chromium -c` を外します。
 
      ```sh
-     env -u GTK_IM_MODULE -u QT_IM_MODULE tiproto chromium --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=1 --user-data-dir="$(mktemp -d)"
+     out="$(mktemp)"
+     setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE nix shell nixpkgs#chromium -c sh -c 'WAYLAND_DEBUG=1 chromium --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=1 --user-data-dir="$(mktemp -d)" "data:text/html,<textarea cols=80 rows=10></textarea>" 2>&1 >/dev/null | grep --line-buffered -oE "zwp_text_input_manager_v[0-9]+|zwp_input_method_context_v1" > "$1"' sh "$out"
+     # 入力欄で 1 文字打ってから:
+     sort -u "$out"
      ```
 
 - Chromium が機にない、text-input-v1 で繋がらない、preedit が出ないときは、その旨と出たプロトコルの名前を記録欄に書きます（`sekkai M006 E16`・`E18`）。
 
 ### 手順と見えるはずのもの
 
-1. 上の起動の行で Chromium を開き、繋がった方式を確かめて記録欄に書きます。
-2. ページの入力欄（例 `data:text/html,<textarea cols=80 rows=10></textarea>`）で、「共通の手順」の 1.〜8. を行います。各キーが表どおりに動き、候補表示中は候補窓に範囲と候補が出ることを見ます。
+1. 上の確かめ方の 2. の行で Chromium を開き、`chrome://version` の「コマンドライン」の行とプロトコルの名前の出力を、記録欄の `text-input-v1 の繋がりの証拠` の行に貼ります。
+2. 同じ Chromium の窓のページの入力欄（`data:text/html,<textarea cols=80 rows=10></textarea>`）で、「共通の手順」の 1.〜8. を行います。各キーが表どおりに動き、候補表示中は候補窓に範囲と候補が出ることを見ます。text-input-v1 の繋がりを確かめた窓とは別の起動で手順を行ったときは、その起動でも繋がりを確かめ直します。
 3. 結果を記録欄の「text-input-v1」の書式で残します。
 
 ## IM モジュール
@@ -252,8 +269,8 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
 - **アプリ**: mousepad（GTK3）を X11 に固定して起動します。ネイティブ Wayland で動かないように `GDK_BACKEND=x11` を付けます。
 
   ```sh
-  GDK_BACKEND=x11 GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx mousepad &
-  # 入っていなければ: GDK_BACKEND=x11 GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx nix run nixpkgs#xfce.mousepad &
+  setsid -f env GDK_BACKEND=x11 GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx mousepad
+  # 入っていなければ: setsid -f env GDK_BACKEND=x11 GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx nix shell nixpkgs#xfce.mousepad -c mousepad
   ```
 
 - **IM モジュールで繋がったことの確かめ方**: preedit がアプリの本文の中（カーソルの位置）に、アプリの字で描かれることを見ます。fcitx5 の小さな窓に preedit が出るときは IM モジュールでなく XIM などで繋がっています。その旨を記録欄に書きます（`sekkai M006 E16`）。
@@ -272,12 +289,14 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
 
 `sekkai M006 SC5`（`M001 SC5` の xterm の部分を引き継ぐ）。XWayland の上の X11 のアプリが、fcitx5 の `xim` でつながる経路です。
 
-- **アプリ**: xterm を使います。preedit の方式は fcitx5 の既定の on-the-spot で確かめます（`sekkai M006 E20`）。xterm に on-the-spot を求めさせるため、`preeditType` を指定します。
+- **アプリ**: xterm を使います。fcitx5 の XIM の既定の preedit の方式は over-the-spot です（xim.conf の `UseOnTheSpot` の既定はオフ）。確認はこの既定の over-the-spot で行います。over-the-spot での観察を `sekkai M006 SC5` の証拠に認めます（`sekkai M006 E20`、INTENT Corrections C4）。xterm には preedit の方式（`preeditType`）を指定しません。
 
   ```sh
-  XMODIFIERS=@im=fcitx LC_CTYPE=ja_JP.UTF-8 xterm -fa 'Noto Sans Mono CJK JP' -fs 12 -xrm 'XTerm*preeditType: OnTheSpot' &
-  # 入っていなければ: XMODIFIERS=@im=fcitx LC_CTYPE=ja_JP.UTF-8 nix run nixpkgs#xterm -- -fa 'Noto Sans Mono CJK JP' -fs 12 -xrm 'XTerm*preeditType: OnTheSpot' &
+  setsid -f env XMODIFIERS=@im=fcitx LC_CTYPE=ja_JP.UTF-8 xterm -fa 'Noto Sans Mono CJK JP' -fs 12
+  # 入っていなければ: setsid -f env XMODIFIERS=@im=fcitx LC_CTYPE=ja_JP.UTF-8 nix shell nixpkgs#xterm -c xterm -fa 'Noto Sans Mono CJK JP' -fs 12
   ```
+
+  fcitx5 の既定のまま（`UseOnTheSpot` がオフ）で xterm に `-xrm 'XTerm*preeditType: OnTheSpot'` を付けて on-the-spot だけを求めると、方式が合わず、IM がまったく効きません（打った英字がそのまま入る）。主の確認ではこの指定を付けません。
 
 - **preedit の方式の確かめ方**（`sekkai M006 E20`）: 2 つを見て、記録欄に書きます。
   1. fcitx5 の XIM の設定（`fcitx5-configtool` の「アドオン」→「XIM Frontend」、またはファイル `~/.config/fcitx5/conf/xim.conf`）の「On The Spot スタイルを使う」（`UseOnTheSpot`）の値。ファイルがないか行がないときは既定値です。
@@ -286,12 +305,22 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
      cat ~/.config/fcitx5/conf/xim.conf 2>/dev/null || echo "xim.conf なし（既定値）"
      ```
 
-  2. 打ったときの見え方。**on-the-spot** なら、preedit が xterm の行の中のカーソルの位置に xterm の字で描かれます。**over-the-spot・root** なら、preedit が fcitx5 の描く小さな窓（カーソルの近くか画面の端）に出ます。
-- on-the-spot で繋がらず区間の書式（下線・強調）が描かれないときは、その旨と見えた様子を記録欄に書きます。その行は最終レビューで `NEEDS-USER` として裁定します（`sekkai M006 E20`）。黙って省きません。
+  2. 打ったときの見え方。既定の **over-the-spot** では、preedit が xterm の行の中でなく、fcitx5 の描く小さな窓（カーソルの近く）に出ます。**on-the-spot** なら、preedit が xterm の行の中のカーソルの位置に xterm の字で描かれます。**root** なら、preedit が画面の端などの別の欄に出ます。見えた方式を記録欄に書きます。
+- **on-the-spot を試したいとき（任意）**: 主の確認（既定の over-the-spot）の後に、次の手順で試せます。終わったら xim.conf を元に戻し、fcitx5 を再起動します。
+  1. 作者の fcitx5 の XIM の設定ファイル `~/.config/fcitx5/conf/xim.conf` に `UseOnTheSpot=True` の 1 行を書きます（`fcitx5-configtool` の「アドオン」→「XIM Frontend」の「On The Spot スタイルを使う」をオンにしても同じです）。
+  2. fcitx5 を再起動します（「導入」の 4. の行）。
+  3. xterm を `preeditType` 付きで起動します。
+
+     ```sh
+     setsid -f env XMODIFIERS=@im=fcitx LC_CTYPE=ja_JP.UTF-8 nix shell nixpkgs#xterm -c xterm -fa 'Noto Sans Mono CJK JP' -fs 12 -xrm 'XTerm*preeditType: OnTheSpot'
+     ```
+
+  4. 結果は、記録欄に over-the-spot とは別の「XIM」の表として残します。
+- 区間の書式（下線・強調）が描かれないときは、その旨と見えた様子（繋がった方式）を記録欄に書きます。その行は最終レビューで `NEEDS-USER` として裁定します（`sekkai M006 E20`）。黙って省きません。
 
 ### 手順と見えるはずのもの
 
-1. 上の起動の行で xterm を開き、preedit の方式を確かめて記録欄に書きます。
+1. 上の起動の行（`preeditType` なし）で xterm を開き、preedit の方式（既定の over-the-spot）を確かめて記録欄に書きます。
 2. 「共通の手順」の 1.〜8. を行い、各キーが表どおりに動くことを見ます。xterm での見え方の違い（`Home`・`End`・矢印はシェルの行の編集になる、クリックでは preedit が流れないことがある、など）は観察として書きます。
 3. **区間の下線と先頭の強調**: 一文を途中まで打ち、区間ごとに下線が付くことを見ます。`Ctrl+J` を押し、先頭の文節の区間だけが強調され（反転など）、fcitx5 の候補窓に範囲と候補が出ることを見ます。
 4. **フォーカス移動**（`sekkai M001 E8` から引き継ぐ）: 末尾を打ちかけの `n` にした状態（例 `kyouhan`）で別の窓にフォーカスを移して戻り、preedit の全部が本文に入り、末尾の `n` が「ん」になっていることを見ます。末尾を打ちかけの `k` にして（例 `kyouhak`）同じようにすると、`k` が英字のまま入り、打った文字が失われていないことを見ます（`sekkai M001 E8`・`N8`）。
@@ -399,8 +428,9 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 3. fcitx5 の候補窓が出ることを見ます。見えるはずのものは次のとおりです。
    - 候補窓の下の欄（`setAuxDown`）に、選んでいる候補の範囲の読み（ひらがな、印なし）が出る。
    - 候補が縦に並ぶ。同じ範囲の別表記と、範囲の違う候補（区切りの違う候補）が並ぶ。`Ctrl+J`（と変換キー）で次の候補、上矢印で前の候補に移ると、範囲の違う候補を選んだときに下の欄の読みが変わる。
-   - 選んでいる候補に fcitx5 の印（反転など）がつく。候補に番号のラベルは出ない（数字は文字として打たれます。`sekkai M006 E6`）。
+   - 選んでいる候補の行に、fcitx5 の classicui が強調（反転や色の帯など、テーマに依る）をつける。この強調がここで言う「印」です。sekkai は選んでいる位置（`setGlobalCursorIndex`、`crates/fcitx5/cpp/engine.cpp`）を渡すだけで、強調は classicui が描きます。`Ctrl+J`・上矢印で巡回すると、強調が選んでいる候補の行へ移ることを見ます。候補に番号のラベルは出ない（数字は文字として打たれます。`sekkai M006 E6`）。
    - preedit では、先頭の文節（選んでいる候補の表記）だけが強調され、ほかの区間は下線だけ。
+   - 最初の `Ctrl+J` で、候補窓が先頭の文節（強調の区間）の下に出る。
 4. 左右の矢印で範囲を縮める・伸ばし、下の欄の読みと候補が作り直されることを見ます。候補をマウスでクリックすると、その候補が選ばれるだけで、本文には流れないことを見ます。
 5. fcitx5 の候補窓のほかに sekkai の窓がどこにも出ていないことを見ます。`bash scripts/check-privacy.sh` の出力で、`code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない` と `code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない` の 2 行が `ok` であることを見ます（`sekkai M006 E13`）。
 6. 見た結果を「記録欄」の「候補窓」の書式で残します。
@@ -463,6 +493,9 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 | 見え方 | 原因と対処 |
 |--------|------------|
 | 入力メソッドの一覧に `sekkai` がない | fcitx5 が addon を見つけていません。NixOS では `i18n.inputMethod.fcitx5.addons` に入れてから `nixos-rebuild switch` し、ログインし直します。`nix profile` では `FCITX_ADDON_DIRS`・`XDG_DATA_DIRS` を fcitx5 の起動環境に足します。 |
+| ログに `Could not locate library sekkai.so` が出る | `nix profile` で入れた sekkai を fcitx5 が見つけていません。`FCITX_ADDON_DIRS` に `$HOME/.nix-profile/lib/fcitx5` を含めて fcitx5 を起動します（「導入」の 4.）。 |
+| 端末から起動したアプリがすぐ消える | 末尾の `&` で後ろに回したアプリは、端末や一度きりのシェルが終わると殺されます。`setsid -f env … ` の形の起動の行を使います。 |
+| xterm で IM がまったく効かない | fcitx5 の既定（`UseOnTheSpot` がオフ）のまま `-xrm 'XTerm*preeditType: OnTheSpot'` を付けています。外して既定の over-the-spot で起動します（「XIM」の節）。 |
 | 打った英字がそのまま入る（ログに `sekkai: system.dict not found` か `sekkai: zenz model not found`） | 資産が見つかっていません。`$out/share/sekkai/` を確かめます。試しに別の場所の資産を使うときは、`SEKKAI_DICT`（ファイル）と `SEKKAI_ZENZ`（ディレクトリか `.swz`）で指定できます。 |
 | X11 のアプリで英字が直接入る | XIM の経路が使えていません。`XMODIFIERS=@im=fcitx` を付けて起動したか、fcitx5 の `xim` addon が有効かを確かめます。GTK のアプリでは `GDK_BACKEND=x11` を忘れると、ネイティブ Wayland で動いてしまいます。 |
 | Hyprland で preedit が見えない | アプリが text-input-v3 を使っていません。`GTK_IM_MODULE`・`QT_IM_MODULE` を外して起動します。繋がった方式は「text-input-v3（GTK4・Qt 6・Firefox）」の `tiproto` で確かめます。 |
@@ -500,18 +533,20 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 | 環境の版 | NixOS の版 / Hyprland の版 / fcitx5 の版（`fcitx5 --version`） |
 | アプリ名と版 | 例 GNOME Text Editor 47.x、KWrite 24.x（Qt 6.x）、Firefox 13x、Chromium 13x、mousepad 0.6.x、xterm 39x |
 | 起動の行 | 実際に使った行の写し |
-| 繋がった方式 | text-input-v3: `tiproto` の出力 / text-input-v1: `tiproto` の出力と `chrome://version` の引数 / IM モジュール: 本文の中に描かれたか / XIM: `UseOnTheSpot` の値と見え方（on-the-spot・over-the-spot・root） |
+| 繋がった方式 | text-input-v3: `tiproto` の出力 / text-input-v1: 下の `text-input-v1 の繋がりの証拠` の行 / IM モジュール: 本文の中に描かれたか / XIM: `UseOnTheSpot` の値と見え方（既定は over-the-spot。ほかに on-the-spot・root） |
+| text-input-v1 の繋がりの証拠（text-input-v1 では必須。ほかの経路は 対象外） | `chrome://version` の「コマンドライン」の行のそのままの写し: ／ プロトコルの名前の出力（`sort -u "$out"`）のそのままの写し（`zwp_text_input_manager_v1` が出たか）: 。この行が埋まっていない Chromium の結果は text-input-v1 の経路の証拠になりません |
 | 1. preedit が空のときの各キー（E1） | ok / ng |
 | 2. 普段の入力（決定済みは漢字かな交じり・保留中はひらがな、下線、印も色もない） | ok / ng |
 | 下線が描かれたか（区間ごとに切れて見えるか） | 描かれた / 描かれない（観察） |
 | 3. 候補表示中（候補窓に範囲と候補、先頭だけ強調、巡回と折り返し、区切りの違う候補） | ok / ng |
+| 最初の Ctrl+J で候補窓が先頭の文節の下に出たか（ちらつきは所見） | ok / ng / 対象外（観察） |
 | 先頭の強調が描かれたか | 描かれた / 描かれない（観察） |
-| 4. 範囲の伸縮と端、Esc の戻し、数字と Space の承認（E3・E4・E6） | ok / ng |
+| 4. 範囲の伸縮と端、Esc の戻し、文字・数字・Space で選んでいる候補が本文に流れ打った文字が preedit の末尾に入る、候補表示中から入った編集モードの Esc で候補表示中に戻る（E3・E4・E6） | ok / ng |
 | 5. 強制確定（候補表示中の Ctrl+K・下矢印・Enter、普段の入力中の Ctrl+K） | ok / ng |
 | 6. 編集モード（末尾の文節だけローマ字、カーソルの移動と隣の文節、挿入と BackSpace、Enter・Esc・Ctrl+J、先頭と末尾を越える） | ok / ng |
 | 7. 移動キー・クリック・フォーカス移動で全部流れる（E4・E12） | ok / ng |
 | 8. 句点まで延びる長い文が preedit に全部出る（自動で流れた回数は所見） | ok / ng |
-| 変換キー（Henkan）が Ctrl+J と同じに動く（E10） | ok / ng |
+| 変換キー（Henkan）が Ctrl+J と同じに動く（E10） | ok（手で見た）/ ng / 日本語キーボードがないので機械の確認で認める（`crates/fcitx5/tests/keysym.rs` と D-Bus の確認の Henkan 0xFF23 の結果） |
 | IM モジュールだけ: 決定済みと保留中を表記と下線で見分けられ、色で区別されていない（E19） | ok / ng / 対象外 |
 | XIM だけ: フォーカス移動（末尾 `n` → ん、末尾 `k` → k） | ok / ng / 対象外 |
 | 気づいた点 | |
@@ -547,6 +582,8 @@ config.txt の確認（「config.txt」の「作者が導入済みの sekkai で
 |------|------|
 | sekkai の commit | `git rev-parse HEAD` の値 |
 | アプリ | 例 GNOME Text Editor 47.x（Wayland） |
+| 選んでいる候補の行に classicui の強調が付き、巡回で移るか | ok / ng |
+| 最初の Ctrl+J で候補窓が先頭の文節の下に出たか | ok / ng |
 | 範囲の欄（`setAuxDown` に範囲の読みが出たか、左右で作り直されたか） | ok / ng |
 | 区切りの違う候補の例の有無（巡回で範囲の欄が変わる候補があったか） | あり / なし |
 | 番号のラベルが出ないこと・クリックで選ぶだけで流れないこと | ok / ng |
