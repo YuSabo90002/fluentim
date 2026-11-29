@@ -78,9 +78,10 @@
 //! - Approve (Ctrl+K) / Down flush the selected candidate and open the next segment;
 //! - Left / Right shrink / grow the range by one character (E3) and ask for a judgment
 //!   with the new end fixed ([`JudgeTicket::fixed`]);
-//! - a character or Space approves the selected candidate without flushing it and goes
-//!   to the end as in normal input (E6); an approved segment stays fixed with its
-//!   surface in later judgments and is shown decided;
+//! - a character (digits too: they never pick a candidate by number) or Space flushes
+//!   the selected candidate as Ctrl+K does and goes to the end of the rest of the
+//!   preedit as in normal input, Space as U+3000 (E6, INTENT Corrections C4); the
+//!   flushed segment is no longer in the preedit nor in later judgments;
 //! - Enter flushes everything with the selected candidate and passes Return on;
 //! - Escape returns to the preedit as it was right before Convert (E4).
 //! - BackSpace opens edit mode on the selected candidate's range (below).
@@ -90,11 +91,14 @@
 //! The commit log (left context) is cleared only by the moving keys (arrows, Home, End,
 //! Tab, … and Escape in normal input, also with an empty preedit), by
 //! [`InputMachine::commit_all`] and by [`InputMachine::reset`] (E12). Enter, the flush
-//! after a period, Ctrl+K and a judgment keep it.
+//! after a period, Ctrl+K, the flush of a character or Space in candidate mode and a
+//! judgment keep it.
 //!
-//! A segment approved with a candidate other than the judged one puts its reading in
-//! the `reselected` set of [`sekkai_rule::hold_reasons`] while it is in the preedit
-//! (E7). The set lives in memory only and is emptied when the segment flushes.
+//! A segment approved with a candidate other than the judged one would put its reading
+//! in the `reselected` set of [`sekkai_rule::hold_reasons`] while it is in the preedit
+//! and be forgotten when it flushes (E7). Every approval flushes at once (E6, INTENT
+//! Corrections C4 and C5), so no approved segment is ever in the preedit and the set is
+//! always empty: nothing is kept in memory, written or carried over.
 //!
 //! # Edit mode (sekkai M006 SC1, SC7, E4, E5)
 //!
@@ -218,9 +222,9 @@ pub struct JudgeTicket {
     pub reading: String,
     pub left_context: String,
     pub right_context: usize,
-    /// Boundaries (and surfaces) the judgment must keep: the approved segments and, after
-    /// a resize in candidate mode, the new end of the target. Empty in normal input
-    /// without approved segments.
+    /// Boundaries (and surfaces) the judgment must keep: after a resize in candidate mode
+    /// the new end of the target, in edit mode the other segments and the edited range.
+    /// Empty in normal input.
     pub fixed: Vec<FixedSpan>,
 }
 
@@ -289,23 +293,11 @@ struct Seg {
     end: usize,
     reading: String,
     surface: String,
-    /// Met the decision conditions in its judgment, or approved (period forcing is
-    /// applied on top, from the current reading).
+    /// Met the decision conditions in its judgment (period forcing is applied on top,
+    /// from the current reading).
     decided: bool,
     /// Candidates starting at `start`, as (end, surface), in the engine's order.
     cands: Vec<(usize, String)>,
-}
-
-/// A segment approved in candidate mode and not flushed yet. The approved segments
-/// form a chain from the head of the reading.
-#[derive(Clone, Debug)]
-struct Approved {
-    start: usize,
-    end: usize,
-    reading: String,
-    surface: String,
-    /// Approved with a candidate other than the judged one (E7).
-    reselected: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -319,7 +311,6 @@ struct Item {
 #[derive(Clone, Debug)]
 struct Saved {
     segs: Vec<Seg>,
-    approved: Vec<Approved>,
     judged: Option<u64>,
 }
 
@@ -332,7 +323,6 @@ struct EditSaved {
     keys: String,
     reading: String,
     segs: Vec<Seg>,
-    approved: Vec<Approved>,
     judged: Option<u64>,
     generation: u64,
     /// The candidate mode edit mode was opened from (selected candidate, list, range
@@ -381,8 +371,6 @@ pub struct InputMachine {
     keys: String,
     /// Judged segments over the current reading, left to right (gaps are hiragana).
     segs: Vec<Seg>,
-    /// Approved and not flushed segments, a chain from the head of the reading.
-    approved: Vec<Approved>,
     /// Candidate mode.
     cand: Option<Cand>,
     /// Edit mode.
@@ -472,7 +460,6 @@ impl InputMachine {
             head: String::new(),
             keys: String::new(),
             segs: Vec::new(),
-            approved: Vec::new(),
             cand: None,
             edit: None,
             generation: 0,
@@ -502,22 +489,12 @@ impl InputMachine {
         match key {
             Key::Char(c) if !c.is_ascii_graphic() => false,
             Key::Space if !self.is_active() => false,
-            Key::Char(_) | Key::Space => {
-                // sekkai M001 SC6: the keystroke after a period flushes up to the period;
-                // the keystroke itself starts the new preedit.
-                if let Some(end) = self.period_end() {
-                    self.flush_prefix(end);
-                }
-                self.keys.push(match key {
-                    Key::Char(c) => c,
-                    _ => SPACE,
-                });
-                self.refresh();
-                // sekkai M005 E9: punctuation with no preceding segment flushes at once.
-                if self.cfg.punct == Punct::Attach && self.reading.chars().all(is_punct) && !self.reading.is_empty() {
-                    let end = self.reading.len();
-                    self.flush_prefix(end);
-                }
+            Key::Char(c) => {
+                self.type_key(c);
+                true
+            }
+            Key::Space => {
+                self.type_key(SPACE);
                 true
             }
             Key::Enter => {
@@ -579,6 +556,22 @@ impl InputMachine {
         }
     }
 
+    /// A character or Space ([`SPACE`]) typed at the end of the preedit.
+    fn type_key(&mut self, c: char) {
+        // sekkai M001 SC6: the keystroke after a period flushes up to the period; the
+        // keystroke itself starts the new preedit.
+        if let Some(end) = self.period_end() {
+            self.flush_prefix(end);
+        }
+        self.keys.push(c);
+        self.refresh();
+        // sekkai M005 E9: punctuation with no preceding segment flushes at once.
+        if self.cfg.punct == Punct::Attach && self.reading.chars().all(is_punct) && !self.reading.is_empty() {
+            let end = self.reading.len();
+            self.flush_prefix(end);
+        }
+    }
+
     fn handle_candidate(&mut self, key: Key) -> bool {
         match key {
             Key::Convert => {
@@ -629,10 +622,12 @@ impl InputMachine {
             }
             Key::Char(c) if !c.is_ascii_graphic() => false,
             Key::Char(_) | Key::Space => {
-                // sekkai M006 E6: approve the selected candidate, then the key goes to the
-                // end as in normal input.
-                self.approve_in_place();
-                self.handle(key)
+                // sekkai M006 E6 (INTENT Corrections C4): the selected candidate flushes as
+                // with Ctrl+K, then the key goes to the end of the rest as in normal input.
+                // sekkai M006 E12: this flush keeps the commit log.
+                self.flush_selected();
+                self.type_key(if let Key::Char(c) = key { c } else { SPACE });
+                true
             }
         }
     }
@@ -849,13 +844,11 @@ impl InputMachine {
         let judged = Response { segments, ..resp.clone() };
         let none = BTreeSet::new();
         // sekkai M006 E7: readings approved with another candidate, while in the preedit.
-        let reselected: BTreeSet<String> =
-            self.approved.iter().filter(|a| a.reselected).map(|a| a.reading.clone()).collect();
-        let met: Vec<bool> = hold_reasons(&judged, &self.cfg.rule, &reselected, &none)
-            .iter()
-            .zip(&judged.segments)
-            .map(|(r, s)| r.is_empty() || self.is_approved(s))
-            .collect();
+        // An approval flushes the segment at once (E6, INTENT Corrections C4, C5), so the
+        // set is always empty.
+        let reselected = BTreeSet::new();
+        let met: Vec<bool> =
+            hold_reasons(&judged, &self.cfg.rule, &reselected, &none).iter().map(|r| r.is_empty()).collect();
         let segs: Vec<Seg> = judged
             .segments
             .iter()
@@ -949,24 +942,12 @@ impl InputMachine {
         true
     }
 
-    fn is_approved(&self, s: &SegmentView) -> bool {
-        self.approved.iter().any(|a| a.start == s.start && a.end <= s.end)
-    }
-
-    /// The fixed layout of the next judgment: the new end of the target after a resize,
-    /// then the approved segments that chain from it (from the head otherwise).
+    /// The fixed layout of the next judgment: the new end of the target after a resize.
     fn fixed_spans(&self) -> Vec<FixedSpan> {
-        let (mut out, mut at) = match self.cand.as_ref().and_then(|c| c.want) {
-            Some(e) => (vec![FixedSpan { end: e, surface: None }], e),
-            None => (Vec::new(), 0),
-        };
-        for a in &self.approved {
-            if a.start == at && a.end <= self.reading.len() {
-                out.push(FixedSpan { end: a.end, surface: Some(a.surface.clone()) });
-                at = a.end;
-            }
+        match self.cand.as_ref().and_then(|c| c.want) {
+            Some(e) => vec![FixedSpan { end: e, surface: None }],
+            None => Vec::new(),
         }
-        out
     }
 
     /// The candidate list of a segment at the head: its surface, the other surfaces of
@@ -1005,7 +986,6 @@ impl InputMachine {
     fn save(&self) -> Saved {
         Saved {
             segs: self.segs.clone(),
-            approved: self.approved.clone(),
             judged: self.judged,
         }
     }
@@ -1067,57 +1047,30 @@ impl InputMachine {
     fn restore(&mut self) {
         if let Some(c) = self.cand.take() {
             self.segs = c.saved.segs;
-            self.approved = c.saved.approved;
             self.judged = c.saved.judged;
         }
+    }
+
+    /// Flushes the selected candidate (its surface, its range of the reading) and leaves
+    /// candidate mode.
+    fn flush_selected(&mut self) {
+        let Some(c) = self.cand.take() else { return };
+        let it = &c.items[c.cursor];
+        self.emit(&it.surface);
+        self.cut(it.end);
     }
 
     /// Ctrl+K / Down in candidate mode: flush the selected candidate and open the next
     /// segment, or return to normal input when no reading is left.
     fn approve_and_flush(&mut self) {
-        let Some(c) = self.cand.take() else { return };
-        let it = c.items[c.cursor].clone();
-        self.emit(&it.surface);
-        self.cut(it.end);
+        if self.cand.is_none() {
+            return;
+        }
+        self.flush_selected();
         if !self.reading.is_empty() {
             let saved = self.save();
             self.cand = Some(self.target(saved));
         }
-    }
-
-    /// A character or Space in candidate mode: the selected candidate becomes an approved
-    /// segment at the head (fixed in later judgments) and candidate mode ends.
-    fn approve_in_place(&mut self) {
-        let Some(c) = self.cand.take() else { return };
-        let it = c.items[c.cursor].clone();
-        let reading = self.reading[..it.end].to_string();
-        let mut approved = vec![Approved {
-            start: 0,
-            end: it.end,
-            reading: reading.clone(),
-            surface: it.surface.clone(),
-            reselected: c.cursor != 0,
-        }];
-        let mut at = it.end;
-        for a in &self.approved {
-            if a.start == at {
-                approved.push(a.clone());
-                at = a.end;
-            }
-        }
-        self.approved = approved;
-        let seg = Seg {
-            start: 0,
-            end: it.end,
-            reading,
-            surface: it.surface,
-            decided: true,
-            cands: c.items.iter().map(|i| (i.end, i.surface.clone())).collect(),
-        };
-        let rest = std::mem::take(&mut self.segs).into_iter().filter(|s| s.start >= it.end);
-        self.segs = std::iter::once(seg).chain(rest).collect();
-        // The fixed layout changed: ask again even if the reading does not change.
-        self.generation += 1;
     }
 
     fn edit_saved(&self) -> EditSaved {
@@ -1126,7 +1079,6 @@ impl InputMachine {
             keys: self.keys.clone(),
             reading: self.reading.clone(),
             segs: self.segs.clone(),
-            approved: self.approved.clone(),
             judged: self.judged,
             generation: self.generation,
             cand: None,
@@ -1197,7 +1149,6 @@ impl InputMachine {
         if ks == ke {
             return false;
         }
-        self.approved.retain(|x| x.end <= rs);
         self.edit = Some(Edit { ks, ke, caret: ke, rs, re, saved });
         // The fixed layout changed: judge again with the edited range fixed.
         self.generation += 1;
@@ -1220,7 +1171,6 @@ impl InputMachine {
                 None => ke = next_boundary(&self.keys, ke),
             }
         };
-        self.approved.retain(|x| x.end <= rs);
         if let Some(e) = self.edit.as_mut() {
             e.ks = ks;
             e.ke = ke;
@@ -1236,7 +1186,6 @@ impl InputMachine {
         if !self.is_active() {
             self.edit = None;
             self.segs.clear();
-            self.approved.clear();
             self.refresh();
             return;
         }
@@ -1260,7 +1209,6 @@ impl InputMachine {
                 })
                 .filter(|s| new.get(s.start..s.end) == Some(s.reading.as_str()))
                 .collect();
-            self.approved.retain(|a| a.end <= m);
             self.reading = new;
         }
         self.fix_edit();
@@ -1321,7 +1269,6 @@ impl InputMachine {
         let Some((rs, re)) = self.edit.as_ref().map(|e| (e.rs, e.re)) else { return };
         self.segs.retain(|s| s.end <= rs || s.start >= re);
         let (ks, ke, rs, re) = self.cover(a, b);
-        self.approved.retain(|x| x.end <= rs);
         if let Some(e) = self.edit.as_mut() {
             e.ks = ks;
             e.ke = ke;
@@ -1372,7 +1319,6 @@ impl InputMachine {
             if self.judged != Some(self.generation) {
                 self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
             }
-            self.approved.retain(|x| x.end <= e.rs);
             self.generation += 1;
         }
     }
@@ -1390,7 +1336,6 @@ impl InputMachine {
             self.keys = s.keys;
             self.reading = s.reading;
             self.segs = s.segs;
-            self.approved = s.approved;
             self.cand = s.cand.map(|c| *c);
             self.generation += 1;
             self.judged = if s.judged == Some(s.generation) { Some(self.generation) } else { s.judged };
@@ -1477,7 +1422,7 @@ impl InputMachine {
     }
 
     /// Recomputes the reading; bumps the generation when it changed and keeps only the
-    /// judged and approved segments that still match it.
+    /// judged segments that still match it.
     fn refresh(&mut self) {
         let reading = self.compute_reading();
         if reading != self.reading {
@@ -1488,12 +1433,6 @@ impl InputMachine {
                 .take_while(|s| reading.get(s.start..s.end) == Some(s.reading.as_str()))
                 .count();
             self.segs.truncate(keep);
-            let keep = self
-                .approved
-                .iter()
-                .take_while(|a| reading.get(a.start..a.end) == Some(a.reading.as_str()))
-                .count();
-            self.approved.truncate(keep);
             self.reading = reading;
         }
     }
@@ -1535,7 +1474,6 @@ impl InputMachine {
         self.head.clear();
         self.keys.clear();
         self.segs.clear();
-        self.approved.clear();
         self.refresh();
     }
 
@@ -1571,11 +1509,6 @@ impl InputMachine {
                 cands: s.cands.into_iter().map(|(e, surface)| (e - end, surface)).collect(),
                 ..s
             })
-            .collect();
-        self.approved = std::mem::take(&mut self.approved)
-            .into_iter()
-            .filter(|a| a.start >= end)
-            .map(|a| Approved { start: a.start - end, end: a.end - end, ..a })
             .collect();
         self.refresh();
     }

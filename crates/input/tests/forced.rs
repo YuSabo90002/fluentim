@@ -217,3 +217,25 @@ fn e12_enter_period_approve_and_judgment_keep_the_log() {
     assert_eq!(flushed, "柿を");
     assert_eq!(left_after_typing(&mut m), "柿を");
 }
+
+/// SC1, E12 (INTENT Corrections C4, E6): the flush of a character or Space in candidate
+/// mode keeps the commit log, like Ctrl+K: the next judgment's left context holds the
+/// earlier log and the flushed candidate. N5: the typed reading is not lost.
+#[test]
+fn e12_character_and_space_flush_in_candidate_mode_keep_the_log() {
+    for (key, tail) in [(Key::Char('k'), "k"), (Key::Char('1'), "1"), (Key::Space, "\u{3000}")] {
+        let (mut m, mut j) = with_log();
+        type_settled(&mut m, &mut j, "kakiwo");
+        m.handle(Key::Convert);
+        m.handle(Key::Convert);
+        assert!(m.handle(key), "{key:?}");
+        assert_eq!(m.take_commit(), "牡蠣", "{key:?}");
+        assert_eq!(m.preedit().text, format!("を{tail}"), "{key:?}");
+        let t = m.judge_ticket().expect("a judgment of the rest");
+        assert_eq!(t.left_context, "柿牡蠣", "{key:?}");
+        settle(&mut m, &mut j);
+        assert_eq!(left_after_typing(&mut m), "柿牡蠣", "{key:?}");
+        m.commit_all();
+        assert_eq!(m.take_commit(), format!("を{tail}た"), "{key:?}");
+    }
+}

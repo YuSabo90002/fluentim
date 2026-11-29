@@ -1,6 +1,11 @@
 //! sekkai M006 E7 (held-out): 「選び直しは、その入力中だけ使う。候補表示中に別の候補を選んで
 //! 承認した文節は、`reselected` の保留理由として今の preedit の中でだけ使う。流した時点で
 //! 忘れ、ファイルにもログにも残さない。`reselected = false` のときは使わない」.
+//!
+//! After INTENT Corrections C4 (E6 「その候補まで流す」) and C5 (E7 unchanged), approving
+//! a candidate with a character flushes the segment at once, so it is forgotten at the
+//! approval: a later segment with the same reading is never held for `reselected`, and
+//! `reselected = true` behaves as `reselected = false`.
 
 mod support;
 
@@ -22,9 +27,10 @@ fn cfg(reselected: bool) -> InputConfig {
     c
 }
 
-/// 「かき」 converted, candidate `pick` selected and approved by typing on: the preedit
-/// then reads 「かき」(approved) 「かき」「を」「た」, not judged yet.
-fn approved_then_same_reading(reselected: bool, pick: usize) -> (InputMachine, Mock) {
+/// 「かき」 converted, candidate `pick` selected and approved by typing 「kakiwota」 on:
+/// the first keystroke flushes the selected candidate at once (returned), the preedit
+/// then reads 「かき」「を」「た」, not judged yet.
+fn approved_then_same_reading(reselected: bool, pick: usize) -> (InputMachine, Mock, String) {
     let mut m = machine_with(cfg(reselected));
     let mut j = words();
     type_settled(&mut m, &mut j, "kaki");
@@ -33,42 +39,39 @@ fn approved_then_same_reading(reselected: bool, pick: usize) -> (InputMachine, M
     assert!(m.select_candidate(pick));
     type_keys(&mut m, "kakiwota");
     assert_eq!(m.mode(), Mode::Normal);
-    assert_eq!(m.take_commit(), "");
-    (m, j)
+    let flushed = m.take_commit();
+    assert_eq!(m.preedit().text, "かきをた");
+    (m, j, flushed)
 }
 
+/// The approval flushes the reselected segment at once; the later 「かき」 is not held
+/// for `reselected` (it flushes as with `reselected = false`).
 #[test]
-fn e7_reselected_reading_holds_while_the_segment_is_in_the_preedit() {
-    let (mut m, mut j) = approved_then_same_reading(true, 1);
-    assert_eq!(judge_once(&mut m, &mut j), Some(true));
-    // The approved 牡蠣 flushes by the rule; the other かき is held for `reselected`.
-    assert_eq!(m.take_commit(), "牡蠣");
-    assert!(m.preedit().text.starts_with("かき"), "{:?}", m.preedit());
+fn e7_reselected_segment_flushes_at_the_approval_and_holds_nothing() {
+    let mut results = Vec::new();
+    for reselected in [true, false] {
+        let (mut m, mut j, flushed) = approved_then_same_reading(reselected, 1);
+        assert_eq!(flushed, "牡蠣", "reselected = {reselected}");
+        assert_eq!(judge_once(&mut m, &mut j), Some(true));
+        // The flushed segment is not in the judgment any more.
+        assert_eq!(j.requests.last().unwrap().1, "かきをた");
+        assert!(j.fixed.last().unwrap().is_empty());
+        let commit = m.take_commit();
+        results.push((commit.clone(), m.preedit()));
+        assert_eq!(commit, "柿", "reselected = {reselected}: the same reading is not held");
+    }
+    assert_eq!(results[0], results[1], "reselected = true behaves as reselected = false");
 }
 
-#[test]
-fn e7_reselected_off_does_not_hold() {
-    let (mut m, mut j) = approved_then_same_reading(false, 1);
-    assert_eq!(judge_once(&mut m, &mut j), Some(true));
-    assert_eq!(m.take_commit(), "牡蠣柿");
-}
-
+/// The judged candidate approved: the same, nothing is held.
 #[test]
 fn e7_judged_candidate_is_not_a_reselection() {
-    let (mut m, mut j) = approved_then_same_reading(true, 0);
-    assert_eq!(judge_once(&mut m, &mut j), Some(true));
-    assert_eq!(m.take_commit(), "柿柿");
-}
-
-/// Once the approved segment flushed, its reading no longer holds anything.
-#[test]
-fn e7_forgotten_once_flushed() {
-    let (mut m, mut j) = approved_then_same_reading(true, 1);
-    judge_once(&mut m, &mut j);
-    assert_eq!(m.take_commit(), "牡蠣");
-    // The re-judgment after the flush.
-    assert_eq!(judge_once(&mut m, &mut j), Some(true));
-    assert_eq!(m.take_commit(), "柿");
+    for reselected in [true, false] {
+        let (mut m, mut j, flushed) = approved_then_same_reading(reselected, 0);
+        assert_eq!(flushed, "柿");
+        assert_eq!(judge_once(&mut m, &mut j), Some(true));
+        assert_eq!(m.take_commit(), "柿", "reselected = {reselected}");
+    }
 }
 
 /// commit_all (and reset) forget it too; nothing carries over to the next input.
@@ -81,10 +84,12 @@ fn e7_forgotten_after_commit_all() {
         m.handle(Key::Convert);
         m.select_candidate(1);
         type_keys(&mut m, "wo");
+        assert_eq!(m.take_commit(), "牡蠣");
         clear(&mut m);
-        assert_eq!(m.take_commit(), "牡蠣を");
+        assert_eq!(m.take_commit(), "を");
         type_keys(&mut m, "kakiwota");
         assert_eq!(judge_once(&mut m, &mut j), Some(true));
         assert_eq!(m.take_commit(), "柿");
+        assert!(j.fixed.last().unwrap().is_empty());
     }
 }

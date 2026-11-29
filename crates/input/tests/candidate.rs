@@ -215,35 +215,76 @@ fn e3_resize_rebuilds_the_list() {
     assert_eq!(m.mode(), Mode::Candidate);
 }
 
-/// E6 (held-out): 「候補表示中の数字キーは、文字として扱う（候補の番号選びには使わない）。
-/// 選んだ候補を承認して、その数字を末尾に入れる」. The same for other characters and
-/// Space; the approved segment stays decided and fixed in later judgments.
+/// E6 (held-out, INTENT Corrections C4): 「候補表示中の数字キーは、文字として扱う（候補の
+/// 番号選びには使わない）。候補表示中の文字と Space は、選んでいる候補（先頭の文節）を承認
+/// してその場で本文に流し、打った文字（Space は全角の空白）を preedit の末尾に入れる」.
+/// The flushed segment is not in later judgments (`fixed` stays empty).
 #[test]
-fn e6_digit_approves_and_goes_to_the_end() {
+fn e6_character_flushes_the_selected_candidate() {
     for (key, tail) in [(Key::Char('1'), "1"), (Key::Char('k'), "k"), (Key::Space, "\u{3000}")] {
         let (mut m, mut j) = typed();
         m.handle(Key::Convert);
         m.handle(Key::Convert);
         assert_eq!(cands(&m).items[1], "牡蠣");
-        assert!(m.handle(key));
+        assert!(m.handle(key), "{key:?} is eaten");
+        assert_eq!(m.take_commit(), "牡蠣", "{key:?} flushes exactly the selected candidate");
         assert_eq!(m.mode(), Mode::Normal, "{key:?}");
         assert_eq!(m.candidates(), None);
-        assert_eq!(m.take_commit(), "", "{key:?} flushes nothing");
         let p = m.preedit();
         assert_well_formed(&p);
-        assert_eq!(p.text, format!("牡蠣を食べた{tail}"), "{key:?}");
-        assert_eq!(parts(&p)[0], ("牡蠣".to_string(), SpanKind::Decided));
-        if key != Key::Char('k') {
-            let t = m.judge_ticket().unwrap();
-            assert_eq!(t.fixed, [FixedSpan { end: "かき".len(), surface: Some("牡蠣".to_string()) }]);
+        assert_eq!(p.text, format!("を食べた{tail}"), "{key:?}");
+        assert_eq!(p.caret, p.text.len());
+        if let Some(t) = m.judge_ticket() {
+            assert!(t.fixed.is_empty(), "{key:?}: {:?}", t.fixed);
+            assert!(!t.reading.starts_with("かき"), "{key:?}: {}", t.reading);
         }
         settle(&mut m, &mut j);
-        assert_eq!(m.preedit().text, format!("牡蠣を食べた{tail}"));
-        assert_eq!(parts(&m.preedit())[0], ("牡蠣".to_string(), SpanKind::Decided));
+        assert!(j.fixed.last().unwrap().is_empty(), "{key:?}");
+        assert!(!j.requests.last().unwrap().1.starts_with("かき"));
+        assert_eq!(m.take_commit(), "");
+        assert_eq!(m.preedit().text, format!("を食べた{tail}"));
+        assert_well_formed(&m.preedit());
         assert!(!m.handle(Key::Enter));
         let tail = if key == Key::Space { SPACE.to_string() } else { tail.to_string() };
-        assert_eq!(m.take_commit(), format!("牡蠣を食べた{tail}"));
+        assert_eq!(m.take_commit(), format!("を食べた{tail}"));
     }
+}
+
+/// E6 (INTENT Corrections C4, author's observation c-3): after a character flushed the
+/// selected candidate, Convert opens candidate mode on the first segment of the rest of
+/// the preedit, not on the flushed one; with nothing left Convert goes to the application.
+#[test]
+fn e6_convert_after_the_flush_targets_the_rest() {
+    let (mut m, mut j) = typed();
+    m.handle(Key::Convert);
+    m.handle(Key::Convert);
+    assert!(m.handle(Key::Char('k')));
+    assert_eq!(m.take_commit(), "牡蠣");
+    settle(&mut m, &mut j);
+    assert!(m.handle(Key::Convert));
+    assert_eq!(m.mode(), Mode::Candidate);
+    let c = cands(&m);
+    assert_eq!((c.items.clone(), c.range.as_str()), (vec!["を".to_string()], "を"));
+    let p = m.preedit();
+    assert_well_formed(&p);
+    assert_eq!(parts(&p)[0], ("を".to_string(), SpanKind::Selected));
+    assert_eq!(m.take_commit(), "");
+
+    // The whole preedit was the selected candidate: only the typed space is left; after
+    // Enter the preedit is empty and Convert goes to the application.
+    let mut m = machine();
+    let mut j = words();
+    type_settled(&mut m, &mut j, "kaki");
+    m.handle(Key::Convert);
+    m.handle(Key::Convert);
+    assert!(m.handle(Key::Space));
+    assert_eq!(m.take_commit(), "牡蠣");
+    assert_eq!(m.preedit().text, "\u{3000}");
+    assert!(!m.handle(Key::Enter));
+    assert_eq!(m.take_commit(), "\u{3000}");
+    assert!(!m.handle(Key::Convert));
+    assert_eq!(m.mode(), Mode::Normal);
+    assert_eq!(m.take_commit(), "");
 }
 
 /// SC1, E9: Approve and Down flush the selected candidate and open the next segment;
@@ -370,7 +411,7 @@ fn judgment_in_candidate_mode_flushes_nothing() {
 }
 
 /// N5: no transition loses a keystroke or a surface: what flushed plus what Enter
-/// flushes at the end is the whole text, in order.
+/// flushes at the end is the whole text, in the order it flushed.
 #[test]
 fn n5_nothing_is_lost() {
     let mut m = machine();
@@ -406,5 +447,7 @@ fn n5_nothing_is_lost() {
     }
     m.handle(Key::Enter);
     out.push_str(&m.take_commit());
-    assert_eq!(out, format!("牡蠣を食べたか{SPACE}"));
+    // sekkai M006 E6 (INTENT Corrections C4): 「k」 flushed the selected 柿 at once (the
+    // 牡蠣 selected earlier was undone by Escape), 「を」 by Ctrl+K, the rest by Enter.
+    assert_eq!(out, format!("柿を食べたか{SPACE}"));
 }
