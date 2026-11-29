@@ -158,6 +158,25 @@
 //!   input; Space in edit mode is unchanged.
 //!
 //! The flushed English text (and its space) goes into the commit log like any other.
+//!
+//! # Words readable both ways (sekkai M007 E6 to E8, E14)
+//!
+//! [`JudgeTicket::spellings`] carries the English segment of every letter run (the run
+//! being typed too, up to its unresolved romaji) with its spelling as typed; the caller
+//! judges with [`sekkai_rule::Judge::judge_spelled`]. The spellings follow the
+//! keystrokes and the decided segments; when they change without the reading changing
+//! (the case of an edited word) the generation is bumped and the reading judged again.
+//!
+//! - A held segment that is exactly a [`WordClass::Both`] word shows the judgment's top
+//!   surface (the spelling or kana) and may change with each judgment until it flushes
+//!   under the usual conditions, as that surface; flushed text is never rewritten. Other
+//!   held segments (also one wider than the word) show hiragana as before.
+//! - A segment that flushes as its spelling takes the full-width space right after it
+//!   as U+0020 (INTENT Corrections C4); flushed as kana, the space stays full width.
+//! - Ctrl+J on a first segment that starts an English segment lists the spelling as
+//!   typed (added when the judgment left it out) next to the M006 list; a spelling of a
+//!   word still being typed stands for its unresolved romaji and flushes it too.
+//! - Ending edit mode classifies the edited reading again; that alone flushes nothing.
 
 mod english;
 
@@ -168,8 +187,8 @@ use std::num::NonZeroU32;
 
 pub use sekkai_rule::Punct;
 use sekkai_rule::{
-    Bound, Counting, FixedSpan, Request, Response, RuleConfig, SegmentView, attach_punct, bound, carry_survival,
-    flush_count, hold_reasons, is_period, is_punct, right_counts, stable_counts,
+    Bound, Counting, FixedSpan, Request, Response, RuleConfig, SegmentView, SpanCandidate, attach_punct, bound,
+    carry_survival, flush_count, hold_reasons, is_period, is_punct, right_counts, stable_counts,
 };
 use sweet_engine::romaji::Composer;
 
@@ -252,6 +271,14 @@ pub struct JudgeTicket {
     /// the new end of the target, in edit mode the other segments and the edited range.
     /// Empty in normal input.
     pub fixed: Vec<FixedSpan>,
+    /// The English segments of `reading` (sekkai M007 E2, E6, INTENT Corrections C4):
+    /// one per word that [`english_word`] finds at the end of a letter run
+    /// ([`WordClass::English`] or [`WordClass::Both`]), the run being typed included.
+    /// `start` and `end` are byte positions of `reading` (character boundaries,
+    /// ascending, not overlapping); `surface` is the spelling as typed (its case kept).
+    /// Empty without such a word. Not part of [`JudgeTicket::request`]: the caller
+    /// passes it to [`sekkai_rule::Judge::judge_spelled`].
+    pub spellings: Vec<SpanCandidate>,
 }
 
 impl JudgeTicket {
@@ -331,6 +358,9 @@ struct Item {
     /// End of the range; the range always starts at the head of the reading.
     end: usize,
     surface: String,
+    /// The surface also stands for the unresolved romaji at the end (the spelling of an
+    /// English word still being typed, sekkai M007 E7): it flushes with the item.
+    rest: bool,
 }
 
 /// What Escape restores (E4).
@@ -411,6 +441,9 @@ pub struct InputMachine {
     log: String,
     /// Flushed text not yet taken by `take_commit`.
     out: String,
+    /// The English segments of the current reading with their class (sekkai M007 E2),
+    /// recomputed whenever the keystrokes or the judged segments change.
+    spellings: Vec<(SpanCandidate, WordClass)>,
 }
 
 const _: () = {
@@ -493,6 +526,7 @@ impl InputMachine {
             reading: String::new(),
             log: String::new(),
             out: String::new(),
+            spellings: Vec::new(),
         }
     }
 
@@ -772,11 +806,13 @@ impl InputMachine {
         let mut spans = Vec::new();
         let mut from = 0;
         let mut caret = None;
+        let mut rest = false;
         if let Some(c) = &self.cand {
             let it = &c.items[c.cursor];
             push_span(&mut text, &mut spans, &it.surface, SpanKind::Selected);
             from = it.end;
             caret = Some(0);
+            rest = it.rest;
         }
         let pending = compose(&self.keys);
         match &self.edit {
@@ -791,7 +827,10 @@ impl InputMachine {
             }
             None => {
                 self.render(&mut text, &mut spans, from, self.reading.len());
-                push_span(&mut text, &mut spans, pending.pending(), SpanKind::Romaji);
+                // sekkai M007 E7: a spelling that stands for the unresolved romaji shows it.
+                if !rest {
+                    push_span(&mut text, &mut spans, pending.pending(), SpanKind::Romaji);
+                }
             }
         }
         let caret = caret.unwrap_or(text.len());
@@ -799,7 +838,8 @@ impl InputMachine {
     }
 
     /// Shows the reading `[from, to)`: the judged segments inside it as before (decided
-    /// as their surface, held as hiragana), the rest as hiragana, decided up to a period.
+    /// as their surface, held as hiragana; a held segment that is exactly a word readable
+    /// both ways as its surface), the rest as hiragana, decided up to a period.
     fn render(&self, text: &mut String, spans: &mut Vec<(usize, usize, SpanKind)>, from: usize, to: usize) {
         let reading = &self.reading;
         let forced = self.period_end().unwrap_or(0);
@@ -816,6 +856,10 @@ impl InputMachine {
             gap(text, spans, covered, s.start);
             if s.decided || s.end <= forced {
                 push_span(text, spans, &s.surface, SpanKind::Decided);
+            } else if self.is_both_word(s) {
+                // sekkai M007 E6, E14: a held word readable both ways shows the judged
+                // surface (the spelling or kana), and may change until it flushes.
+                push_span(text, spans, &s.surface, SpanKind::Pending);
             } else {
                 push_span(text, spans, &reading[s.start..s.end], SpanKind::Pending);
             }
@@ -865,6 +909,7 @@ impl InputMachine {
                 Some(e) => self.edit_fixed(e),
                 None => self.fixed_spans(),
             },
+            spellings: self.spellings.iter().map(|(s, _)| s.clone()).collect(),
         })
     }
 
@@ -915,6 +960,7 @@ impl InputMachine {
         if self.cand.is_some() {
             self.segs = segs;
             self.judged = Some(self.generation);
+            self.respell(false);
             let c = self.cand.as_ref().unwrap();
             if !c.built {
                 let items = match (self.segs.first(), c.want) {
@@ -946,6 +992,7 @@ impl InputMachine {
                 })
                 .collect();
             self.judged = Some(self.generation);
+            self.respell(false);
             self.enforce_limit();
             return true;
         }
@@ -959,6 +1006,7 @@ impl InputMachine {
         self.survival = bounds.into_iter().zip(survival.iter().copied()).collect();
         self.segs = segs;
         self.judged = Some(self.generation);
+        self.respell(false);
         // With a period in the reading, everything up to it is already decided and flushes
         // on the next keystroke (sekkai M001 SC6, E4), so the rule flushes nothing now.
         let n = self.segs.len();
@@ -996,11 +1044,20 @@ impl InputMachine {
     /// The candidate list of a segment at the head: its surface, the other surfaces of
     /// the same range, (with `other_ends`) the candidates ending elsewhere, and the range
     /// as hiragana. Range and surface pairs are unique.
+    ///
+    /// sekkai M007 E7: when an English segment starts at the head, its spelling as typed
+    /// is in the list even if the judgment left it out: after the other surfaces of the
+    /// same range, or (with `other_ends`) after the candidates ending elsewhere together
+    /// with its range as hiragana.
     fn items_for(&self, s: &Seg, other_ends: bool) -> Vec<Item> {
         let reading = &self.reading;
+        let head = self.head_spelling();
         let mut items: Vec<Item> = Vec::new();
         let mut add = |end: usize, surface: &str| {
-            let item = Item { end, surface: surface.to_string() };
+            let item = match &head {
+                Some((sp, it)) if sp.end == end && sp.surface == surface => it.clone(),
+                _ => Item { end, surface: surface.to_string(), rest: false },
+            };
             if end > 0 && reading.is_char_boundary(end) && !surface.is_empty() && !items.contains(&item) {
                 items.push(item);
             }
@@ -1011,19 +1068,41 @@ impl InputMachine {
                 add(*e, surface);
             }
         }
+        if let Some((sp, _)) = head.as_ref().filter(|(sp, _)| sp.end == s.end) {
+            add(sp.end, &sp.surface);
+        }
         if other_ends {
             for (e, surface) in &s.cands {
                 if *e != s.end {
                     add(*e, surface);
                 }
             }
+            if let Some((sp, _)) = head.as_ref().filter(|(sp, _)| sp.end != s.end) {
+                add(sp.end, &sp.surface);
+                add(sp.end, &reading[..sp.end]);
+            }
         }
         add(s.end, &reading[..s.end]);
         items
     }
 
+    /// The English segment that starts at the head of the reading and its candidate
+    /// (sekkai M007 E7): the spelling as typed. When the word runs on into the unresolved
+    /// romaji at the end, the candidate is the whole word and flushes that romaji too.
+    fn head_spelling(&self) -> Option<(SpanCandidate, Item)> {
+        let (sp, _) = self.spellings.first().filter(|(s, _)| s.start == 0 && self.reading.is_char_boundary(s.end))?;
+        let resolved = self.keys.len().saturating_sub(compose(&self.keys).pending().len());
+        let tail = self.keys.get(resolved..).unwrap_or_default();
+        let runs_on = sp.end == self.reading.len()
+            && !tail.is_empty()
+            && tail.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && self.keys.get(..resolved).is_some_and(|k| k.ends_with(sp.surface.as_str()));
+        let surface = if runs_on { format!("{}{tail}", sp.surface) } else { sp.surface.clone() };
+        Some((sp.clone(), Item { end: sp.end, surface, rest: runs_on }))
+    }
+
     fn kana_item(&self, end: usize) -> Item {
-        Item { end, surface: self.reading[..end].to_string() }
+        Item { end, surface: self.reading[..end].to_string(), rest: false }
     }
 
     fn save(&self) -> Saved {
@@ -1039,7 +1118,12 @@ impl InputMachine {
             Some(s) if s.start == 0 => Cand { items: self.items_for(s, true), cursor: 0, want: None, built: true, saved },
             first => {
                 let end = first.map_or(self.reading.len(), |s| s.start);
-                Cand { items: vec![self.kana_item(end)], cursor: 0, want: None, built: false, saved }
+                let mut items = vec![self.kana_item(end)];
+                // sekkai M007 E7: the spelling of an English segment at the head.
+                if let Some((_, it)) = self.head_spelling().filter(|(sp, _)| sp.end == end) {
+                    items.push(it);
+                }
+                Cand { items, cursor: 0, want: None, built: false, saved }
             }
         }
     }
@@ -1091,6 +1175,7 @@ impl InputMachine {
         if let Some(c) = self.cand.take() {
             self.segs = c.saved.segs;
             self.judged = c.saved.judged;
+            self.respell(false);
         }
     }
 
@@ -1099,8 +1184,22 @@ impl InputMachine {
     fn flush_selected(&mut self) {
         let Some(c) = self.cand.take() else { return };
         let it = &c.items[c.cursor];
-        self.emit(&it.surface);
-        self.cut(it.end);
+        // sekkai M007 E2 (INTENT Corrections C4): a spelling takes the full-width space
+        // right after it as U+0020.
+        if it.rest {
+            // sekkai M007 E7: the whole word as typed; its unresolved romaji goes with it.
+            self.emit(&it.surface);
+            self.cut(it.end);
+            self.head.clear();
+            self.keys.clear();
+            self.refresh();
+        } else if self.is_spelling(0, it.end, &it.surface) && self.reading[it.end..].starts_with(SPACE) {
+            self.emit(&format!("{} ", it.surface));
+            self.cut(it.end + SPACE.len_utf8());
+        } else {
+            self.emit(&it.surface);
+            self.cut(it.end);
+        }
     }
 
     /// Ctrl+K / Down in candidate mode: flush the selected candidate and open the next
@@ -1255,6 +1354,7 @@ impl InputMachine {
             self.reading = new;
         }
         self.fix_edit();
+        self.respell(true);
     }
 
     fn edit_insert(&mut self, ch: char) {
@@ -1363,6 +1463,8 @@ impl InputMachine {
                 self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
             }
             self.generation += 1;
+            // sekkai M007 E8: the edited reading is classified again; nothing flushes.
+            self.respell(true);
         }
     }
 
@@ -1382,6 +1484,7 @@ impl InputMachine {
             self.cand = s.cand.map(|c| *c);
             self.generation += 1;
             self.judged = if s.judged == Some(s.generation) { Some(self.generation) } else { s.judged };
+            self.respell(false);
         }
     }
 
@@ -1478,6 +1581,7 @@ impl InputMachine {
             self.segs.truncate(keep);
             self.reading = reading;
         }
+        self.respell(true);
     }
 
     fn emit(&mut self, text: &str) {
@@ -1497,31 +1601,22 @@ impl InputMachine {
         let mut c = compose(&self.keys);
         c.flush();
         let full = format!("{}{}", self.head, c.kana());
-        let (mut text, mut covered) = match &self.cand {
+        let (mut text, covered, half) = match &self.cand {
+            // sekkai M007 E7: the spelling of a word still being typed takes its romaji.
+            Some(c) if c.items[c.cursor].rest => (c.items[c.cursor].surface.clone(), full.len(), None),
             Some(c) => {
                 let it = &c.items[c.cursor];
-                (it.surface.clone(), it.end)
+                (it.surface.clone(), it.end, self.is_spelling(0, it.end, &it.surface).then_some(it.end))
             }
-            None => (String::new(), 0),
+            None => (String::new(), 0, None),
         };
         let word = match english.then(|| self.english_tail(self.keys.len())).flatten() {
-            Some((ks, rs, WordClass::English)) if rs >= covered => Some((ks, rs)),
+            Some((ks, rs, WordClass::English)) if rs >= covered && covered < full.len() => Some((ks, rs)),
             _ => None,
         };
         self.cand = None;
         let stop = word.map_or(full.len(), |(_, rs)| rs);
-        for s in &self.segs {
-            if s.start < covered {
-                continue;
-            }
-            if s.end > stop {
-                break;
-            }
-            text.push_str(&full[covered..s.start]);
-            text.push_str(&s.surface);
-            covered = s.end;
-        }
-        text.push_str(&full[covered..stop]);
+        text.push_str(&self.text_of(&full, covered, stop, half));
         if let Some((ks, _)) = word {
             text.push_str(&self.keys[ks..]);
         }
@@ -1534,8 +1629,16 @@ impl InputMachine {
     }
 
     /// Flushes the reading `[0, end)`: judged segments inside it as their surface, the
-    /// rest as hiragana.
+    /// rest as hiragana. When it ends with an English segment flushed as its spelling,
+    /// the full-width space right after it flushes too, as U+0020 (sekkai M007 E2,
+    /// INTENT Corrections C4).
     fn flush_prefix(&mut self, end: usize) {
+        let end = match self.segs.iter().find(|s| s.end == end) {
+            Some(s) if self.is_spelling(s.start, s.end, &s.surface) && self.reading[end..].starts_with(SPACE) => {
+                end + SPACE.len_utf8()
+            }
+            _ => end,
+        };
         let text = self.prefix_text(end);
         self.emit(&text);
         self.cut(end);
@@ -1544,19 +1647,90 @@ impl InputMachine {
     /// The text of the reading `[0, end)`: judged segments inside it as their surface,
     /// the rest (also the left part of a segment that crosses `end`) as hiragana.
     fn prefix_text(&self, end: usize) -> String {
+        self.text_of(&self.reading, 0, end, None)
+    }
+
+    /// The text of `reading[from, to)` (`reading` starts with the current reading): the
+    /// judged segments inside it as their surface, the rest as hiragana. A full-width
+    /// space right after a segment that flushes as its English spelling (or at `half`)
+    /// becomes U+0020 (sekkai M007 E2, INTENT Corrections C4); after kana it stays.
+    fn text_of(&self, reading: &str, from: usize, to: usize, mut half: Option<usize>) -> String {
         let mut text = String::new();
-        let mut covered = 0;
+        let put = |text: &mut String, half: Option<usize>, at: usize, piece: &str| match piece.strip_prefix(SPACE) {
+            Some(rest) if half == Some(at) => {
+                text.push(' ');
+                text.push_str(rest);
+            }
+            _ => text.push_str(piece),
+        };
+        let mut covered = from;
         for s in &self.segs {
-            if s.end <= end {
-                text.push_str(&self.reading[covered..s.start]);
-                text.push_str(&s.surface);
-                covered = s.end;
-            } else {
+            if s.start < covered {
+                continue;
+            }
+            if s.end > to {
                 break;
             }
+            if covered < s.start {
+                put(&mut text, half, covered, &reading[covered..s.start]);
+                half = None;
+            }
+            put(&mut text, half, s.start, &s.surface);
+            half = self.is_spelling(s.start, s.end, &s.surface).then_some(s.end);
+            covered = s.end;
         }
-        text.push_str(&self.reading[covered..end]);
+        put(&mut text, half, covered, &reading[covered..to]);
         text
+    }
+
+    /// True when `[start, end)` is an English segment and `surface` is its spelling.
+    fn is_spelling(&self, start: usize, end: usize, surface: &str) -> bool {
+        self.spellings.iter().any(|(s, _)| s.start == start && s.end == end && s.surface == surface)
+    }
+
+    /// True when the judged segment is exactly a word readable both ways (sekkai M007 E6).
+    fn is_both_word(&self, s: &Seg) -> bool {
+        self.spellings.iter().any(|(sp, c)| *c == WordClass::Both && sp.start == s.start && sp.end == s.end)
+    }
+
+    /// The English segments of the current reading (sekkai M007 E2): the last English
+    /// word of every letter run, as its reading range and its keystrokes as typed. The
+    /// classes come from the lowercase spelling only (sekkai M007 N3).
+    ///
+    /// Only the keystrokes whose kana is in the reading count: unfinished romaji at the
+    /// end is not judged (sekkai M001 E6), so it changes neither the spellings nor the
+    /// generation; the run being typed counts up to it.
+    fn compute_spellings(&self) -> Vec<(SpanCandidate, WordClass)> {
+        let run = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        let resolved = self.keys.len().saturating_sub(compose(&self.keys).pending().len());
+        let keys = self.keys.get(..resolved).unwrap_or_default();
+        let mut out: Vec<(SpanCandidate, WordClass)> = Vec::new();
+        let mut chars = keys.char_indices().peekable();
+        while let Some((i, c)) = chars.next() {
+            if !run(c) || chars.peek().is_some_and(|&(_, n)| run(n)) {
+                continue;
+            }
+            let ke = i + c.len_utf8();
+            let Some((ks, rs, class)) = self.english_tail(ke) else { continue };
+            let Some(re) = self.clean_cut(ke) else { continue };
+            let after = out.last().map_or(0, |(s, _)| s.end);
+            if rs < re && rs >= after && self.reading.is_char_boundary(rs) && self.reading.is_char_boundary(re) {
+                out.push((SpanCandidate { start: rs, end: re, surface: self.keys[ks..ke].to_string() }, class));
+            }
+        }
+        out
+    }
+
+    /// Recomputes the English segments; with `bump`, a change asks for a new judgment
+    /// even when the reading is the same (the case or the edited keystrokes changed).
+    fn respell(&mut self, bump: bool) {
+        let spellings = self.compute_spellings();
+        if spellings != self.spellings {
+            self.spellings = spellings;
+            if bump {
+                self.generation += 1;
+            }
+        }
     }
 
     /// The last English segment of the letter run that ends at the keystroke position

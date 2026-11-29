@@ -25,6 +25,14 @@ pub struct Mock {
     pub requests: Vec<(String, String)>,
     /// `Request.fixed` of each request, in order.
     pub fixed: Vec<Vec<FixedSpan>>,
+    /// The `spellings` of each `judge_spelled` call, in order (sekkai M007 E6).
+    pub spelled: Vec<Vec<SpanCandidate>>,
+    /// Spellings (as typed) the judgment ranks first: the segment of the spelling's range
+    /// gets it as its surface. Others are listed right after the surface.
+    pub spell_first: Vec<String>,
+    /// Margin of a segment cut at a spelling's range (`None`: the word list's margin, or
+    /// `fallback_margin`).
+    pub spell_margin: Option<f64>,
 }
 
 impl Mock {
@@ -36,6 +44,9 @@ impl Mock {
             fallback_margin: 0.0,
             requests: Vec::new(),
             fixed: Vec::new(),
+            spelled: Vec::new(),
+            spell_first: Vec::new(),
+            spell_margin: None,
         }
     }
 
@@ -47,7 +58,7 @@ impl Mock {
 
     /// Every character is its own segment, surface = reading, all decided.
     pub fn per_char() -> Mock {
-        Mock { words: Vec::new(), alts: Vec::new(), fallback_margin: SURE, requests: Vec::new(), fixed: Vec::new() }
+        Mock { fallback_margin: SURE, ..Mock::new(&[]) }
     }
 
     pub fn segments(&self, reading: &str) -> Vec<SegmentView> {
@@ -96,6 +107,51 @@ impl Mock {
     /// One segment with its candidates: the top first, then every alternative that
     /// starts in `[start, end)` (only those of exactly this range when `exact`, as the
     /// engine does with a fixed boundary), position by position.
+    /// [`Mock::segments_fixed`] with English spellings (sekkai M007 E6): the segments
+    /// are cut as without them; each spelling is a candidate (after the surface) of every
+    /// segment its range overlaps. A segment that is exactly a spelling's range takes
+    /// [`Mock::spell_margin`] when set, and the spelling as its surface (the kana surface
+    /// second) when [`Mock::spell_first`] has it. As the engine does, a spelling that
+    /// overlaps a fixed surface or crosses a fixed boundary is not used.
+    pub fn segments_spelled(&self, reading: &str, fixed: &[FixedSpan], spellings: &[SpanCandidate]) -> Vec<SegmentView> {
+        let mut decided = Vec::new();
+        let mut at = 0;
+        for f in fixed {
+            if f.surface.is_some() {
+                decided.push((at, f.end));
+            }
+            at = f.end;
+        }
+        let usable: Vec<&SpanCandidate> = spellings
+            .iter()
+            .filter(|s| !decided.iter().any(|&(a, b)| a < s.end && b > s.start))
+            .filter(|s| !fixed.iter().any(|f| s.start < f.end && f.end < s.end))
+            .collect();
+        let mut out = self.segments_fixed(reading, fixed);
+        for v in &mut out {
+            for sp in usable.iter().filter(|sp| sp.start < v.end && sp.end > v.start) {
+                let c = SpanCandidate::clone(sp);
+                if sp.start == v.start && sp.end == v.end {
+                    if let Some(m) = self.spell_margin {
+                        v.margin = m;
+                    }
+                    if self.spell_first.contains(&sp.surface) {
+                        let kana = SpanCandidate { start: v.start, end: v.end, surface: v.surface.clone() };
+                        v.candidates.retain(|x| *x != c && *x != kana);
+                        v.candidates.insert(0, kana);
+                        v.candidates.insert(0, c);
+                        v.surface = sp.surface.clone();
+                        continue;
+                    }
+                }
+                if !v.candidates.contains(&c) {
+                    v.candidates.insert(1.min(v.candidates.len()), c);
+                }
+            }
+        }
+        out
+    }
+
     fn view(&self, reading: &str, start: usize, end: usize, surface: String, margin: f64, exact: bool) -> SegmentView {
         let mut candidates = vec![SpanCandidate { start, end, surface: surface.clone() }];
         for (p, _) in reading[start..end].char_indices() {
@@ -140,6 +196,16 @@ impl Judge for Mock {
         })
     }
 
+    /// Records `spellings`; without any, the same response as [`Judge::judge`].
+    fn judge_spelled(&mut self, req: &Request<'_>, spellings: &[SpanCandidate]) -> anyhow::Result<Response> {
+        self.spelled.push(spellings.to_vec());
+        let resp = self.judge(req)?;
+        if spellings.is_empty() {
+            return Ok(resp);
+        }
+        Ok(Response { segments: self.segments_spelled(req.reading, req.fixed, spellings), ..resp })
+    }
+
     fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>> {
         Ok(self.segments(reading).into_iter().map(|s| SpanCandidate { start: s.start, end: s.end, surface: s.surface }).collect())
     }
@@ -168,7 +234,7 @@ pub fn machine_with(cfg: InputConfig) -> InputMachine {
 /// `None` when the machine asks for nothing.
 pub fn judge_once(m: &mut InputMachine, j: &mut Mock) -> Option<bool> {
     let t = m.judge_ticket()?;
-    let resp = j.judge(&t.request()).unwrap();
+    let resp = j.judge_spelled(&t.request(), &t.spellings).unwrap();
     Some(m.apply_judgment(&t, &resp))
 }
 
@@ -196,7 +262,7 @@ pub fn type_collect(m: &mut InputMachine, j: &mut Mock, keys: &str) -> Vec<Strin
 pub fn settle(m: &mut InputMachine, j: &mut Mock) {
     for _ in 0..64 {
         let Some(t) = m.judge_ticket() else { return };
-        let resp = j.judge(&t.request()).unwrap();
+        let resp = j.judge_spelled(&t.request(), &t.spellings).unwrap();
         assert!(m.apply_judgment(&t, &resp));
     }
     panic!("judging did not settle");
