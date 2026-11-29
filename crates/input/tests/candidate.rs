@@ -392,7 +392,7 @@ fn n5_nothing_is_lost() {
         Key::Approve,
         Key::Escape,
         Key::Convert,
-        Key::Backspace,
+        Key::Escape,
         Key::Space,
     ];
     for &k in steps {
