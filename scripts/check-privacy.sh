@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sekkai の秘匿検査（sekkai M001 SC8・E10・E2、N1・N2、N11）。
+# sekkai の秘匿検査（sekkai M001 SC8・E10・E2、N1・N2、N11、M005 N4）。
 # 打った内容や辞書・モデルが公開リポジトリと外部へ出ないこと、範囲外のクレートと通信の
 # 部分が残っていないこと、fcitx5 クレートと状態機械が禁止の部分を参照しないことを確かめる。
 # tacitype の scripts/check-privacy.sh の骨組み（5 検査）に倣うが、語の規則は sekkai 用に書いた。
@@ -25,9 +25,13 @@
 #      - curl・simeji・std::net・TcpStream・UdpSocket・TcpListener・reqwest・ureq・hyper・isahc・
 #        deleteSurroundingText・delete_surrounding_text・surroundingText がない（N1・N2）。
 #      - Command::new は下の CODE_COMMAND_ALLOW（ファイル・箇所数・理由）の外にない。
-#      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）と状態機械（crates/input/src）に
-#        ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・UndoCommit
-#        の参照がない（crates/zenz の ZenzReranker のソースは上流との差分を小さくするため残す）。
+#      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）、状態機械（crates/input/src）、
+#        規則の共有クレート（crates/rule/src）に ZenzReranker・with_reranker・with_history・
+#        with_user_dict・correct_with_gain・UndoCommit の参照がない（crates/zenz の ZenzReranker の
+#        ソースは上流との差分を小さくするため残す）。ファイルへの書き込みの API（fs::write・
+#        File::create・OpenOptions・fs::create_dir・fs::create_dir_all・fs::rename・fs::remove_file・
+#        fs::copy・fs::hard_link・fs::set_permissions・fopen・ofstream）もない。config.txt を読む
+#        部分も含めて、打った内容をディスクに書かない（M005 N4）。許可の行は置かない。
 #      先頭の空白の後が `//` の行（`///`・`//!` を含むコメント）は数えない。
 #   4. crates — `cargo tree --workspace --locked --offline -e normal` に reqwest・ureq・hyper・
 #      curl・isahc・eframe（とそれで始まる名前の crate）がない。
@@ -317,13 +321,14 @@ if want code; then
     fi
   fi
 
-  ref_re='\b(ZenzReranker|with_reranker|with_history|with_user_dict|correct_with_gain|UndoCommit)\b'
-  ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/input/src/ || true)"
+  # M005 N4: ファイルへの書き込みの API も禁止の参照に含める（許可の行は置かない）。
+  ref_re='\b(ZenzReranker|with_reranker|with_history|with_user_dict|correct_with_gain|UndoCommit|File::create|OpenOptions|fopen|ofstream)\b|\bfs::(write|create_dir|create_dir_all|rename|remove_file|copy|hard_link|set_permissions)\b'
+  ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/input/src/ crates/rule/src/ || true)"
   if [ -n "$ref_hits" ]; then
-    bad "code: fcitx5 クレートか状態機械に禁止の部分（再順位付け・学習・補正・取り消し）の参照があります:"
+    bad "code: fcitx5 クレート・状態機械・規則のクレートに禁止の部分（再順位付け・学習・補正・取り消し・ファイルへの書き込み）の参照があります:"
     printf '%s\n' "$ref_hits" >&2
   else
-    ok "code: fcitx5 クレートと状態機械に ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・UndoCommit の参照はない"
+    ok "code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・UndoCommit・ファイルへの書き込みの API の参照はない"
   fi
 fi
 

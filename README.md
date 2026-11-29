@@ -41,6 +41,10 @@ nix build .#default        # = .#sekkai
 
 NixOS では flake の input にして、fcitx5 の addon に `packages.<system>.sekkai`（または `overlays.default` の `sekkai`）を足し、fcitx5 を再起動して入力メソッド `sekkai` を有効にします。
 
+## 設定（config.txt）
+
+設定は `$XDG_CONFIG_HOME/sekkai/config.txt`（既定 `~/.config/sekkai/config.txt`）に `key = value` の形で書きます（`#` から行末は注釈）。key は `threshold_nats`・`strong_nats`・`hold`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`stable_k`・`zenz_model` です。保存の後の次の打鍵で読み直すので、fcitx5 の再起動は要りません。書かない key は測定で決めた既定値（`stable_k = 1`・`hold = 3`、ほかは閾値 3.0・strong 1.39・保留条件すべて有効・`punct = attach`・`zenz_model = xsmall`）で動きます。知らない key と不正な値は、fcitx5 のログに 1 行ずつ出て、その key だけ既定値になります。値の範囲・ログの見え方・zenz の small の選び方は、[確認手順書の「config.txt」の節](docs/walkthrough.md#configtxt)にあります。sekkai は config.txt を読むだけで、書きません。
+
 導入の詳しい手順（NixOS の設定例・`nix profile install`・fcitx5 での有効化）と、Hyprland（text-input-v3）と X11 のアプリでの確認の手順は、[確認手順書（docs/walkthrough.md）](docs/walkthrough.md)にあります。
 
 出力の配置は `bash scripts/check-nix-output.sh "$(nix build --no-link --print-out-paths .#default)"` で確かめられます。出典の記録は `bash scripts/check-provenance.sh` で確かめられます。

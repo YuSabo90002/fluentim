@@ -12,8 +12,16 @@ the preedit stops changing before it looks. Only behaviour that does not
 depend on the model's output is a pass/fail check (sekkai M001 SC3, SC4, SC5,
 E4, E7, E8); how often a long sentence flushes on its own is printed as a
 finding.
+
+The config.txt scenes (sekkai M005 SC4, E6, E7, E8) write
+`$XDG_CONFIG_HOME/sekkai/config.txt` of the private fcitx5 (a temporary
+directory set by run-dbus-harness.sh) and move its mtime forward explicitly
+after every write, so the mtime resolution never hides a change. They compare
+runs of the same keystrokes, each started from a fresh focus (an empty commit
+log), so the only difference between two runs is the setting.
 """
 
+import os
 import re
 import statistics
 import sys
@@ -149,6 +157,12 @@ key("Return", wait=False)
 pump(0.3)
 clear()
 
+def log_lines():
+    """The addon's lines in the fcitx5 log so far."""
+    with open(LOG, encoding="utf-8", errors="replace") as f:
+        return [line for line in f.read().splitlines() if line.startswith("sekkai:")]
+
+
 # (1) sekkai M001 SC3: the model is read from the installed addon's output.
 want_line = f"sekkai: zenz model loaded from {PKG}/share/sekkai/zenz-v3.1-xsmall"
 with open(LOG, encoding="utf-8", errors="replace") as f:
@@ -159,6 +173,14 @@ check("model loaded from the addon output", bool(loaded) and all(
 for line in log.splitlines():
     if line.startswith("sekkai:"):
         print(f"     log: {line}")
+
+# (1b) sekkai M005 E7: with no config.txt the first key reads the measured
+# defaults and logs them on one line.
+DEFAULT_LINE = ("sekkai: config: threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, "
+                "reselected = true, disagreement = true, unknown_word = true, punct = attach, stable_k = 1, "
+                "zenz_model = xsmall")
+check("no config.txt: one line of the defaults", [l for l in log_lines() if l.startswith("sekkai: config")],
+      [DEFAULT_LINE])
 
 # (2) sekkai M001 E7: with no preedit, Space, Return and BackSpace go to the app.
 for name in ("space", "Return", "BackSpace"):
@@ -216,6 +238,155 @@ key("Return", wait=False)
 pump(0.3)
 print(f"     finding: long sentence flushed {len(natural)} time(s) before Enter: {natural!r}")
 print(f"     finding: committed in total {state['commit']!r}")
+
+# --- config.txt (sekkai M005 SC4) ---------------------------------------------
+
+CONFIG = os.path.join(os.environ["XDG_CONFIG_HOME"], "sekkai", "config.txt")
+os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+stamp = [time.time() - 100000]
+
+
+def write_config(text):
+    """Writes config.txt and moves its mtime forward by 10 s from the last write."""
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        f.write(text)
+    stamp[0] += 10
+    os.utime(CONFIG, (stamp[0], stamp[0]))
+
+
+def new_lines(mark):
+    return log_lines()[mark:]
+
+
+def config_lines(lines):
+    return [l for l in lines if l.startswith("sekkai: config:")]
+
+
+def fresh_focus():
+    ic.FocusOut()
+    pump(0.3)
+    ic.FocusIn()
+    pump(0.2)
+    clear()
+
+
+def run_long():
+    """Types LONG from a fresh focus: the index of the key at which the first
+    commit arrived (None if none before Enter), whether every key was eaten,
+    and the text committed in total."""
+    fresh_focus()
+    first = None
+    eaten = True
+    for i, ch in enumerate(LONG):
+        eaten = key(ch) and eaten
+        if first is None and state["commits"]:
+            first = i
+    key("Return", wait=False)
+    pump(0.3)
+    return first, eaten, state["commit"]
+
+
+def later(a, b):
+    """a is later than b (None: never)."""
+    return b is not None and (a is None or a > b)
+
+
+# (7) sekkai M005 SC4: the same keystrokes flush earlier with `hold = 1`, and
+# later again with a large `stable_k`.
+first_default, eaten, total = run_long()
+print(f"     finding: defaults: first flush at key {first_default}, committed {total!r}")
+write_config("hold = 1\n")
+mark = len(log_lines())
+first_hold1, eaten, total = run_long()
+print(f"     finding: hold = 1: first flush at key {first_hold1}, committed {total!r}")
+check("hold = 1: read again on the next key", [("hold = 1," in l) for l in config_lines(new_lines(mark))], [True])
+check("hold = 1: flushes earlier than the defaults", later(first_default, first_hold1), True)
+check("hold = 1: every key eaten, text committed", eaten and total != "", True)
+
+write_config("hold = 1\nstable_k = 50\n")
+mark = len(log_lines())
+first_k, eaten, total = run_long()
+print(f"     finding: hold = 1, stable_k = 50: first flush at key {first_k}, committed {total!r}")
+check("stable_k = 50: read again on the next key",
+      [("stable_k = 50," in l) for l in config_lines(new_lines(mark))], [True])
+check("stable_k = 50: flushes later than with stable_k = 1", later(first_k, first_hold1), True)
+check("stable_k = 50: every key eaten, text committed", eaten and total != "", True)
+
+# (8) sekkai M005 E6: an unknown key and an invalid value log one line each,
+# the invalid key falls back to its default, and the IME keeps working.
+fresh_focus()
+write_config("# E6\nfoo = 1\nhold = 9\nstable_k = 2\n")
+mark = len(log_lines())
+eaten = key("a") and key("i")
+lines = new_lines(mark)
+for line in lines:
+    print(f"     log: {line}")
+check("unknown key: one line", len([l for l in lines if "config.txt:2:" in l and "foo" in l]), 1)
+check("hold = 9: one line", len([l for l in lines if "config.txt:3:" in l and "hold" in l]), 1)
+check("E6: no other warning", len([l for l in lines if "config.txt:" in l]), 2)
+check("E6: hold back to 3, stable_k kept",
+      [("hold = 3," in l and "stable_k = 2," in l) for l in config_lines(lines)], [True])
+check("E6: keys eaten and the preedit shown", eaten and state["preedit"] != "", True)
+key("Return", wait=False)
+pump(0.3)
+check("E6: Return commits what was typed", state["commit"] != "", True)
+
+# (9) sekkai M005 E8: rewriting config.txt while the preedit is not empty
+# neither flushes nor clears it; the next key reads the file and goes on.
+fresh_focus()
+write_config("hold = 3\nstable_k = 50\n")
+for ch in "watashiha":
+    key(ch)
+before_preedit, before_commit = state["preedit"], state["commit"]
+write_config("hold = 1\n")
+pump(1.0)
+check("E8: nothing changes before the next key",
+      (state["preedit"], state["commit"]) == (before_preedit, before_commit), True)
+mark = len(log_lines())
+sym = KEYSYMS.get("k", ord("k"))
+ic.ProcessKeyEvent(dbus.UInt32(sym), dbus.UInt32(0), dbus.UInt32(0), False, dbus.UInt32(0))
+ic.ProcessKeyEvent(dbus.UInt32(sym), dbus.UInt32(0), dbus.UInt32(0), True, dbus.UInt32(0))
+ctx = GLib.MainContext.default()
+while ctx.pending():
+    ctx.iteration(False)
+check("E8: the key read the new values", [("hold = 1," in l) for l in config_lines(new_lines(mark))], [True])
+check("E8: the reload flushed nothing", state["commit"], before_commit)
+check("E8: the preedit kept, the key added", state["preedit"], before_preedit + "k")
+settle()
+print(f"     finding: after the next judgment: committed {state['commit']!r}, preedit {state['preedit']!r}")
+key("Return", wait=False)
+pump(0.3)
+check("E8: everything typed is committed", state["commit"].startswith(before_commit) and state["commit"] != "", True)
+
+# (10) sekkai M005 SC4: `zenz_model = small` loads small from the addon's
+# output off the main loop; keys typed meanwhile are not lost.
+fresh_focus()
+write_config("zenz_model = small\n")
+mark = len(log_lines())
+small_line = f"sekkai: zenz model small loaded from {PKG}/share/sekkai/zenz-v3.1-small"
+eaten = True
+# Typed without waiting, so the keys arrive while small is loading.
+for ch in "kyouhaame":
+    eaten = key(ch, wait=False) and eaten
+typed_before = any(l.startswith(small_line) for l in new_lines(mark))
+deadline = time.time() + 120
+while time.time() < deadline and not any(l.startswith(small_line) for l in new_lines(mark)):
+    pump(0.2)
+for ch in "desu":
+    eaten = key(ch) and eaten
+key("Return", wait=False)
+pump(0.3)
+lines = new_lines(mark)
+for line in lines:
+    print(f"     log: {line}")
+loaded = [l for l in lines if l.startswith(small_line)]
+check("small: loaded from the addon output", len(loaded) == 1 and loaded[0][len(small_line):][:1] in ("", " "), True)
+check("small: the settings line names small", [("zenz_model = small" in l) for l in config_lines(lines)], [True])
+check("small: every key eaten while loading and after", eaten, True)
+check("small: everything typed is committed, no romaji left",
+      state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
+print(f"     finding: small loaded {'before' if typed_before else 'after'} the 9 quick keys; "
+      f"committed {state['commit']!r}")
 
 if settle_times:
     s = sorted(settle_times)

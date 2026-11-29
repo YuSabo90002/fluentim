@@ -194,6 +194,91 @@ ls -la ~/.config/sekkai ~/.local/share/sekkai 2>&1   # M001 の sekkai はファ
 4. **フォーカス移動（末尾が `k`）**: 同じように末尾を打ちかけの `k` にして（例 `kyouhak`）フォーカスを移します。`k` が英字のまま本文に入り、打った文字が失われていないことを見ます（`sekkai M001 E8`・`N8`）。
 5. 結果を「記録欄」に書きます。
 
+## config.txt
+
+`sekkai M005 SC4`。sekkai の設定は `$XDG_CONFIG_HOME/sekkai/config.txt`（既定は `~/.config/sekkai/config.txt`）の 1 ファイルだけです。設定画面はありません。ファイルは作者がエディタで書きます。sekkai はこのファイルを読むだけで、書きません（`sekkai M005 N4`）。
+
+### 書き方
+
+- 1 行に `key = value` を 1 つ書きます。最初の `=` で key と value に分け、前後の空白は除きます。
+- `#` から行末までは注釈です。空行は飛ばします。
+- 同じ key を 2 回書いたときは、後の行が勝ちます。
+- 書かなかった key は既定値になります。
+
+```text
+# ~/.config/sekkai/config.txt の例
+hold = 1          # 右に 1 文節そろえば流す
+stable_k = 3      # 区切りが 3 回の判定を生き延びた文節だけを数える
+punct = attach
+zenz_model = xsmall
+```
+
+### key・値の範囲・既定値
+
+| key | 値の範囲 | 既定値 | 意味 |
+|-----|----------|--------|------|
+| `threshold_nats` | 有限で 0 以上の数 | `3.0` | 文節の確信度の閾値（nats） |
+| `strong_nats` | 有限で 0 以上の数 | `1.39` | 同音異義語の差がこれ以下なら強い同音異義語として保留する（nats） |
+| `hold` | 1〜4 の整数 | `3`（測定で決めた値） | 文節を流すのに右に要る入力の文節の数 |
+| `homophones` | `true`・`false` | `true` | 保留条件: 同音異義語 |
+| `reselected` | `true`・`false` | `true` | 保留条件: 選び直された文節 |
+| `disagreement` | `true`・`false` | `true` | 保留条件: 制約あり・なしの不一致 |
+| `unknown_word` | `true`・`false` | `true` | 保留条件: 辞書にない語 |
+| `punct` | `attach`・`count` | `attach` | 句読点（「、」「。」「，」「．」「？」「！」）の扱い。`attach` は前の文節に付けて一緒に流し、文節として数えない。`count` は今までどおり 1 つの文節として数える |
+| `stable_k` | 1 以上の整数 | `1`（測定で決めた値） | 区切りの安定 K。流す文節の右の文節のうち、区切りが K 回の判定（主ループに反映された判定）を生き延びたものだけを数える。`1` は数え方 `eng`（いちばん右の入力中を除いた右のエンジン文節の数） |
+| `zenz_model` | `xsmall`・`small` | `xsmall` | 判定に使う zenz v3.1 のモデル |
+
+`stable_k` と `hold` の既定値は、tacitype の `docs/public-corpus.md` の節「数え方の比較（M005）」の記録「sekkai の既定: `stable_k = 1`・`hold = 3`（E5 の (1)）」から写しました。Tatoeba 全文の主設定で `eng` の誤確定率の Wilson 95 % 区間が `gold` と重なったので、`eng`（`stable_k = 1`）を既定にしています。ほかの既定値は M004 までと同じです。`right_context` は key ではありません（書くと知らない key になります）。
+
+### 再読込のきっかけとログ
+
+- sekkai は、打鍵のたびに config.txt の更新時刻（mtime）を前に読んだときと比べ、違えば読み直します。保存しただけでは読みません。**保存の後の次の打鍵**で読み直し、その打鍵から新しい値が効きます。fcitx5 の再起動は要りません。最初の打鍵でも 1 回読みます。
+- ファイルを消すと、次の打鍵で既定値に戻ります。
+- 入力の文脈（アプリの入力欄）ごとに読み直します。別のアプリに移ったときは、そのアプリでの次の打鍵で読み直します。
+- 読み直すたびに、fcitx5 のログ（`fcitx5 -rd` の端末）に、効いている値の 1 行が出ます。打った文字はログに出ません。
+
+```text
+sekkai: config: threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, stable_k = 1, zenz_model = xsmall
+```
+
+### 書き間違えたとき（`sekkai M005 E6`・`E7`）
+
+どの場合も IME は落ちず、打った文字は失われません。
+
+- config.txt がない、または空（注釈だけを含む）のときは、上の表の既定値で動きます（`sekkai M005 E7`）。
+- 知らない key は無視し、ログに 1 行出します。例 `sekkai: config.txt:2: 知らない key "foo" を無視しました`
+- 値が不正な key は、その key だけ既定値に戻し、ログに 1 行出します。ほかの key は書いた値のままです。例 `sekkai: config.txt:3: key "hold" の値が不正なので既定値 3 にしました: hold は 1 以上 4 以下でなければなりません（9）`
+- `=` のない行は飛ばし、ログに 1 行出します。
+- 読めないファイル（権限がないなど）は既定値で動き、ログに 1 行出します。
+
+### 打っている途中で書き換えたとき（`sekkai M005 E8`）
+
+preedit が空でないときに config.txt を書き換えて保存しても、いまの preedit は流れも消えもしません。次の打鍵で読み直し、その次に反映される判定から新しい値が効きます。読み直しの前に走っていた判定の結果は捨てられ、今の読みで判定し直します。
+
+### zenz の small の選び方
+
+`zenz_model = small` を書いて保存すると、次の打鍵で small の読み込みが始まります。
+
+- small は導入済みの出力の `share/sekkai/zenz-v3.1-small/` から読みます（`SEKKAI_ZENZ` を設定しているときはそのパス）。
+- 読み込みは主ループの外で行います。読み込みの間も打鍵は止まらず、前のモデル（xsmall）で判定が続きます。
+- 読み込みが終わると、ログに `sekkai: zenz model small loaded from <out>/share/sekkai/zenz-v3.1-small` の 1 行が出て、それ以後に反映される判定はすべて small のものになります。
+- small が見つからない・読めないときは、ログに `sekkai: zenz model small not found; keeping the current model` の 1 行が出て、前のモデルのまま動きます。
+- `zenz_model = xsmall` に戻すか行を消すと、同じように xsmall に戻ります。
+
+### 作者が導入済みの sekkai で確かめる手順
+
+機械の確認（下の「機械で確かめる部分」）では、導入済みの sekkai での流れ方の違いは見えません。次を自分の機で見て、結果を「記録欄」の「config.txt」の書式で残します。上の「導入」で入れた sekkai を使い、`fcitx5 -rd` を端末で起動しておきます。
+
+1. この節の key の一覧・値の範囲・既定値が書かれていることを見る。
+2. config.txt を消した状態（`mv ~/.config/sekkai/config.txt ~/.config/sekkai/config.txt.bak` など）で fcitx5 を起動し、1 文字打って、ログに効いている値の 1 行（`stable_k = 1`・`hold = 3` を含む）が出ることを見る。
+3. text-input-v3 のアプリで「一文」を打ち、流れ方を記録欄に残す。次に config.txt に `hold = 1` を書いて保存し、同じ一文を打って、前より早く左から流れることを見る。
+4. `stable_k = 3` を書いて保存し、同じ一文で流れが遅くなる（区切りが 3 回の判定を生き延びるまで流れない）ことを見る。`punct = count` と `punct = attach` を切り替え、「今日は、」のあとで「、」が preedit に単独で残るか、前の文節と一緒に流れるかが変わることを見る。
+5. 文を打っている途中（preedit が空でない）で config.txt を書き換えて保存し、いまの preedit が流れも消えもしないこと、次の打鍵から新しい値で流れることを見る。
+6. `zenz_model = small` を書いて保存し、打ち続けている間も入力が止まらず、ログに small を読み込んだ 1 行（パスが導入済みの出力の `share/sekkai/zenz-v3.1-small`）が出ることを見る。`foo = 1`（知らない key）と `hold = 9`（不正な値）を書き、ログにそれぞれ 1 行出て、IME が動き続けることを見る。
+7. 見た結果（日付・アプリ名・書いた値・流れ方の違い・気づいた点）を記録欄の「config.txt」の書式で残す。
+
+終わったら config.txt を元に戻します（`mv ~/.config/sekkai/config.txt.bak ~/.config/sekkai/config.txt` など）。
+
 ## 機械で確かめる部分
 
 devShell の中で動かします。D-Bus の確認は、私的な D-Bus と私的な fcitx5 だけを使います。作者のデスクトップの fcitx5 と設定には触れません。Wayland と X11 の表示も要りません。
@@ -213,10 +298,16 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 - `.` の後の打鍵で、「。」で終わる確定文字列が届き、新しい preedit が残る。
 - preedit があるときの Return は、確定文字列が届いたうえで食べられない。
 - `n` だけを打って `FocusOut` すると「ん」、`k` だけを打って `FocusOut` すると `k` が届く（`sekkai M001 E8`）。
+- config.txt の場面（`sekkai M005 SC4`）。私的な fcitx5 の `XDG_CONFIG_HOME` は一時ディレクトリで、作者の `~/.config` には触れません。書き換えのたびに mtime を明示的に進めます。
+  - config.txt がないとき、ログに既定値の 1 行が出る（`sekkai M005 E7`）。
+  - `hold = 1` を書くと、同じ打鍵列で既定値より早く流れる。さらに `stable_k = 50` を書くと、`stable_k = 1` より流れが遅れる。
+  - 知らない key と `hold = 9` で、ログに 1 行ずつ出て、IME が動き続ける（`sekkai M005 E6`）。
+  - preedit が空でないときに書き換えても、次の打鍵で preedit が流れず消えない（`sekkai M005 E8`）。
+  - `zenz_model = small` で、ログに `$out/share/sekkai/zenz-v3.1-small` から small を読んだ 1 行が出て、読み込みの間の打鍵が失われない。
 
 長い文で自動で流れた回数と、打鍵から preedit の更新が止まるまでの時間は、合否にせず `finding:` の行に出ます。
 
-人が見て確かめる項目は、上の「導入」の 2.〜6.、「Hyprland」、「X11」です。機械の確認では代わりになりません。
+人が見て確かめる項目は、上の「導入」の 2.〜6.、「Hyprland」、「X11」、「config.txt」の「作者が導入済みの sekkai で確かめる手順」です。機械の確認では代わりになりません。
 
 ## よくある失敗
 
@@ -252,5 +343,25 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 | Hyprland: 長い文（自動で流れた回数、失われた文字の有無） | |
 | X11: 一文（流れた文の写し） | |
 | X11: フォーカス移動（末尾 `n` → ん、末尾 `k` → k） | ok / ng |
+| 気づいた点 | |
+```
+
+config.txt の確認（「config.txt」の「作者が導入済みの sekkai で確かめる手順」）は、下の書式の表を 1 つ足します。
+
+```markdown
+### YYYY-MM-DD config.txt
+
+| 項目 | 内容 |
+|------|------|
+| sekkai の commit | `git rev-parse HEAD` の値 |
+| アプリ | 例 GNOME Text Editor 47.x（Wayland） |
+| config.txt がないときのログの行 | `sekkai: config: ...` の写し |
+| 既定値での一文（流れた文の写し、流れた回数） | |
+| `hold = 1`（書いた値と流れ方の違い） | |
+| `stable_k = 3`（書いた値と流れ方の違い） | |
+| `punct = count` / `punct = attach`（「今日は、」の「、」の残り方） | |
+| 打っている途中の書き換え（preedit が流れず消えないか） | ok / ng |
+| `zenz_model = small`（ログの行の写し、入力が止まらないか） | |
+| `foo = 1`・`hold = 9`（ログの行の写し、IME が動き続けるか） | |
 | 気づいた点 | |
 ```

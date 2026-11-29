@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11）。
+# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11、M005 N4）。
 #
 # リポジトリの外（mktemp -d）に、いまの作業ツリーの追跡ファイルと、未追跡で無視されていない
 # ファイル（git ls-files --cached --others --exclude-standard。未コミットの台本も写る）を写し、
@@ -69,6 +69,15 @@ add_dict() { mkdir -p assets && printf 'dummy\n' > assets/system.dict; }
 add_unnamed_tsv() { printf 'よみ\t表記\n' > crates/engine/src/unnamed.tsv; }
 add_tcpstream() { printf '\nfn _leak() { let _ = std::mem::size_of::<TcpStream>(); }\n' >> crates/input/src/lib.rs; }
 add_zenz_reranker() { printf '\nfn _rerank(_: Option<&ZenzReranker>) {}\n' >> crates/fcitx5/src/lib.rs; }
+add_fs_write() { printf '\nfn _save(t: &str) { let _ = std::fs::write("typed.txt", t); }\n' >> crates/fcitx5/src/lib.rs; }
+add_file_create() { printf '\nfn _save() { let _ = std::fs::File::create("typed.txt"); }\n' >> crates/input/src/lib.rs; }
+add_open_options() { printf '\nfn _save() { let _ = std::fs::OpenOptions::new().append(true).open("typed.txt"); }\n' >> crates/rule/src/lib.rs; }
+add_fopen_cpp() {
+  local f
+  f="$(git ls-files 'crates/fcitx5/cpp/*.cpp' | head -n 1)"
+  [ -n "$f" ] || { echo 'check-privacy-test: crates/fcitx5/cpp に .cpp がありません' >&2; exit 1; }
+  printf '\nstatic void sekkaiSave() { (void)fopen("typed.txt", "w"); }\n' >> "$f"
+}
 add_comment_simeji() { printf '\n// simeji は外した（curl も TcpStream も使わない）\n' >> crates/input/src/lib.rs; }
 restore_simeji() { printf 'pub fn simeji_candidates() {}\n' > crates/engine/src/simeji.rs; }
 allowlist_add_row() {
@@ -103,6 +112,10 @@ run_case '名指しにない *.tsv を足す' fail 'NG index:' add_unnamed_tsv
 run_case 'crates/input/src に TcpStream の行を足す' fail 'NG code:' add_tcpstream
 run_case 'crates/fcitx5/src に ZenzReranker の行を足す' fail 'NG code:' add_zenz_reranker
 run_case 'crates/engine/src/simeji.rs を戻す' fail 'NG index:' restore_simeji
+run_case 'crates/fcitx5/src に fs::write の行を足す' fail 'NG code:' add_fs_write
+run_case 'crates/input/src に File::create の行を足す' fail 'NG code:' add_file_create
+run_case 'crates/rule/src に OpenOptions の行を足す' fail 'NG code:' add_open_options
+run_case 'crates/fcitx5/cpp に fopen の行を足す' fail 'NG code:' add_fopen_cpp
 run_case '許可リストに 1 行足す' fail 'NG deps: 依存のソース' allowlist_add_row
 run_case '許可リストの箇所数を変える' fail 'NG deps: 依存のソース' allowlist_change_count
 run_case '許可リストに * の行を足す' fail 'NG deps: 許可リスト' allowlist_wildcard

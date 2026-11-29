@@ -1,7 +1,9 @@
 #!/bin/sh
 # Runs dbus_harness.py against a private fcitx5 (own D-Bus session, own
 # config and data directories, no Wayland or X11 frontends) with the built
-# sekkai addon. The desktop's fcitx5 and its settings are not touched.
+# sekkai addon. The desktop's fcitx5 and its settings are not touched: the
+# harness writes config.txt only under the temporary XDG_CONFIG_HOME
+# ($tmp/config/sekkai/config.txt, sekkai M005 SC4), which starts without one.
 #
 #   crates/fcitx5/tests/run-dbus-harness.sh [package dir, default ./result]
 #

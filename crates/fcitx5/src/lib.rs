@@ -18,22 +18,34 @@
 //! judged again, so every judgment applied after the switch is the new
 //! model's.
 //!
+//! Settings come from `config.txt` ([`config`]). Each context compares the
+//! file's mtime with the one it last read at the start of every key event
+//! and reads it again when it differs (also on the first key): the machine
+//! gets the new values through [`InputMachine::set_config`] (the preedit is
+//! neither flushed nor cleared; the next judgment uses them, sekkai M005 E8)
+//! and a changed `zenz_model` goes to [`select_model`]. Every read prints the
+//! values in effect on one line and each warning on its own line.
+//!
 //! The left context is the machine's own commit log; the document's
 //! surrounding text is neither read nor rewritten. This crate writes no files
-//! (sekkai M001 N4) and prints only the asset loading result to stderr.
+//! (sekkai M001 N4, M005 N4) and prints only the asset loading result and the
+//! settings (keys and values, never typed text) to stderr.
 
 use std::ffi::{CString, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::SystemTime;
 
 use sekkai_input::{InputMachine, JudgeTicket};
-use sekkai_rule::{Engine, EngineOptions, Response, RuleConfig};
+use sekkai_rule::{Engine, EngineOptions, Response};
 use sweet_engine::{Dictionary, paths};
 
+pub mod config;
 mod ffi;
 mod keysym;
 pub mod worker;
 
+pub use config::{Settings, parse_config};
 pub use ffi::*;
 pub use keysym::{Input, translate};
 use worker::JudgeWorker;
@@ -211,20 +223,63 @@ pub struct SweetContext {
     requested: Option<u64>,
     live: Arc<LiveShared>,
     snap: Snapshot,
+    /// mtime of `config.txt` when it was last read (inner `None`: no file);
+    /// `None` before the first read.
+    config_stamp: Option<Option<SystemTime>>,
+    /// The zenz model of the settings last read.
+    zenz_model: Option<ZenzModel>,
+}
+
+/// Reads `config.txt`: the settings and the warnings. A missing file gives the
+/// defaults; one that cannot be read gives the defaults and one warning.
+fn read_settings(path: Option<&Path>) -> (Settings, Vec<String>) {
+    let Some(path) = path else {
+        return (Settings::default(), Vec::new());
+    };
+    match std::fs::read(path) {
+        Ok(bytes) => parse_config(&String::from_utf8_lossy(&bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Settings::default(), Vec::new()),
+        Err(e) => (Settings::default(), vec![format!("config.txt を読めないので既定値で動きます: {}", e.kind())]),
+    }
 }
 
 impl SweetContext {
     fn new() -> Self {
         Self {
-            machine: InputMachine::new(RuleConfig::default()),
+            machine: InputMachine::with_config(Settings::default().input),
             open: true,
             requested: None,
             live: Arc::default(),
             snap: Snapshot::default(),
+            config_stamp: None,
+            zenz_model: None,
+        }
+    }
+
+    /// Reads `config.txt` again when its mtime differs from the last read
+    /// (or on the first call), sekkai M005 SC4.
+    fn reload_config(&mut self) {
+        let path = paths::config_file();
+        let stamp = paths::modified(path.clone());
+        if self.config_stamp == Some(stamp) {
+            return;
+        }
+        self.config_stamp = Some(stamp);
+        let (settings, warnings) = read_settings(path.as_deref());
+        for w in &warnings {
+            eprintln!("sekkai: {w}");
+        }
+        eprintln!("sekkai: config: {}", settings.summary());
+        // sekkai M005 E8: nothing flushes; the next judgment uses the values.
+        self.machine.set_config(settings.input);
+        if self.zenz_model != Some(settings.zenz_model) {
+            self.zenz_model = Some(settings.zenz_model);
+            select_model(settings.zenz_model);
         }
     }
 
     fn process_key(&mut self, sym: u32, unicode: u32, mods: u32) -> u32 {
+        self.reload_config();
         // The commit text of an earlier call was already shown.
         self.snap.commit = CString::default();
         let key = match translate(sym, unicode, mods, self.machine.is_active()) {
