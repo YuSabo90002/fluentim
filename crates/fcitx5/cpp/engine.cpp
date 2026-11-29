@@ -210,13 +210,16 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
             continue;
         }
         // Every span is underlined; the state is shown by the characters
-        // (decided: kanji and kana, held: hiragana), never by marks.
+        // (decided: kanji and kana, held: hiragana), never by marks. The
+        // target of candidate mode is also highlighted (sekkai M006 SC6, E14).
         // DontCommit: on focus out fcitx5 must not commit the shown preedit
         // itself; deactivate() flushes it through the machine (sekkai M001
         // E8: unresolved romaji resolves by the last rule, nothing twice).
-        (void)attr;
         fcitx::TextFormatFlags fmt = fcitx::TextFormatFlag::Underline;
         fmt |= fcitx::TextFormatFlag::DontCommit;
+        if (attr == SWEET_SPAN_FOCUSED) {
+            fmt |= fcitx::TextFormatFlag::HighLight;
+        }
         text.append(pre.substr(start, end - start), fmt);
     }
     text.setCursor(static_cast<int>(sweet_preedit_caret(ctx)));
@@ -226,30 +229,25 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
         panel.setPreedit(text);
     }
 
+    // Candidate mode: fcitx5's own candidate window (no window of sekkai's,
+    // sekkai M006 N3), vertical, without labels (digits are typed as text,
+    // sekkai M006 E6). The page holding the selected candidate is shown, so
+    // the selection is always visible. The range goes to the aux line as is.
     const uint32_t n = sweet_candidate_count(ctx);
-    if (n > 0) {
-        const bool suggestion = sweet_candidate_kind(ctx) == 1;
-        const uint32_t first = sweet_candidate_page_start(ctx);
+    const int cursor = sweet_candidate_cursor(ctx);
+    if (n > 0 && cursor >= 0 && cursor < static_cast<int>(n)) {
+        constexpr int kPageSize = 9;
         auto list = std::make_unique<fcitx::CommonCandidateList>();
         list->setLayoutHint(fcitx::CandidateLayoutHint::Vertical);
-        list->setPageSize(static_cast<int>(n));
-        std::vector<std::string> labels;
+        list->setPageSize(kPageSize);
+        list->setLabels(std::vector<std::string>(kPageSize, ""));
         for (uint32_t i = 0; i < n; ++i) {
-            list->append<SweetCandidateWord>(this, sweet_candidate(ctx, i), first + i);
-            // Digits type text while predictions are shown, so no labels.
-            labels.push_back(suggestion ? "" : std::to_string(i + 1) + ". ");
+            list->append<SweetCandidateWord>(this, sweet_candidate(ctx, i), i);
         }
-        list->setLabels(labels);
-        const int cursor = sweet_candidate_cursor(ctx);
-        if (cursor >= 0 && cursor < static_cast<int>(n)) {
-            list->setGlobalCursorIndex(cursor);
-        }
+        list->setGlobalCursorIndex(cursor);
+        list->setPage(cursor / kPageSize);
         panel.setCandidateList(std::move(list));
-        const std::string footer =
-            suggestion ? "Tab で選択"
-                       : std::to_string(first + static_cast<uint32_t>(cursor) + 1) + " / " +
-                             std::to_string(sweet_candidate_total(ctx));
-        panel.setAuxDown(fcitx::Text(footer));
+        panel.setAuxDown(fcitx::Text(sweet_candidate_aux(ctx)));
     }
     ic->updatePreedit();
     ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);

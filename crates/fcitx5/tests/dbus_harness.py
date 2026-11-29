@@ -13,6 +13,15 @@ depend on the model's output is a pass/fail check (sekkai M001 SC3, SC4, SC5,
 E4, E7, E8); how often a long sentence flushes on its own is printed as a
 finding.
 
+The candidate window (sekkai M006 SC6) is observed through the
+`UpdateClientSideUI` signal of the input context: the private fcitx5 runs
+without classicui and the context asks for a client side input panel, so the
+candidates, the selected one and the aux line come to the harness. Every
+preedit update is checked for its visible format (underline, plus a highlight
+on the target of candidate mode only) and for marks; the result is one check
+at the end. What the candidates are depends on the model and is printed as a
+finding (counts only).
+
 The config.txt scenes (sekkai M005 SC4, E6, E7, E8) write
 `$XDG_CONFIG_HOME/sekkai/config.txt` of the private fcitx5 (a temporary
 directory set by run-dbus-harness.sh) and move its mtime forward explicitly
@@ -40,14 +49,25 @@ CLIENT_SIDE_INPUT_PANEL = 1 << 39
 
 UNDERLINE = 1 << 3
 HIGHLIGHT = 1 << 4
+DONT_COMMIT = 1 << 5
 
 SHIFT = 1 << 0
+CTRL = 1 << 2
 
 KEYSYMS = {
     " ": 0x20,
     "space": 0x20,
     "Return": 0xFF0D,
     "BackSpace": 0xFF08,
+    "Escape": 0xFF1B,
+    "Left": 0xFF51,
+    "Up": 0xFF52,
+    "Right": 0xFF53,
+    "Down": 0xFF54,
+    "Home": 0xFF50,
+    "End": 0xFF57,
+    "Tab": 0xFF09,
+    "Henkan": 0xFF23,
 }
 
 # Marks a preedit must never contain (the state is shown by the characters).
@@ -73,7 +93,17 @@ path, _uuid = im.CreateInputContext([("program", "sekkai-harness")])
 ic = dbus.Interface(bus.get_object("org.fcitx.Fcitx5", path), "org.fcitx.Fcitx.InputContext1")
 controller = dbus.Interface(bus.get_object("org.fcitx.Fcitx5", "/controller"), "org.fcitx.Fcitx.Controller1")
 
-state = {"commit": "", "commits": [], "preedit": "", "formats": [], "updated": time.time()}
+state = {"commit": "", "commits": [], "preedit": "", "formats": [], "cursor": 0, "spans": [],
+         "candidates": [], "candidate_index": -1, "aux_down": "", "updated": time.time()}
+
+# Every preedit update whose visible format is not underline (plus the
+# highlight of candidate mode on one span), or that shows a mark.
+format_violations = []
+# The last preedit update had a highlight; whether candidates were shown is
+# known from the UpdateClientSideUI that follows it (fcitx5 sends the preedit
+# first and the input panel after it).
+highlight_pending = [False]
+client_side_ui_count = [0]
 
 
 def on_commit(text):
@@ -81,14 +111,41 @@ def on_commit(text):
     state["commits"].append(str(text))
 
 
-def on_preedit(spans, _cursor):
-    state["preedit"] = "".join(str(s) for s, _ in spans)
-    state["formats"] = [int(f) for s, f in spans if str(s)]
+def on_preedit(spans, cursor):
+    pairs = [(str(s), int(f)) for s, f in spans if str(s)]
+    text = "".join(t for t, _ in pairs)
+    state["preedit"] = text
+    state["formats"] = [f for _, f in pairs]
+    state["spans"] = pairs
+    state["cursor"] = int(cursor)
     state["updated"] = time.time()
+    visible = [f & ~DONT_COMMIT for _, f in pairs]
+    bad = [v for v in visible if v not in (UNDERLINE, UNDERLINE | HIGHLIGHT)]
+    if bad:
+        format_violations.append(f"format other than underline/highlight: {bad}")
+    highlights = sum(1 for v in visible if v & HIGHLIGHT)
+    if highlights > 1:
+        format_violations.append(f"{highlights} highlighted spans")
+    if MARKS & set(text):
+        format_violations.append(f"marks in the preedit: {sorted(MARKS & set(text))}")
+    highlight_pending[0] = highlights > 0
+
+
+def on_client_side_ui(_preedit, _cursor, _aux_up, aux_down, candidates, candidate_index, _layout,
+                      _has_prev, _has_next):
+    client_side_ui_count[0] += 1
+    state["candidates"] = [str(text) for _label, text in candidates]
+    state["candidate_index"] = int(candidate_index) if state["candidates"] else -1
+    state["aux_down"] = "".join(str(s) for s, _ in aux_down)
+    state["updated"] = time.time()
+    if highlight_pending[0] and not state["candidates"]:
+        format_violations.append("highlight without candidates")
+    highlight_pending[0] = False
 
 
 ic.connect_to_signal("CommitString", on_commit)
 ic.connect_to_signal("UpdateFormattedPreedit", on_preedit)
+ic.connect_to_signal("UpdateClientSideUI", on_client_side_ui)
 
 
 def pump(seconds=0.02):
@@ -127,7 +184,16 @@ def key(name, mods=0, wait=True):
 
 
 def clear():
-    state.update(commit="", commits=[], preedit="", formats=[])
+    state.update(commit="", commits=[], preedit="", formats=[], cursor=0, spans=[], candidates=[],
+                 candidate_index=-1, aux_down="")
+
+
+def fresh_focus():
+    ic.FocusOut()
+    pump(0.3)
+    ic.FocusIn()
+    pump(0.2)
+    clear()
 
 
 failures = 0
@@ -239,6 +305,110 @@ pump(0.3)
 print(f"     finding: long sentence flushed {len(natural)} time(s) before Enter: {natural!r}")
 print(f"     finding: committed in total {state['commit']!r}")
 
+# --- candidate window (sekkai M006 SC6) --------------------------------------
+
+E1_KEYS = (("j", CTRL), ("Henkan", 0), ("k", CTRL), ("Escape", 0), ("Left", 0), ("Right", 0), ("Up", 0),
+           ("Down", 0), ("Home", 0), ("End", 0), ("Tab", 0))
+
+
+def type_text(keys):
+    eaten = True
+    for ch in keys:
+        eaten = key(ch) and eaten
+    return eaten
+
+
+def highlighted(spans):
+    return [i for i, (_, f) in enumerate(spans) if f & HIGHLIGHT]
+
+
+# (11) sekkai M006 E1: with no preedit the table's keys go to the app.
+fresh_focus()
+for name, mods in E1_KEYS:
+    check(f"empty preedit: {'Ctrl+' if mods else ''}{name} not eaten", key(name, mods), False)
+check("empty preedit: the table's keys commit nothing", state["commit"], "")
+check("empty preedit: no candidate window", state["candidates"], [])
+
+# (12) Ctrl+J shows the candidate window: one or more candidates, the range in
+# auxDown, the head highlighted, the caret at 0.
+SENTENCE = "kyouhaamegafuru"
+fresh_focus()
+type_text(SENTENCE)
+before = state["preedit"]
+ui_before = client_side_ui_count[0]
+check("Ctrl+J with a preedit: eaten", key("j", CTRL), True)
+check("Ctrl+J: UpdateClientSideUI arrives", client_side_ui_count[0] > ui_before, True)
+check("Ctrl+J: one or more candidates", len(state["candidates"]) >= 1, True)
+check("Ctrl+J: the first candidate selected", state["candidate_index"], 0)
+check("Ctrl+J: auxDown not empty", state["aux_down"] != "", True)
+check("Ctrl+J: exactly one highlighted span, the first", highlighted(state["spans"]), [0])
+check("Ctrl+J: caret at 0", state["cursor"], 0)
+print(f"     finding: Ctrl+J: {len(state['candidates'])} candidate(s) on the page")
+
+# (13) Ctrl+J again moves the selection.
+key("j", CTRL)
+check("Ctrl+J in candidate mode: the selection moves", state["candidate_index"], 1)
+
+# (14) sekkai M006 E4: Escape goes back to the preedit before Ctrl+J and the
+# window closes.
+check("Escape in candidate mode: eaten", key("Escape"), True)
+check("Escape: the preedit as before Ctrl+J", state["preedit"], before)
+check("Escape: the candidates gone", state["candidates"], [])
+check("Escape: no highlight", highlighted(state["spans"]), [])
+check("Escape: nothing committed", state["commit"], "")
+
+# (15) Ctrl+K in candidate mode commits the selected candidate.
+key("j", CTRL)
+check("Ctrl+K in candidate mode: eaten", key("k", CTRL), True)
+check("Ctrl+K in candidate mode: commit arrives", state["commit"] != "", True)
+key("Return", wait=False)
+pump(0.3)
+
+# (16) Enter in candidate mode commits everything and goes to the app.
+fresh_focus()
+type_text(SENTENCE)
+key("j", CTRL)
+check("Enter in candidate mode: candidates shown first", len(state["candidates"]) >= 1, True)
+check("Enter in candidate mode: not eaten", key("Return"), False)
+check("Enter in candidate mode: commit arrives", state["commit"] != "", True)
+check("Enter in candidate mode: preedit cleared", state["preedit"], "")
+check("Enter in candidate mode: candidates gone", state["candidates"], [])
+
+# (17) sekkai M006 E4: Left with a preedit commits everything and goes to the app.
+fresh_focus()
+type_text(SENTENCE)
+check("Left with a preedit: not eaten", key("Left"), False)
+check("Left with a preedit: commit arrives", state["commit"] != "", True)
+check("Left with a preedit: preedit cleared", state["preedit"], "")
+
+# (18) Candidates with another boundary (wave 1 risk): cycling through every
+# candidate of the head shows two or more ranges for one of these sentences.
+CYCLE_SENTENCES = ("kyouhaamegafuru", "watashihaashitanoasaharokujiniokiru", "niwanihaniwaniwatorigairu",
+                   "kanojohakoukounosenseidesu", "ashitahayamanoboridesu")
+CYCLE_MAX = 60
+ranges_found = False
+for n, keys in enumerate(CYCLE_SENTENCES):
+    fresh_focus()
+    type_text(keys)
+    key("j", CTRL)
+    start = (tuple(state["candidates"]), state["candidate_index"])
+    ranges = {state["aux_down"]}
+    steps = 0
+    if start[0]:
+        for steps in range(1, CYCLE_MAX + 1):
+            key("j", CTRL)
+            ranges.add(state["aux_down"])
+            if (tuple(state["candidates"]), state["candidate_index"]) == start:
+                break
+    print(f"     finding: cycle sentence {n}: {steps} step(s) back to the first, {len(ranges)} range(s)")
+    key("Escape")
+    key("Return", wait=False)
+    pump(0.3)
+    if len(ranges - {""}) >= 2:
+        ranges_found = True
+        break
+check("candidate cycle: two or more ranges in auxDown for one sentence", ranges_found, True)
+
 # --- config.txt (sekkai M005 SC4) ---------------------------------------------
 
 CONFIG = os.path.join(os.environ["XDG_CONFIG_HOME"], "sekkai", "config.txt")
@@ -260,14 +430,6 @@ def new_lines(mark):
 
 def config_lines(lines):
     return [l for l in lines if l.startswith("sekkai: config:")]
-
-
-def fresh_focus():
-    ic.FocusOut()
-    pump(0.3)
-    ic.FocusIn()
-    pump(0.2)
-    clear()
 
 
 def run_long():
@@ -393,6 +555,9 @@ if settle_times:
     p95 = s[min(len(s) - 1, int(len(s) * 0.95))]
     print(f"     finding: keystroke -> last preedit update over {len(s)} keys: "
           f"median {statistics.median(s) * 1000:.0f} ms, p95 {p95 * 1000:.0f} ms (includes D-Bus)")
+
+# sekkai M006 E14: every preedit update of every scene above.
+check("every preedit update: only underline and the leading highlight, no marks", format_violations, [])
 
 print("ALL PASSED" if failures == 0 else f"{failures} FAILED")
 sys.exit(1 if failures else 0)

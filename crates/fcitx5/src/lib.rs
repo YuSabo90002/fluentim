@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
-use sekkai_input::{InputMachine, JudgeTicket};
+use sekkai_input::{InputMachine, JudgeTicket, SpanKind};
 use sekkai_rule::{Engine, EngineOptions, Response};
 use sweet_engine::{Dictionary, paths};
 
@@ -58,9 +58,11 @@ pub const RESULT_CONSUMED: u32 = 1;
 /// The IME was switched on or off.
 pub const RESULT_MODE_CHANGED: u32 = 2;
 
-/// Preedit span attribute of the C ABI: every span is input (underlined, no
-/// highlight; the state is shown by the characters, sekkai M001 SC4).
+/// Preedit span attributes of the C ABI. Every span is underlined; the state
+/// is shown by the characters, never by marks (sekkai M001 SC4). The target
+/// of candidate mode is also highlighted (sekkai M006 SC6, E14).
 const SPAN_INPUT: u32 = 0;
+const SPAN_FOCUSED: u32 = 2;
 
 /// The zenz v3.1 model the judge uses. xsmall is the default; small is
 /// installed beside it and chosen through [`select_model`].
@@ -209,11 +211,12 @@ struct Snapshot {
     preedit: CString,
     caret: u32,
     spans: Vec<(u32, u32, u32)>,
+    /// Every candidate of candidate mode (empty otherwise).
     candidates: Vec<CString>,
+    /// The selected candidate (absolute), -1 without candidates.
     cursor: i32,
-    page_start: u32,
-    total: u32,
-    kind: u32,
+    /// Reading of the selected candidate's range, for `setAuxDown`.
+    aux: CString,
 }
 
 pub struct SweetContext {
@@ -376,13 +379,37 @@ impl SweetContext {
         let p = self.machine.preedit();
         s.preedit = cs(&p.text);
         s.caret = p.caret as u32;
-        s.spans = p.spans.iter().map(|&(a, b, _)| (a as u32, b as u32, SPAN_INPUT)).collect();
-        // No candidate list in M001 (sekkai M003).
-        s.candidates.clear();
-        s.cursor = -1;
-        s.page_start = 0;
-        s.total = 0;
-        s.kind = 0;
+        s.spans = p
+            .spans
+            .iter()
+            .map(|&(a, b, kind)| {
+                let attr = if kind == SpanKind::Selected { SPAN_FOCUSED } else { SPAN_INPUT };
+                (a as u32, b as u32, attr)
+            })
+            .collect();
+        // sekkai M006 SC6: the candidate window shows the candidates and the
+        // selected candidate's range.
+        match self.machine.candidates() {
+            Some(c) => {
+                s.candidates = c.items.iter().map(|i| cs(i)).collect();
+                s.cursor = i32::try_from(c.cursor).unwrap_or(-1);
+                s.aux = cs(&c.range);
+            }
+            None => {
+                s.candidates.clear();
+                s.cursor = -1;
+                s.aux = CString::default();
+            }
+        }
+    }
+
+    /// A candidate was clicked: it becomes the selected one (nothing flushes).
+    fn select_candidate(&mut self, index: usize) -> bool {
+        if !self.machine.select_candidate(index) {
+            return false;
+        }
+        self.snapshot();
+        true
     }
 }
 

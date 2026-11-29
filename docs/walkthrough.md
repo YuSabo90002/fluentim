@@ -279,6 +279,30 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 
 終わったら config.txt を元に戻します（`mv ~/.config/sekkai/config.txt.bak ~/.config/sekkai/config.txt` など）。
 
+## 候補窓
+
+`sekkai M006 SC6`。候補表示中（Ctrl+J か変換キーを押した後）の候補は、fcitx5 の候補窓（classicui が描く `CommonCandidateList`）に出ます。sekkai は独自の窓を作りません（`sekkai M006 N3`・`E13`）。
+
+- **アプリ**: GNOME Text Editor（GTK4、text-input-v3）を使います。起動の仕方は「Hyprland（text-input-v3）」と同じです。
+- **前提**: 「導入」で入れた sekkai を有効にして、`fcitx5 -rd` を端末で起動しておきます。fcitx5 の `classicui` は有効のままにします。
+
+### 手順と見えるはずのもの
+
+1. **自動の部分**: 下の「機械で確かめる部分」の `run-dbus-harness.sh` を走らせ、候補窓の場面がすべて `ok` で終わることを見ます。これは補助の証拠で、下の 2.〜6. の代わりにはなりません。
+2. GNOME Text Editor で一文の打鍵列を打ち、`Ctrl+J` を押します。
+3. fcitx5 の候補窓が出ることを見ます。見えるはずのものは次のとおりです。
+   - 候補窓の下の欄（`setAuxDown`）に、選んでいる候補の範囲の読み（ひらがな、印なし）が出る。
+   - 候補が縦に並ぶ。同じ範囲の別表記と、範囲の違う候補（区切りの違う候補）が並ぶ。`Ctrl+J`（と変換キー）で次の候補、上矢印で前の候補に移ると、範囲の違う候補を選んだときに下の欄の読みが変わる。
+   - 選んでいる候補に fcitx5 の印（反転など）がつく。候補に番号のラベルは出ない（数字は文字として打たれます。`sekkai M006 E6`）。
+   - preedit では、先頭の文節（選んでいる候補の表記）だけが強調され、ほかの区間は下線だけ。
+4. 左右の矢印で範囲を縮める・伸ばし、下の欄の読みと候補が作り直されることを見ます。候補をマウスでクリックすると、その候補が選ばれるだけで、本文には流れないことを見ます。
+5. fcitx5 の候補窓のほかに sekkai の窓がどこにも出ていないことを見ます。`bash scripts/check-privacy.sh` の出力で、`code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない` と `code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない` の 2 行が `ok` であることを見ます（`sekkai M006 E13`）。
+6. 見た結果を「記録欄」の「候補窓」の書式で残します。
+
+- 判定が戻る前に `Ctrl+J` を押したときは、範囲のひらがなだけの候補で出て、判定が戻ると候補が作り直されます。
+- 候補が 1 つだけのときは、その 1 つと範囲だけが出て、巡回しても変わりません（`sekkai M006 E2`）。
+- fcitx5 の classicui が候補窓を描かない環境では、その旨を記録欄に書きます（独自の窓には切り替えません）。
+
 ## 機械で確かめる部分
 
 devShell の中で動かします。D-Bus の確認は、私的な D-Bus と私的な fcitx5 だけを使います。作者のデスクトップの fcitx5 と設定には触れません。Wayland と X11 の表示も要りません。
@@ -304,10 +328,18 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
   - 知らない key と `hold = 9` で、ログに 1 行ずつ出て、IME が動き続ける（`sekkai M005 E6`）。
   - preedit が空でないときに書き換えても、次の打鍵で preedit が流れず消えない（`sekkai M005 E8`）。
   - `zenz_model = small` で、ログに `$out/share/sekkai/zenz-v3.1-small` から small を読んだ 1 行が出て、読み込みの間の打鍵が失われない。
+- 候補窓の場面（`sekkai M006 SC6`）。候補窓は入力の文脈の `UpdateClientSideUI` の信号（候補・選んでいる位置・auxDown）で受けます。私的な fcitx5 は `classicui` を外して動かし、文脈は `CLIENT_SIDE_INPUT_PANEL` の能力を立てています。
+  - preedit が空のとき、Ctrl+J・変換・Ctrl+K・Esc・左右上下の矢印・Home・End・Tab を食べず、何も確定しない（`sekkai M006 E1`）。
+  - 一文を打って Ctrl+J を押すと食べられ、`UpdateClientSideUI` が届き、候補が 1 つ以上・最初の候補を選んでいる・auxDown が空でない・HighLight の区間がちょうど 1 つで先頭・カーソルが 0。
+  - もう一度 Ctrl+J を押すと、選んでいる位置が進む。
+  - Esc で preedit が Ctrl+J の前と同じに戻り、候補が消える（`sekkai M006 E4`）。
+  - 候補表示中の Ctrl+K で確定文字列が届く。候補表示中の Enter で全部が確定して Return が食べられない。preedit があるときの左矢印で全部が確定して食べられない。
+  - 決めた文で候補を最後まで巡回すると、auxDown（範囲）が 2 通り以上になる（区切りの違う候補）。
+  - 全場面の preedit の更新で、見える書式（`DontCommit` を除く）が `Underline` か `Underline | HighLight` だけ、HighLight は候補が出ている間の 1 区間だけ、印の文字がない（最後に 1 回の検査）。
 
-長い文で自動で流れた回数と、打鍵から preedit の更新が止まるまでの時間は、合否にせず `finding:` の行に出ます。
+長い文で自動で流れた回数と、打鍵から preedit の更新が止まるまでの時間、候補の数と巡回で見えた範囲の数は、合否にせず `finding:` の行に出ます。
 
-人が見て確かめる項目は、上の「導入」の 2.〜6.、「Hyprland」、「X11」、「config.txt」の「作者が導入済みの sekkai で確かめる手順」です。機械の確認では代わりになりません。
+人が見て確かめる項目は、上の「導入」の 2.〜6.、「Hyprland」、「X11」、「config.txt」の「作者が導入済みの sekkai で確かめる手順」、「候補窓」の 2.〜6. です。機械の確認では代わりになりません。
 
 ## よくある失敗
 
@@ -363,5 +395,21 @@ config.txt の確認（「config.txt」の「作者が導入済みの sekkai で
 | 打っている途中の書き換え（preedit が流れず消えないか） | ok / ng |
 | `zenz_model = small`（ログの行の写し、入力が止まらないか） | |
 | `foo = 1`・`hold = 9`（ログの行の写し、IME が動き続けるか） | |
+| 気づいた点 | |
+```
+
+候補窓の確認（「候補窓」の 2.〜6.）は、下の書式の表を 1 つ足します。
+
+```markdown
+### YYYY-MM-DD 候補窓
+
+| 項目 | 内容 |
+|------|------|
+| sekkai の commit | `git rev-parse HEAD` の値 |
+| アプリ | 例 GNOME Text Editor 47.x（Wayland） |
+| 範囲の欄（`setAuxDown` に範囲の読みが出たか、左右で作り直されたか） | ok / ng |
+| 区切りの違う候補の例の有無（巡回で範囲の欄が変わる候補があったか） | あり / なし |
+| 番号のラベルが出ないこと・クリックで選ぶだけで流れないこと | ok / ng |
+| sekkai 独自の窓が出ないこと・check-privacy の窓の 2 行 | ok / ng |
 | 気づいた点 | |
 ```
