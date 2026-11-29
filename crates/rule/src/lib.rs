@@ -24,6 +24,11 @@
 //! - [`values`]: the value checks shared by the tacitype CLI and settings and the
 //!   sekkai config.txt (hold `1..=4`, K at least 1, `punct`, nats).
 //!
+//! Added in sekkai M007 (the existing names, [`Engine::load`] and [`Judge::judge`] do
+//! not change): [`Judge::judge_spelled`], which judges with English spellings as
+//! candidates of their spans (sekkai M007 E6). Its default is `judge`; only [`Engine`]
+//! uses the spellings, and only when a caller passes them.
+//!
 //! None of these modules reads or writes files, the network or processes.
 
 pub mod engine;

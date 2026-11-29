@@ -338,3 +338,104 @@ pub fn hiragana_cand(reading: &str, boundaries: &[usize]) -> Cand {
     }
     Cand { segs, words, rank: 0 }
 }
+
+/// Checks the spellings of [`super::Judge::judge_spelled`] against `reading`: each span
+/// is non-empty, inside the reading, on character boundaries, in ascending order without
+/// overlap, and has a non-empty surface.
+pub fn check_spellings(reading: &str, spellings: &[SpanCandidate]) -> anyhow::Result<()> {
+    let mut prev_end = 0;
+    for (k, s) in spellings.iter().enumerate() {
+        if s.start >= s.end || s.end > reading.len() {
+            bail!("綴り {k} の範囲 {}..{} が不正です（読みの長さ {}）", s.start, s.end, reading.len());
+        }
+        if !reading.is_char_boundary(s.start) || !reading.is_char_boundary(s.end) {
+            bail!("綴り {k} の範囲 {}..{} が読みの文字の境界にありません", s.start, s.end);
+        }
+        if k > 0 && s.start < prev_end {
+            bail!("綴り {k} の範囲 {}..{} が昇順でないか、前の綴り（終わり {prev_end}）に重なります", s.start, s.end);
+        }
+        if s.surface.is_empty() {
+            bail!("綴り {k} の表記が空です");
+        }
+        prev_end = s.end;
+    }
+    Ok(())
+}
+
+/// The spellings that the fixed layout leaves open: a spelling overlapping a decided span
+/// or crossing a fixed boundary is not used (the fixed layout wins).
+pub fn usable_spellings(spellings: &[SpanCandidate], boundaries: &[usize], decided: &[SpanCandidate]) -> Vec<SpanCandidate> {
+    spellings
+        .iter()
+        .filter(|s| !decided.iter().any(|d| d.start < s.end && d.end > s.start))
+        .filter(|s| !boundaries.iter().any(|&b| s.start < b && b < s.end))
+        .cloned()
+        .collect()
+}
+
+/// The spellings that lie inside the reading cut at `cut`.
+pub fn truncate_spellings(spellings: &[SpanCandidate], cut: usize) -> Vec<SpanCandidate> {
+    spellings.iter().filter(|s| s.end <= cut).cloned().collect()
+}
+
+/// `cand` with the segments inside `sp.start..sp.end` replaced by the one segment `sp`.
+/// `None` when the candidate has no segment break at `sp.start` or `sp.end`.
+pub fn splice_spelling(cand: &Cand, sp: &SpanCandidate, rank: usize) -> Option<Cand> {
+    let starts_ok = cand.segs.iter().any(|s| s.start == sp.start);
+    let ends_ok = cand.segs.iter().any(|s| s.end == sp.end);
+    if !starts_ok || !ends_ok {
+        return None;
+    }
+    let mut segs = Vec::with_capacity(cand.segs.len());
+    let mut words = Vec::with_capacity(cand.segs.len());
+    for (s, w) in cand.segs.iter().zip(&cand.words) {
+        if s.start >= sp.start && s.end <= sp.end {
+            if s.start == sp.start {
+                segs.push(sp.clone());
+                words.push(Vec::new());
+            }
+            continue;
+        }
+        segs.push(s.clone());
+        words.push(w.clone());
+    }
+    Some(Cand { segs, words, rank })
+}
+
+/// Candidates with one spelling written into a segment that has exactly its span: for
+/// each spelling, every candidate of `cands` holding a segment `sp.start..sp.end` with
+/// that segment's surface replaced by the spelling. The rank is `base_rank` plus the
+/// rank of the candidate it came from. Spellings no candidate holds as one segment are
+/// returned in `missing` (by index).
+pub fn spelled(cands: &[Cand], spellings: &[SpanCandidate], base_rank: usize) -> (Vec<Cand>, Vec<usize>) {
+    let mut out = Vec::new();
+    let mut missing = Vec::new();
+    for (k, sp) in spellings.iter().enumerate() {
+        let mut found = false;
+        for c in cands {
+            if let Some(i) = c.segs.iter().position(|s| s.start == sp.start && s.end == sp.end) {
+                found = true;
+                if c.segs[i].surface == sp.surface {
+                    continue;
+                }
+                let mut n = c.clone();
+                n.segs[i].surface = sp.surface.clone();
+                n.words[i] = Vec::new();
+                n.rank = base_rank + c.rank;
+                out.push(n);
+            }
+        }
+        if !found {
+            missing.push(k);
+        }
+    }
+    (out, missing)
+}
+
+/// `boundaries` with the two ends of `sp` added (sorted, without 0 or duplicates).
+pub fn boundaries_with(boundaries: &[usize], sp: &SpanCandidate) -> Vec<usize> {
+    let mut b: Vec<usize> = boundaries.iter().copied().chain([sp.start, sp.end]).filter(|&x| x > 0).collect();
+    b.sort_unstable();
+    b.dedup();
+    b
+}
