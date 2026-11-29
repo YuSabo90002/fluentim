@@ -36,9 +36,14 @@ nix build .#default        # = .#sekkai
 - `lib/fcitx5/sekkai.so`、`share/fcitx5/addon/sekkai.conf`、`share/fcitx5/inputmethod/sekkai.conf`
 - `share/sekkai/system.dict`（ビルド時に Mozc OSS 辞書と SudachiDict から生成）
 - `share/sekkai/zenz-v3.1-xsmall/`（zenz のモデル。Nix の固定出力で取得）
+- `share/sekkai/zenz-v3.1-small/`（zenz の small のモデル。xsmall と同じく Nix の固定出力で取得。導入の大きさは約 173M 増えます。既定は xsmall です）
 - `share/sekkai/licenses/`
 
 NixOS では flake の input にして、fcitx5 の addon に `packages.<system>.sekkai`（または `overlays.default` の `sekkai`）を足し、fcitx5 を再起動して入力メソッド `sekkai` を有効にします。
+
+## 設定（config.txt）
+
+設定は `$XDG_CONFIG_HOME/sekkai/config.txt`（既定 `~/.config/sekkai/config.txt`）に `key = value` の形で書きます（`#` から行末は注釈）。key は `threshold_nats`・`strong_nats`・`hold`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`stable_k`・`zenz_model` です。保存の後の次の打鍵で読み直すので、fcitx5 の再起動は要りません。書かない key は測定で決めた既定値（`stable_k = 1`・`hold = 3`、ほかは閾値 3.0・strong 1.39・保留条件すべて有効・`punct = attach`・`zenz_model = xsmall`）で動きます。知らない key と不正な値は、fcitx5 のログに 1 行ずつ出て、その key だけ既定値になります。値の範囲・ログの見え方・zenz の small の選び方は、[確認手順書の「config.txt」の節](docs/walkthrough.md#configtxt)にあります。sekkai は config.txt を読むだけで、書きません。
 
 導入の詳しい手順（NixOS の設定例・`nix profile install`・fcitx5 での有効化）と、Hyprland（text-input-v3）と X11 のアプリでの確認の手順は、[確認手順書（docs/walkthrough.md）](docs/walkthrough.md)にあります。
 
@@ -70,6 +75,8 @@ sekkai 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流�
 - モデル: <https://huggingface.co/Miwa-Keita/zenz-v3.1-xsmall>、rev `a728931c8b4867a53ca33d1ff3fe7360b0f15cd5`
 - 作者: Miwa Keita
 - ライセンス: CC BY-SA 4.0。モデルは変更せずに入れています。`share/sekkai/licenses/zenz.txt` に入れています。
+- small のモデル: <https://huggingface.co/Miwa-Keita/zenz-v3.1-small>、rev `344612e331bf3ba752a9bfef6633c93c6b933ebb`
+- small の作者・ライセンス: xsmall と同じ（Miwa Keita、CC BY-SA 4.0）。モデルは変更せずに入れています。`share/sekkai/licenses/zenz-small.txt` に入れています。
 
 ### 辞書とモデルの扱い
 

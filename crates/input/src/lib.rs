@@ -18,10 +18,47 @@
 //!
 //! No other trigger (preedit length, segment count, time, keystroke count) flushes.
 //! This crate does no file, network or process I/O (sekkai M001 N4).
+//!
+//! # Punctuation (sekkai M005 SC7, E9, E10)
+//!
+//! With [`Punct::Attach`] (the default), each reflected judgment re-attaches the
+//! punctuation of [`sekkai_rule::PUNCT`] to the preceding segment
+//! ([`sekkai_rule::attach_punct`]) before the decision conditions, the display, the
+//! counting and the flush: a comma flushes with the segment before it and never counts
+//! as an input segment to the right. Punctuation with no preceding segment in the
+//! preedit (the segment before it already flushed) flushes at once: on the keystroke
+//! when the reading is punctuation only, otherwise at the first reflected judgment.
+//! After a period the next keystroke first flushes up to the period as before (sekkai
+//! M001 SC6); a punctuation keystroke then has no preceding segment and flushes too
+//! (「！？」: 「！」 with the text before it, then 「？」 at once). With
+//! [`Punct::Count`] the engine segments are used as they are (M004).
+//!
+//! # Boundary stability K (sekkai M005 SC4)
+//!
+//! [`InputConfig::stable_k`] = 1 counts [`Counting::Eng`]. With K > 1 an engine segment
+//! right of a flush candidate (the rightmost excluded) counts as an input segment once
+//! its boundaries ([`sekkai_rule::bound`], in coordinates that flushing does not move)
+//! survived K - 1 reflected judgments in a row ([`sekkai_rule::carry_survival`],
+//! [`sekkai_rule::stable_counts`]). Only a judgment that [`InputMachine::apply_judgment`]
+//! reflects (returns true) counts; a stale result or one that does not cover the
+//! reading does not. The re-judgment requested without a keystroke after a flush counts
+//! when it is reflected. [`InputMachine::set_config`] keeps the counts.
+//!
+//! This differs from tacitype's `stable:K`, which counts one judgment per keystroke
+//! that extends the reading, in two directions (evidence-pitfalls): the IME counts
+//! more judgments (the re-judgment after a flush, a judgment after BackSpace, a
+//! re-request after a configuration change), and fewer (keystrokes whose judgment was
+//! superseded before it came back, and keystrokes that do not change the reading, are
+//! not counted). The same K is therefore not exactly the same rule in both.
 
 use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 
-use sekkai_rule::{Counting, Request, Response, RuleConfig, flush_count, hold_reasons, is_period, right_counts};
+use sekkai_rule::{
+    Bound, Counting, Request, Response, RuleConfig, SegmentView, attach_punct, bound, carry_survival, flush_count,
+    hold_reasons, is_period, is_punct, right_counts, stable_counts,
+};
+pub use sekkai_rule::Punct;
 use sweet_engine::romaji::Composer;
 
 /// What the Space key inserts into the preedit and the reading. Full width, the form
@@ -79,6 +116,23 @@ impl JudgeTicket {
     }
 }
 
+/// Configuration of the state machine (sekkai M005 E8).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InputConfig {
+    pub rule: RuleConfig,
+    pub punct: Punct,
+    /// Boundary stability K; 1 is counting `eng` (engine segments to the right, the
+    /// rightmost excluded).
+    pub stable_k: NonZeroU32,
+}
+
+impl Default for InputConfig {
+    /// `RuleConfig::default()`, `Punct::Attach`, `stable_k` 1.
+    fn default() -> Self {
+        InputConfig { rule: RuleConfig::default(), punct: Punct::Attach, stable_k: NonZeroU32::MIN }
+    }
+}
+
 /// One judged segment of the current reading.
 #[derive(Clone, Debug)]
 struct Seg {
@@ -92,7 +146,13 @@ struct Seg {
 }
 
 pub struct InputMachine {
-    cfg: RuleConfig,
+    cfg: InputConfig,
+    /// Bytes of reading flushed so far: added to reading positions, they give the
+    /// coordinates that flushing does not move.
+    flushed: usize,
+    /// Bounds (in those coordinates) and survival counts of the segments of the last
+    /// reflected judgment.
+    survival: Vec<(Bound, u32)>,
     /// Kana at the start of the reading that no longer maps to keystrokes (only after a
     /// flush cut a single table row in two; see `drop_reading_prefix`).
     head: String,
@@ -126,9 +186,17 @@ fn compose(keys: &str) -> Composer {
 }
 
 impl InputMachine {
+    /// Same as [`InputMachine::with_config`] with `rule = cfg` and the other fields at
+    /// their defaults.
     pub fn new(cfg: RuleConfig) -> InputMachine {
+        InputMachine::with_config(InputConfig { rule: cfg, ..InputConfig::default() })
+    }
+
+    pub fn with_config(cfg: InputConfig) -> InputMachine {
         InputMachine {
             cfg,
+            flushed: 0,
+            survival: Vec::new(),
             head: String::new(),
             keys: String::new(),
             segs: Vec::new(),
@@ -155,6 +223,11 @@ impl InputMachine {
                     _ => SPACE,
                 });
                 self.refresh();
+                // sekkai M005 E9: punctuation with no preceding segment flushes at once.
+                if self.cfg.punct == Punct::Attach && self.reading.chars().all(is_punct) && !self.reading.is_empty() {
+                    let end = self.reading.len();
+                    self.flush_prefix(end);
+                }
                 true
             }
             Key::Enter => {
@@ -173,6 +246,23 @@ impl InputMachine {
                 self.refresh();
                 true
             }
+        }
+    }
+
+    pub fn config(&self) -> InputConfig {
+        self.cfg
+    }
+
+    /// Replaces the configuration (sekkai M005 E8). The preedit, the flushed text not
+    /// yet taken, the commit log and the survival counts are kept and nothing flushes.
+    /// A different value bumps the generation, so a judgment still running with the old
+    /// configuration is dropped by [`InputMachine::apply_judgment`] and
+    /// [`InputMachine::judge_ticket`] asks again for the current reading; the next
+    /// reflected judgment uses the new values. The same value does nothing.
+    pub fn set_config(&mut self, cfg: InputConfig) {
+        if cfg != self.cfg {
+            self.cfg = cfg;
+            self.generation += 1;
         }
     }
 
@@ -239,7 +329,7 @@ impl InputMachine {
             generation: self.generation,
             reading: self.reading.clone(),
             left_context,
-            right_context: self.cfg.right_context,
+            right_context: self.cfg.rule.right_context,
         })
     }
 
@@ -250,9 +340,27 @@ impl InputMachine {
         if !covers(&self.reading, resp) {
             return false;
         }
+        // sekkai M005 SC7: punctuation goes to the preceding segment before anything else
+        // looks at the segments.
+        let (lead, segments): (usize, Vec<SegmentView>) = match self.cfg.punct {
+            Punct::Attach => {
+                let a = attach_punct(&resp.segments);
+                (a.lead, a.segments)
+            }
+            Punct::Count => (0, resp.segments.clone()),
+        };
+        let judged = Response { segments, ..resp.clone() };
         let none = BTreeSet::new();
-        let met: Vec<bool> = hold_reasons(resp, &self.cfg, &none, &none).iter().map(Vec::is_empty).collect();
-        self.segs = resp
+        let met: Vec<bool> = hold_reasons(&judged, &self.cfg.rule, &none, &none).iter().map(Vec::is_empty).collect();
+        // sekkai M005 SC4: survival of each segment's boundaries over reflected judgments.
+        let bounds: Vec<Bound> = judged
+            .segments
+            .iter()
+            .map(|s| bound(self.flushed + s.start, self.flushed + s.end, &s.reading))
+            .collect();
+        let survival = carry_survival(&self.survival, &bounds);
+        self.survival = bounds.into_iter().zip(survival.iter().copied()).collect();
+        self.segs = judged
             .segments
             .iter()
             .zip(&met)
@@ -271,8 +379,18 @@ impl InputMachine {
         let k = if self.period_end().is_some() {
             0
         } else {
-            flush_count(&met, &right_counts(n, Counting::Eng), self.cfg.hold)
+            let right_done = if self.cfg.stable_k.get() == 1 {
+                right_counts(n, Counting::Eng)
+            } else {
+                stable_counts(&survival, self.cfg.stable_k)
+            };
+            flush_count(&met, &right_done, self.cfg.rule.hold)
         };
+        // sekkai M005 E9: punctuation at the head of the reading has no preceding segment
+        // in the preedit and flushes without waiting for the next segment.
+        if lead > 0 {
+            self.flush_prefix(lead);
+        }
         if k > 0 {
             let end = self.segs[k - 1].end;
             self.flush_prefix(end);
@@ -328,6 +446,7 @@ impl InputMachine {
         }
         text.push_str(&full[covered..]);
         self.emit(&text);
+        self.flushed += full.len();
         self.head.clear();
         self.keys.clear();
         self.segs.clear();
@@ -349,6 +468,7 @@ impl InputMachine {
         }
         text.push_str(&self.reading[covered..end]);
         self.emit(&text);
+        self.flushed += end;
         self.drop_reading_prefix(end);
         self.segs = std::mem::take(&mut self.segs)
             .into_iter()

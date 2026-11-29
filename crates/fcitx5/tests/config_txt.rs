@@ -1,0 +1,224 @@
+//! `config.txt` parsing (sekkai M005 SC4, E6 held-out, E7).
+//!
+//! E6 (user ruling, INTENT): 「config.txt の扱いは次のとおり。どの場合も IME は落ちず、
+//! 打鍵を失わない。知らない key は無視して、fcitx5 のログに 1 行出す。値が不正な key は、
+//! その key だけ既定値に戻し、ログに 1 行出す」. E7: no file or an empty file runs with
+//! the measured defaults.
+
+use std::num::NonZeroU32;
+
+use sekkai_input::{InputConfig, Punct};
+use sweet_fcitx5::{Settings, ZenzModel, parse_config};
+
+/// The line T006 recorded in tacitype's docs/public-corpus.md, section
+/// 「数え方の比較（M005）」 (Interface contract 「sekkai の既定の記録」).
+const RECORDED_DEFAULT: &str = "- sekkai の既定: `stable_k = 1`・`hold = 3`（E5 の (1)）";
+
+/// `stable_k` and `hold` read back from [`RECORDED_DEFAULT`].
+fn recorded() -> (u32, usize) {
+    let num = |key: &str| {
+        let rest = RECORDED_DEFAULT.split(&format!("`{key} = ")).nth(1).unwrap();
+        rest.split('`').next().unwrap().to_string()
+    };
+    (num("stable_k").parse().unwrap(), num("hold").parse().unwrap())
+}
+
+/// Every key written with a non-default valid value.
+const ALL_SET: &str = "\
+threshold_nats = 2.5
+strong_nats = 0.5
+hold = 2
+homophones = false
+reselected = false
+disagreement = false
+unknown_word = false
+punct = count
+stable_k = 4
+zenz_model = small
+";
+
+fn all_set() -> Settings {
+    let mut s = Settings::default();
+    let r = &mut s.input.rule;
+    r.threshold_nats = 2.5;
+    r.strong_nats = 0.5;
+    r.hold = 2;
+    r.conditions.homophones = false;
+    r.conditions.reselected = false;
+    r.conditions.disagreement = false;
+    r.conditions.unknown_word = false;
+    s.input.punct = Punct::Count;
+    s.input.stable_k = NonZeroU32::new(4).unwrap();
+    s.zenz_model = ZenzModel::Small;
+    s
+}
+
+#[test]
+fn e7_defaults_are_the_measured_values() {
+    let (k, h) = recorded();
+    let d = Settings::default();
+    assert_eq!(d.input.stable_k.get(), k);
+    assert_eq!(d.input.rule.hold, h);
+    assert_eq!(d.input.rule.threshold_nats, 3.0);
+    assert_eq!(d.input.rule.strong_nats, 1.39);
+    let c = d.input.rule.conditions;
+    assert!(c.homophones && c.reselected && c.disagreement && c.unknown_word);
+    assert_eq!(d.input.punct, Punct::Attach);
+    assert_eq!(d.zenz_model, ZenzModel::Xsmall);
+    // The state machine's own default stays as T004 fixed it.
+    assert_eq!(InputConfig::default().rule, sekkai_rule::RuleConfig::default());
+}
+
+#[test]
+fn e7_empty_and_comment_only_text_gives_the_defaults() {
+    for text in ["", "\n\n", "# only a comment\n", "   # indented comment\n\n# another\n", "\r\n# crlf\r\n"] {
+        let (s, w) = parse_config(text);
+        assert_eq!(s, Settings::default(), "{text:?}");
+        assert!(w.is_empty(), "{text:?}: {w:?}");
+    }
+}
+
+#[test]
+fn every_key_sets_its_value() {
+    let (s, w) = parse_config(ALL_SET);
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(s, all_set());
+}
+
+#[test]
+fn whitespace_comments_and_crlf_are_handled() {
+    let (s, w) = parse_config("  hold=1   # earlier flushes\r\n\tpunct =   count\t\r\nstable_k = 2#k\n");
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(s.input.rule.hold, 1);
+    assert_eq!(s.input.punct, Punct::Count);
+    assert_eq!(s.input.stable_k.get(), 2);
+}
+
+#[test]
+fn the_later_line_wins() {
+    let (s, w) = parse_config("hold = 1\nhold = 4\nzenz_model = small\nzenz_model = xsmall\n");
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(s.input.rule.hold, 4);
+    assert_eq!(s.zenz_model, ZenzModel::Xsmall);
+}
+
+#[test]
+fn e6_unknown_key_is_ignored_with_one_warning() {
+    for key in ["foo", "right_context", "Hold", "stable-k"] {
+        let text = format!("{ALL_SET}{key} = 1\n");
+        let (s, w) = parse_config(&text);
+        assert_eq!(s, all_set(), "{key}");
+        assert_eq!(w.len(), 1, "{key}: {w:?}");
+        assert!(w[0].contains("config.txt:11:"), "{w:?}");
+        assert!(w[0].contains(key), "{w:?}");
+        assert!(!w[0].contains('\n'));
+    }
+}
+
+#[test]
+fn e6_invalid_value_resets_only_that_key_with_one_warning() {
+    let cases = [
+        ("hold", "0"),
+        ("hold", "5"),
+        ("stable_k", "0"),
+        ("stable_k", "1.5"),
+        ("punct", "both"),
+        ("threshold_nats", "-1"),
+        ("homophones", "yes"),
+        ("zenz_model", "large"),
+        ("strong_nats", "NaN"),
+        ("stable_k", ""),
+        ("hold", "x"),
+    ];
+    let default = Settings::default();
+    for (key, value) in cases {
+        // The key is first written with a valid value, then with the invalid one:
+        // the later line wins and puts the key back to its default.
+        let text = format!("{ALL_SET}{key} = {value}\n");
+        let (s, w) = parse_config(&text);
+        assert_eq!(w.len(), 1, "{key} = {value}: {w:?}");
+        assert!(w[0].contains("config.txt:11:") && w[0].contains(key), "{w:?}");
+        assert!(!w[0].contains('\n'));
+        assert_eq!(s.value(key), default.value(key), "{key} = {value}");
+        // Every other key keeps the value written.
+        for other in sweet_fcitx5::config::KEYS.iter().filter(|k| **k != key) {
+            assert_eq!(s.value(other), all_set().value(other), "{key} = {value}: {other}");
+        }
+    }
+}
+
+#[test]
+fn e6_line_without_equals_is_skipped_with_one_warning() {
+    let (s, w) = parse_config("hold = 2\nthis line has no equals sign\nstable_k = 3\n");
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].contains("config.txt:2:"), "{w:?}");
+    assert!(!w[0].contains("equals"), "the line's text is not logged: {w:?}");
+    assert_eq!(s.input.rule.hold, 2);
+    assert_eq!(s.input.stable_k.get(), 3);
+}
+
+#[test]
+fn e6_several_problems_give_one_warning_each() {
+    let (s, w) = parse_config("foo = 1\nhold = 9\nbar\nstable_k = 2\n");
+    assert_eq!(w.len(), 3, "{w:?}");
+    assert_eq!(s.input.rule.hold, Settings::default().input.rule.hold);
+    assert_eq!(s.input.stable_k.get(), 2);
+}
+
+#[test]
+fn summary_names_every_key_and_value() {
+    let line = Settings::default().summary();
+    assert!(!line.contains('\n'));
+    for k in sweet_fcitx5::config::KEYS {
+        assert!(line.contains(&format!("{k} = ")), "{line}");
+    }
+    assert!(line.contains("stable_k = 1") && line.contains("hold = 3"), "{line}");
+    assert!(line.contains("punct = attach") && line.contains("zenz_model = xsmall"), "{line}");
+}
+
+/// A small deterministic generator (no extra dependency).
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 >> 33
+    }
+}
+
+#[test]
+fn e6_any_bytes_never_panic() {
+    let pieces: &[&[u8]] = &[
+        b"hold", b"stable_k", b"punct", b"zenz_model", b"threshold_nats", b"homophones", b"=", b"#", b" ",
+        b"\t", b"\n", b"\r", b"1", b"0", b"-", b"+", b".", b"e309", b"inf", b"true", b"small", b"\xff",
+        b"\xe3\x81", b"\xe3\x81\x82", b"\0", "、".as_bytes(), b"99999999999999999999999",
+    ];
+    let mut rng = Lcg(0x5eca1);
+    for _ in 0..20_000 {
+        let mut bytes = Vec::new();
+        for _ in 0..rng.next() % 24 {
+            if rng.next().is_multiple_of(4) {
+                bytes.push((rng.next() % 256) as u8);
+            } else {
+                bytes.extend_from_slice(pieces[(rng.next() as usize) % pieces.len()]);
+            }
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        let (s, w) = parse_config(&text);
+        assert!(w.iter().all(|w| !w.contains('\n') && w.starts_with("config.txt:")));
+        assert!((1..=sekkai_rule::HOLD_MAX).contains(&s.input.rule.hold));
+        assert!(s.input.rule.threshold_nats.is_finite() && s.input.rule.threshold_nats >= 0.0);
+    }
+    // Invalid UTF-8 read lossily, a very long key and a huge number.
+    let long_key = "k".repeat(10_000);
+    for text in [
+        String::from_utf8_lossy(b"hold = \xff\xfe\nstable_k = 2\n").into_owned(),
+        format!("{long_key} = 1\n"),
+        "stable_k = 99999999999999999999\n".to_string(),
+        "threshold_nats = 1e400\n".to_string(),
+    ] {
+        let (_, w) = parse_config(&text);
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(w[0].chars().count() < 200, "{w:?}");
+    }
+}
