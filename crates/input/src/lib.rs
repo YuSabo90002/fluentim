@@ -122,8 +122,11 @@
 //! - Convert ends the edit and opens candidate mode on the first segment;
 //! - Approve, Up, Down and the other moving keys end the edit, then act as in normal
 //!   input;
-//! - Escape returns to the state right before BackSpace (from candidate mode: right
-//!   before Convert) in normal input (E4).
+//! - Escape returns to the state right before BackSpace and drops the keystrokes added
+//!   and removed in edit mode (E4): opened in normal input, back to normal input;
+//!   opened from candidate mode, back to that candidate mode with the candidate
+//!   selected right before BackSpace (INTENT Corrections C4), whose Escape then returns
+//!   to the preedit right before Convert.
 //!
 //! A judgment reflected in edit mode flushes nothing; it keeps the other segments'
 //! boundaries and surfaces. [`InputMachine::commit_all`] flushes the edited segment as
@@ -253,6 +256,13 @@ pub fn parse_comma(s: &str) -> Result<Comma, String> {
     }
 }
 
+/// True when `c` ends a sentence like a period: a period-class character, and with
+/// [`Comma::Period`] also 「、」「，」 (sekkai M006 E8). Everything up to the last such
+/// character in the reading is decided and flushes on the next keystroke.
+pub fn is_period_like(c: char, comma: Comma) -> bool {
+    is_period(c) || (comma == Comma::Period && matches!(c, '、' | '，'))
+}
+
 /// Configuration of the state machine (sekkai M005 E8, sekkai M006 E8).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InputConfig {
@@ -311,12 +321,11 @@ struct Saved {
     segs: Vec<Seg>,
     approved: Vec<Approved>,
     judged: Option<u64>,
-    /// Generation at the save.
-    generation: u64,
 }
 
-/// What Escape restores in edit mode (E4): the state right before BackSpace (from
-/// candidate mode: right before Convert).
+/// What Escape restores in edit mode (E4): the state right before BackSpace,
+/// including the candidate mode BackSpace was pressed in (sekkai M006 E4, INTENT
+/// Corrections C4).
 #[derive(Clone, Debug)]
 struct EditSaved {
     head: String,
@@ -326,6 +335,9 @@ struct EditSaved {
     approved: Vec<Approved>,
     judged: Option<u64>,
     generation: u64,
+    /// The candidate mode edit mode was opened from (selected candidate, list, range
+    /// and its own pre-Convert copy); `None` when opened in normal input.
+    cand: Option<Box<Cand>>,
 }
 
 /// Edit mode: the segment being edited.
@@ -595,19 +607,14 @@ impl InputMachine {
             }
             // sekkai M006 SC1: the selected candidate's range goes back to romaji.
             Key::Backspace => {
+                // sekkai M006 E4 (INTENT Corrections C4): the candidate mode is kept so
+                // that Escape in edit mode returns to it.
                 if let Some(c) = self.cand.take() {
                     let end = c.items[c.cursor].end;
-                    let saved = EditSaved {
-                        head: self.head.clone(),
-                        keys: self.keys.clone(),
-                        reading: self.reading.clone(),
-                        segs: c.saved.segs.clone(),
-                        approved: c.saved.approved.clone(),
-                        judged: c.saved.judged,
-                        generation: c.saved.generation,
-                    };
-                    if !self.enter_edit(0, end, saved) {
-                        self.cand = Some(c);
+                    let mut saved = self.edit_saved();
+                    saved.cand = Some(Box::new(c));
+                    if !self.enter_edit(0, end, saved.clone()) {
+                        self.cand = saved.cand.map(|c| *c);
                     }
                 }
                 true
@@ -1000,7 +1007,6 @@ impl InputMachine {
             segs: self.segs.clone(),
             approved: self.approved.clone(),
             judged: self.judged,
-            generation: self.generation,
         }
     }
 
@@ -1123,6 +1129,7 @@ impl InputMachine {
             approved: self.approved.clone(),
             judged: self.judged,
             generation: self.generation,
+            cand: None,
         }
     }
 
@@ -1370,7 +1377,12 @@ impl InputMachine {
         }
     }
 
-    /// sekkai M006 E4: Escape in edit mode.
+    /// sekkai M006 E4: Escape in edit mode: the state right before BackSpace, the
+    /// keystrokes added and removed in edit mode dropped. Opened from candidate mode,
+    /// back to that candidate mode with the same selected candidate, list and range
+    /// (INTENT Corrections C4); its own Escape then returns to the preedit before
+    /// Convert. The keystrokes are those of before BackSpace, so a judgment that was
+    /// current then is current again and nothing is asked anew.
     fn restore_edit(&mut self) {
         if let Some(e) = self.edit.take() {
             let s = e.saved;
@@ -1379,6 +1391,7 @@ impl InputMachine {
             self.reading = s.reading;
             self.segs = s.segs;
             self.approved = s.approved;
+            self.cand = s.cand.map(|c| *c);
             self.generation += 1;
             self.judged = if s.judged == Some(s.generation) { Some(self.generation) } else { s.judged };
         }
@@ -1452,15 +1465,11 @@ impl InputMachine {
         }
     }
 
-    /// Byte end of the last period-class character in the reading (with
-    /// [`Comma::Period`] also 「、」「，」, sekkai M006 E8).
+    /// Byte end of the last character in the reading that [`is_period_like`] accepts
+    /// under the current [`InputConfig::comma`] (sekkai M006 E8).
     fn period_end(&self) -> Option<usize> {
-        let comma = self.cfg.comma == Comma::Period;
-        self.reading
-            .char_indices()
-            .rev()
-            .find(|&(_, c)| is_period(c) || (comma && matches!(c, '、' | '，')))
-            .map(|(i, c)| i + c.len_utf8())
+        let comma = self.cfg.comma;
+        self.reading.char_indices().rev().find(|&(_, c)| is_period_like(c, comma)).map(|(i, c)| i + c.len_utf8())
     }
 
     fn compute_reading(&self) -> String {

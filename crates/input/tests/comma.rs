@@ -5,7 +5,7 @@
 
 mod support;
 
-use sekkai_input::{Comma, InputConfig, Key, Punct, SpanKind, parse_comma};
+use sekkai_input::{Comma, InputConfig, Key, Mode, Punct, SpanKind, is_period_like, parse_comma};
 use support::*;
 
 /// Every word is below the threshold: nothing is decided without forcing.
@@ -124,4 +124,49 @@ fn set_config_switches_the_comma_handling() {
     assert!(parts(&m.preedit()).iter().all(|(_, k)| *k == SpanKind::Decided), "{:?}", m.preedit());
     assert!(m.handle(Key::Char('i')));
     assert_eq!(m.take_commit(), "今日は、");
+}
+
+/// sekkai M006 E8: the full-width comma 「，」. No keystroke puts 「，」 in the reading:
+/// the romaji table turns `,` into 「、」 only, the keystrokes are printable ASCII and
+/// `handle` returns false for any other character, and the rest of the reading comes
+/// from those keystrokes. So the half of E8 about 「，」 is fixed here on the predicate
+/// the period forcing uses (`is_period_like`, which `period_end` calls) and on the
+/// key path: `Key::Char('，')` goes to the application in both settings and changes
+/// neither the preedit nor the flushed text.
+#[test]
+fn fullwidth_comma_is_period_like_only_with_period() {
+    for c in ['、', '，'] {
+        assert!(is_period_like(c, Comma::Period), "{c}");
+        assert!(!is_period_like(c, Comma::Attach), "{c}");
+    }
+    for c in ['。', '．'] {
+        assert!(is_period_like(c, Comma::Period) && is_period_like(c, Comma::Attach), "{c}");
+    }
+    for c in ['あ', ',', 'a', '　'] {
+        assert!(!is_period_like(c, Comma::Period) && !is_period_like(c, Comma::Attach), "{c}");
+    }
+}
+
+#[test]
+fn fullwidth_comma_key_does_not_enter_the_reading() {
+    for comma in [Comma::Attach, Comma::Period] {
+        for punct in [Punct::Attach, Punct::Count] {
+            let mut m = machine_with(with_comma(punct, comma));
+            let mut j = unsure();
+            // Empty preedit.
+            assert!(!m.handle(Key::Char('，')), "{comma:?} {punct:?}");
+            assert!(!m.is_active());
+            assert_eq!(m.take_commit(), "");
+            // With a preedit.
+            type_settled(&mut m, &mut j, "kyouha");
+            let before = m.preedit();
+            assert!(!m.handle(Key::Char('，')), "{comma:?} {punct:?}");
+            assert_eq!(m.preedit(), before, "{comma:?} {punct:?}");
+            assert_eq!(m.take_commit(), "", "{comma:?} {punct:?}");
+            assert_eq!(m.mode(), Mode::Normal);
+            settle(&mut m, &mut j);
+            assert_eq!(m.preedit(), before, "{comma:?} {punct:?}");
+            assert_eq!(m.take_commit(), "", "{comma:?} {punct:?}");
+        }
+    }
 }
