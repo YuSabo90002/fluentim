@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use std::num::NonZeroU32;
 
-use sekkai_input::{InputConfig, InputMachine, Key, Preedit, Punct, SpanKind};
+use sekkai_input::{InputConfig, InputMachine, Key, Mode, Preedit, Punct, SpanKind};
 use sekkai_rule::{FixedSpan, Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
 
 /// Margin of a word that clears the default threshold (3.0).
@@ -232,8 +232,11 @@ pub fn parts(p: &Preedit) -> Vec<(String, SpanKind)> {
 }
 
 /// Spans cover the text left to right without gaps, and no marker characters are in
-/// the text. Without a `Selected` span the caret is at the end; with one, there is
-/// exactly one `Selected` span and the caret is at its start.
+/// the text (sekkai M006 E14: the text is the spans' surfaces joined, the kinds are
+/// Decided, Pending, Romaji and Selected only). With a `Selected` span there is exactly
+/// one and the caret is at its start. Without one the caret is at the end, or (edit
+/// mode) inside or at an edge of the edited segment's `Romaji` span; there are at most
+/// two `Romaji` spans (the edited segment and the unresolved romaji at the end).
 pub fn assert_well_formed(p: &Preedit) {
     let mut at = 0;
     for &(s, e, _) in &p.spans {
@@ -242,13 +245,54 @@ pub fn assert_well_formed(p: &Preedit) {
         at = e;
     }
     assert_eq!(at, p.text.len(), "spans do not cover {p:?}");
+    let joined: String = p.spans.iter().map(|&(s, e, _)| &p.text[s..e]).collect();
+    assert_eq!(joined, p.text);
+    for &(_, _, k) in &p.spans {
+        assert!(matches!(k, SpanKind::Decided | SpanKind::Pending | SpanKind::Romaji | SpanKind::Selected));
+    }
     let selected: Vec<_> = p.spans.iter().filter(|s| s.2 == SpanKind::Selected).collect();
     match selected.as_slice() {
-        [] => assert_eq!(p.caret, p.text.len(), "caret not at the end in {p:?}"),
+        [] => {
+            assert!(p.text.is_char_boundary(p.caret) && p.caret <= p.text.len(), "caret out of {p:?}");
+            if p.caret != p.text.len() {
+                let romaji: Vec<_> = p.spans.iter().filter(|s| s.2 == SpanKind::Romaji).collect();
+                assert!(romaji.len() <= 2, "more than two Romaji spans in {p:?}");
+                let inside = romaji.iter().any(|&&(s, e, _)| s <= p.caret && p.caret <= e);
+                let edge = p.caret == 0 || p.spans.iter().any(|&(s, _, _)| s == p.caret);
+                assert!(inside || edge, "caret not in the edited segment in {p:?}");
+            }
+        }
         [s] => assert_eq!(p.caret, s.0, "caret not at the start of Selected in {p:?}"),
         _ => panic!("more than one Selected span in {p:?}"),
     }
     for mark in ['▽', '▼', '[', ']', '|', '「', '」'] {
         assert!(!p.text.contains(mark), "marker {mark} in {p:?}");
+    }
+}
+
+/// [`assert_well_formed`] for the machine's mode: in normal input the caret is at the
+/// end and there is no `Selected` span; in candidate mode the caret is 0; in edit mode
+/// there is no `Selected` span and the caret is inside or at an edge of the first
+/// `Romaji` span (or between spans when the edited segment is empty).
+pub fn assert_mode_well_formed(m: &InputMachine) {
+    let p = m.preedit();
+    assert_well_formed(&p);
+    let selected = p.spans.iter().any(|s| s.2 == SpanKind::Selected);
+    match m.mode() {
+        Mode::Normal => {
+            assert!(!selected, "Selected in normal input: {p:?}");
+            assert_eq!(p.caret, p.text.len(), "caret not at the end in {p:?}");
+        }
+        Mode::Candidate => assert!(selected && p.caret == 0, "{p:?}"),
+        Mode::Edit => {
+            assert!(!selected, "Selected in edit mode: {p:?}");
+            match p.spans.iter().find(|s| s.2 == SpanKind::Romaji) {
+                Some(&(s, e, _)) if s <= p.caret && p.caret <= e => {}
+                _ => assert!(
+                    p.caret == 0 || p.caret == p.text.len() || p.spans.iter().any(|&(s, _, _)| s == p.caret),
+                    "caret not in the edited segment in {p:?}"
+                ),
+            }
+        }
     }
 }

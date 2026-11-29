@@ -16,9 +16,13 @@
 //!   the period;
 //! - Enter, the moving keys, [`InputMachine::commit_all`] and [`InputMachine::reset`]:
 //!   everything;
-//! - Ctrl+K: the first segment (in candidate mode the selected candidate, also Down).
+//! - Ctrl+K: the first segment (in candidate mode the selected candidate, also Down);
+//! - the preedit limit (sekkai M006 E11): while the preedit is longer than
+//!   [`PREEDIT_MAX_BYTES`], the leftmost segment (its judged surface, or hiragana where
+//!   nothing is judged) flushes.
 //!
-//! No other trigger (preedit length, segment count, time, keystroke count) flushes.
+//! No other trigger (segment count, time, keystroke count, a preedit length under the
+//! limit) flushes: a long sentence held up to its period is shown whole.
 //! This crate does no file, network or process I/O (sekkai M001 N4).
 //!
 //! # Punctuation (sekkai M005 SC7, E9, E10)
@@ -72,6 +76,7 @@
 //!   surface in later judgments and is shown decided;
 //! - Enter flushes everything with the selected candidate and passes Return on;
 //! - Escape returns to the preedit as it was right before Convert (E4).
+//! - BackSpace opens edit mode on the selected candidate's range (below).
 //!
 //! A judgment reflected in candidate mode flushes nothing.
 //!
@@ -83,6 +88,40 @@
 //! A segment approved with a candidate other than the judged one puts its reading in
 //! the `reselected` set of [`sekkai_rule::hold_reasons`] while it is in the preedit
 //! (E7). The set lives in memory only and is emptied when the segment flushes.
+//!
+//! # Edit mode (sekkai M006 SC1, SC7, E4, E5)
+//!
+//! BackSpace when the preedit ends with a decided span (no unresolved romaji after it)
+//! opens [`Mode::Edit`] on the last segment, and BackSpace in candidate mode opens it on
+//! the selected candidate's range; nothing is deleted and the caret is at the end of the
+//! segment. Otherwise BackSpace in normal input removes the last keystroke as before.
+//!
+//! The segment being edited is a range of keystrokes shown as typed (one
+//! [`SpanKind::Romaji`] span, the caret inside it); the other segments keep their
+//! display. Its ends are clean keystroke cuts: the keystrokes on each side, composed
+//! alone, give the reading. When a table row emits kana on both sides of a segment
+//! boundary (`kit|te`), the range grows to the nearest clean cut and takes in the
+//! neighbouring segment, so no keystroke is lost; the same holds after each edit.
+//!
+//! - a character or Space goes in at the caret; BackSpace removes the keystroke left of
+//!   the caret (at the start of the segment the last keystroke of the one before, at the
+//!   start of the preedit nothing; the key is eaten);
+//! - Left / Right move the caret one keystroke; past an end of the segment the
+//!   neighbouring segment is edited (the caret at its near end) and the one left is
+//!   converted again (judged with its range fixed, [`JudgeTicket::fixed`]); left past
+//!   the start flushes everything and passes Left on (E12), right past the end returns
+//!   to normal input;
+//! - Enter returns to normal input, flushes nothing and is eaten;
+//! - Convert ends the edit and opens candidate mode on the first segment;
+//! - Approve, Up, Down and the other moving keys end the edit, then act as in normal
+//!   input;
+//! - Escape returns to the state right before BackSpace (from candidate mode: right
+//!   before Convert) in normal input (E4).
+//!
+//! A judgment reflected in edit mode flushes nothing; it keeps the other segments'
+//! boundaries and surfaces. [`InputMachine::commit_all`] flushes the edited segment as
+//! the kana of its keystrokes. When the preedit would pass the limit in edit mode, the
+//! edit ends first.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
@@ -97,6 +136,9 @@ use sweet_engine::romaji::Composer;
 /// What the Space key inserts into the preedit and the reading. Full width, the form
 /// sweet-zenz's prompt uses for a space.
 pub const SPACE: char = '\u{3000}';
+
+/// Longest preedit text in bytes (sekkai M006 E11); see the module notes.
+pub const PREEDIT_MAX_BYTES: usize = 4000;
 
 /// Longest left context kept from the commit log, in characters (sweet-zenz cuts it to
 /// 40 itself).
@@ -241,6 +283,35 @@ struct Saved {
     segs: Vec<Seg>,
     approved: Vec<Approved>,
     judged: Option<u64>,
+    /// Generation at the save.
+    generation: u64,
+}
+
+/// What Escape restores in edit mode (E4): the state right before BackSpace (from
+/// candidate mode: right before Convert).
+#[derive(Clone, Debug)]
+struct EditSaved {
+    head: String,
+    keys: String,
+    reading: String,
+    segs: Vec<Seg>,
+    approved: Vec<Approved>,
+    judged: Option<u64>,
+    generation: u64,
+}
+
+/// Edit mode: the segment being edited.
+#[derive(Clone, Debug)]
+struct Edit {
+    /// Keystrokes `[ks, ke)` of the segment; both are clean cuts (`clean_cut`).
+    ks: usize,
+    ke: usize,
+    /// Caret, a keystroke position in `[ks, ke]`.
+    caret: usize,
+    /// Reading `[rs, re)` of those keystrokes.
+    rs: usize,
+    re: usize,
+    saved: EditSaved,
 }
 
 #[derive(Clone, Debug)]
@@ -274,6 +345,8 @@ pub struct InputMachine {
     approved: Vec<Approved>,
     /// Candidate mode.
     cand: Option<Cand>,
+    /// Edit mode.
+    edit: Option<Edit>,
     /// Bumped whenever the reading or the fixed layout changes.
     generation: u64,
     /// Generation the current `segs` were judged at.
@@ -297,6 +370,43 @@ fn compose(keys: &str) -> Composer {
         c.push(ch);
     }
     c
+}
+
+fn prev_boundary(s: &str, p: usize) -> usize {
+    s[..p].char_indices().next_back().map_or(0, |(i, _)| i)
+}
+
+fn next_boundary(s: &str, p: usize) -> usize {
+    s[p..].chars().next().map_or(p, |c| p + c.len_utf8())
+}
+
+/// Bytes of the longest common prefix of `a` and `b` (a char boundary of both).
+fn common_prefix(a: &str, b: &str) -> usize {
+    let mut n = 0;
+    for (x, y) in a.chars().zip(b.chars()) {
+        if x != y {
+            break;
+        }
+        n += x.len_utf8();
+    }
+    n
+}
+
+/// Bytes of the longest common suffix of `a` and `b`.
+fn common_suffix(a: &str, b: &str) -> usize {
+    let mut n = 0;
+    for (x, y) in a.chars().rev().zip(b.chars().rev()) {
+        if x != y {
+            break;
+        }
+        n += x.len_utf8();
+    }
+    n
+}
+
+fn shift_seg(s: Seg, by: isize) -> Seg {
+    let mv = |p: usize| (p as isize + by) as usize;
+    Seg { start: mv(s.start), end: mv(s.end), cands: s.cands.into_iter().map(|(e, x)| (mv(e), x)).collect(), ..s }
 }
 
 fn push_span(text: &mut String, spans: &mut Vec<(usize, usize, SpanKind)>, s: &str, kind: SpanKind) {
@@ -324,6 +434,7 @@ impl InputMachine {
             segs: Vec::new(),
             approved: Vec::new(),
             cand: None,
+            edit: None,
             generation: 0,
             judged: None,
             reading: String::new(),
@@ -336,9 +447,18 @@ impl InputMachine {
     /// both cases flushed text is taken with [`InputMachine::take_commit`] (the caller
     /// sends it before passing the key on).
     pub fn handle(&mut self, key: Key) -> bool {
-        if self.cand.is_some() {
-            return self.handle_candidate(key);
-        }
+        let eaten = if self.cand.is_some() {
+            self.handle_candidate(key)
+        } else if self.edit.is_some() {
+            self.handle_edit(key)
+        } else {
+            self.handle_normal(key)
+        };
+        self.enforce_limit();
+        eaten
+    }
+
+    fn handle_normal(&mut self, key: Key) -> bool {
         match key {
             Key::Char(c) if !c.is_ascii_graphic() => false,
             Key::Space if !self.is_active() => false,
@@ -369,6 +489,19 @@ impl InputMachine {
             Key::Backspace => {
                 if !self.is_active() {
                     return false;
+                }
+                // sekkai M006 SC1: a decided segment at the end goes back to romaji.
+                if self.preedit().spans.last().map(|s| s.2) == Some(SpanKind::Decided) {
+                    let len = self.reading.len();
+                    let (a, b) = match self.segs.last() {
+                        Some(s) if s.end == len => (s.start, s.end),
+                        Some(s) => (s.end, len),
+                        None => (0, len),
+                    };
+                    let saved = self.edit_saved();
+                    if self.enter_edit(a, b, saved) {
+                        return true;
+                    }
                 }
                 if self.keys.pop().is_none() {
                     self.head.pop();
@@ -428,10 +561,27 @@ impl InputMachine {
                 self.resize(true);
                 true
             }
-            // Backspace (edit mode) belongs to sekkai M006 T003; until then it cancels
-            // the selection like Escape, so nothing typed is lost.
-            Key::Escape | Key::Backspace => {
+            Key::Escape => {
                 self.restore();
+                true
+            }
+            // sekkai M006 SC1: the selected candidate's range goes back to romaji.
+            Key::Backspace => {
+                if let Some(c) = self.cand.take() {
+                    let end = c.items[c.cursor].end;
+                    let saved = EditSaved {
+                        head: self.head.clone(),
+                        keys: self.keys.clone(),
+                        reading: self.reading.clone(),
+                        segs: c.saved.segs.clone(),
+                        approved: c.saved.approved.clone(),
+                        judged: c.saved.judged,
+                        generation: c.saved.generation,
+                    };
+                    if !self.enter_edit(0, end, saved) {
+                        self.cand = Some(c);
+                    }
+                }
                 true
             }
             Key::Enter => {
@@ -452,8 +602,54 @@ impl InputMachine {
         }
     }
 
+    fn handle_edit(&mut self, key: Key) -> bool {
+        match key {
+            Key::Char(c) if !c.is_ascii_graphic() => false,
+            Key::Char(c) => {
+                self.edit_insert(c);
+                true
+            }
+            Key::Space => {
+                self.edit_insert(SPACE);
+                true
+            }
+            Key::Backspace => {
+                self.edit_backspace();
+                true
+            }
+            Key::Left => self.edit_left(),
+            Key::Right => {
+                self.edit_right();
+                true
+            }
+            Key::Enter => {
+                self.end_edit();
+                true
+            }
+            Key::Convert => {
+                self.end_edit();
+                self.enter_candidate();
+                true
+            }
+            Key::Escape => {
+                self.restore_edit();
+                true
+            }
+            Key::Approve | Key::Up | Key::Down | Key::Move => {
+                self.end_edit();
+                self.handle_normal(key)
+            }
+        }
+    }
+
     pub fn mode(&self) -> Mode {
-        if self.cand.is_some() { Mode::Candidate } else { Mode::Normal }
+        if self.cand.is_some() {
+            Mode::Candidate
+        } else if self.edit.is_some() {
+            Mode::Edit
+        } else {
+            Mode::Normal
+        }
     }
 
     /// The candidate window; `Some` only in [`Mode::Candidate`].
@@ -499,46 +695,71 @@ impl InputMachine {
     }
 
     pub fn preedit(&self) -> Preedit {
-        let reading = &self.reading;
-        let forced = self.period_end().unwrap_or(0);
         let mut text = String::new();
         let mut spans = Vec::new();
-        // Reading not covered by a segment: decided up to a period, pending after it.
+        let mut from = 0;
+        let mut caret = None;
+        if let Some(c) = &self.cand {
+            let it = &c.items[c.cursor];
+            push_span(&mut text, &mut spans, &it.surface, SpanKind::Selected);
+            from = it.end;
+            caret = Some(0);
+        }
+        let pending = compose(&self.keys);
+        match &self.edit {
+            Some(e) => {
+                self.render(&mut text, &mut spans, from, e.rs);
+                caret = Some(text.len() + (e.caret - e.ks));
+                push_span(&mut text, &mut spans, &self.keys[e.ks..e.ke], SpanKind::Romaji);
+                self.render(&mut text, &mut spans, e.re, self.reading.len());
+                if e.ke < self.keys.len() {
+                    push_span(&mut text, &mut spans, pending.pending(), SpanKind::Romaji);
+                }
+            }
+            None => {
+                self.render(&mut text, &mut spans, from, self.reading.len());
+                push_span(&mut text, &mut spans, pending.pending(), SpanKind::Romaji);
+            }
+        }
+        let caret = caret.unwrap_or(text.len());
+        Preedit { text, caret, spans }
+    }
+
+    /// Shows the reading `[from, to)`: the judged segments inside it as before (decided
+    /// as their surface, held as hiragana), the rest as hiragana, decided up to a period.
+    fn render(&self, text: &mut String, spans: &mut Vec<(usize, usize, SpanKind)>, from: usize, to: usize) {
+        let reading = &self.reading;
+        let forced = self.period_end().unwrap_or(0);
         let gap = |text: &mut String, spans: &mut Vec<_>, from: usize, to: usize| {
             let mid = forced.clamp(from, to);
             push_span(text, spans, &reading[from..mid], SpanKind::Decided);
             push_span(text, spans, &reading[mid..to], SpanKind::Pending);
         };
-        let mut covered = 0;
-        let mut caret = None;
-        if let Some(c) = &self.cand {
-            let it = &c.items[c.cursor];
-            push_span(&mut text, &mut spans, &it.surface, SpanKind::Selected);
-            covered = it.end;
-            caret = Some(0);
-        }
+        let mut covered = from;
         for s in &self.segs {
-            if s.start < covered {
+            if s.start < covered || s.end > to {
                 continue;
             }
-            gap(&mut text, &mut spans, covered, s.start);
+            gap(text, spans, covered, s.start);
             if s.decided || s.end <= forced {
-                push_span(&mut text, &mut spans, &s.surface, SpanKind::Decided);
+                push_span(text, spans, &s.surface, SpanKind::Decided);
             } else {
-                push_span(&mut text, &mut spans, &reading[s.start..s.end], SpanKind::Pending);
+                push_span(text, spans, &reading[s.start..s.end], SpanKind::Pending);
             }
             covered = s.end;
         }
-        gap(&mut text, &mut spans, covered, reading.len());
-        let pending = compose(&self.keys);
-        push_span(&mut text, &mut spans, pending.pending(), SpanKind::Romaji);
-        let caret = caret.unwrap_or(text.len());
-        Preedit { text, caret, spans }
+        if covered < to {
+            gap(text, spans, covered, to);
+        }
     }
 
     /// Flushes what the preedit shows (in candidate mode with the selected candidate),
     /// returns to [`Mode::Normal`] and clears the commit log (focus change, IME off).
     pub fn commit_all(&mut self) {
+        // sekkai M006: the edited segment flushes as the kana of its keystrokes.
+        if let Some(e) = self.edit.take() {
+            self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
+        }
         if self.is_active() {
             self.flush_all();
         }
@@ -567,7 +788,10 @@ impl InputMachine {
             reading: self.reading.clone(),
             left_context,
             right_context: self.cfg.rule.right_context,
-            fixed: self.fixed_spans(),
+            fixed: match &self.edit {
+                Some(e) => self.edit_fixed(e),
+                None => self.fixed_spans(),
+            },
         })
     }
 
@@ -636,6 +860,24 @@ impl InputMachine {
             }
             return true;
         }
+        // sekkai M006: a judgment reflected in edit mode flushes nothing either; the
+        // segments it keeps (same range and surface) keep their display.
+        if self.edit.is_some() {
+            self.segs = segs
+                .into_iter()
+                .map(|mut s| {
+                    if let Some(o) =
+                        self.segs.iter().find(|o| o.start == s.start && o.end == s.end && o.surface == s.surface)
+                    {
+                        s.decided = o.decided;
+                    }
+                    s
+                })
+                .collect();
+            self.judged = Some(self.generation);
+            self.enforce_limit();
+            return true;
+        }
         // sekkai M005 SC4: survival of each segment's boundaries over reflected judgments.
         let bounds: Vec<Bound> = judged
             .segments
@@ -668,6 +910,7 @@ impl InputMachine {
             let end = self.segs[k - 1].end;
             self.flush_prefix(end);
         }
+        self.enforce_limit();
         true
     }
 
@@ -725,7 +968,12 @@ impl InputMachine {
     }
 
     fn save(&self) -> Saved {
-        Saved { segs: self.segs.clone(), approved: self.approved.clone(), judged: self.judged }
+        Saved {
+            segs: self.segs.clone(),
+            approved: self.approved.clone(),
+            judged: self.judged,
+            generation: self.generation,
+        }
     }
 
     /// The candidate state for the first segment of the preedit.
@@ -836,6 +1084,344 @@ impl InputMachine {
         self.segs = std::iter::once(seg).chain(rest).collect();
         // The fixed layout changed: ask again even if the reading does not change.
         self.generation += 1;
+    }
+
+    fn edit_saved(&self) -> EditSaved {
+        EditSaved {
+            head: self.head.clone(),
+            keys: self.keys.clone(),
+            reading: self.reading.clone(),
+            segs: self.segs.clone(),
+            approved: self.approved.clone(),
+            judged: self.judged,
+            generation: self.generation,
+        }
+    }
+
+    /// Reading position of the keystroke cut `p` when it is clean: the keystrokes before
+    /// it (unresolved romaji resolved by the last rule) and after it, composed alone and
+    /// put side by side, give the reading of all keystrokes. `None` when a table row
+    /// emits kana on both sides (`kit|te`). `0` and the end are always clean.
+    fn clean_cut(&self, p: usize) -> Option<usize> {
+        if p >= self.keys.len() {
+            return Some(self.reading.len());
+        }
+        let mut l = compose(&self.keys[..p]);
+        l.flush();
+        let r = compose(&self.keys[p..]);
+        let full = compose(&self.keys);
+        let joined = format!("{}{}", l.kana(), r.kana());
+        (joined == full.kana() && r.pending() == full.pending()).then(|| self.head.len() + l.kana().len())
+    }
+
+    /// The smallest clean keystroke range covering the reading `[a, b)`, as
+    /// `(ks, ke, rs, re)`.
+    fn cover(&self, a: usize, b: usize) -> (usize, usize, usize, usize) {
+        let cuts: Vec<usize> = self.keys.char_indices().map(|(i, _)| i).chain([self.keys.len()]).collect();
+        // Reading length before each cut with the romaji there resolved: equal to the
+        // cut's reading position when the cut is clean.
+        let mut rb = Vec::with_capacity(cuts.len());
+        rb.push(self.head.len());
+        let mut c = Composer::new();
+        for ch in self.keys.chars() {
+            c.push(ch);
+            let mut f = c.clone();
+            f.flush();
+            rb.push(self.head.len() + f.kana().len());
+        }
+        let mut start = (0, self.head.len());
+        for i in (0..cuts.len()).rev() {
+            if rb[i] <= a
+                && let Some(r) = self.clean_cut(cuts[i])
+                && r <= a
+            {
+                start = (cuts[i], r);
+                break;
+            }
+        }
+        let last = cuts.len() - 1;
+        let mut end = (self.keys.len(), self.reading.len());
+        for i in 0..cuts.len() {
+            if cuts[i] < start.0 || (rb[i] < b && i != last) {
+                continue;
+            }
+            if let Some(r) = self.clean_cut(cuts[i])
+                && (r >= b || i == last)
+            {
+                end = (cuts[i], r);
+                break;
+            }
+        }
+        (start.0, end.0, start.1, end.1)
+    }
+
+    /// Opens edit mode on the reading `[a, b)` with the caret at its end. False (and no
+    /// change) when no keystroke maps to it.
+    fn enter_edit(&mut self, a: usize, b: usize, saved: EditSaved) -> bool {
+        let (ks, ke, rs, re) = self.cover(a, b);
+        if ks == ke {
+            return false;
+        }
+        self.approved.retain(|x| x.end <= rs);
+        self.edit = Some(Edit { ks, ke, caret: ke, rs, re, saved });
+        // The fixed layout changed: judge again with the edited range fixed.
+        self.generation += 1;
+        true
+    }
+
+    /// Keeps both ends of the edited range on clean cuts, growing it where an edit made
+    /// a cut unclean, and recomputes its reading range.
+    fn fix_edit(&mut self) {
+        let Some((mut ks, mut ke, caret)) = self.edit.as_ref().map(|e| (e.ks, e.ke, e.caret)) else { return };
+        let rs = loop {
+            match self.clean_cut(ks) {
+                Some(r) => break r,
+                None => ks = prev_boundary(&self.keys, ks),
+            }
+        };
+        let re = loop {
+            match self.clean_cut(ke) {
+                Some(r) => break r,
+                None => ke = next_boundary(&self.keys, ke),
+            }
+        };
+        self.approved.retain(|x| x.end <= rs);
+        if let Some(e) = self.edit.as_mut() {
+            e.ks = ks;
+            e.ke = ke;
+            e.rs = rs;
+            e.re = re;
+            e.caret = caret.clamp(ks, ke);
+        }
+    }
+
+    /// After the keystrokes changed in edit mode: recompute the reading, keep the judged
+    /// segments the change did not touch (moving those after it) and fix the range.
+    fn edit_changed(&mut self) {
+        if !self.is_active() {
+            self.edit = None;
+            self.segs.clear();
+            self.approved.clear();
+            self.refresh();
+            return;
+        }
+        let new = self.compute_reading();
+        if new != self.reading {
+            self.generation += 1;
+            let old = std::mem::take(&mut self.reading);
+            let m = common_prefix(&old, &new);
+            let tail = old.len() - common_suffix(&old[m..], &new[m..]);
+            let by = new.len() as isize - old.len() as isize;
+            self.segs = std::mem::take(&mut self.segs)
+                .into_iter()
+                .filter_map(|s| {
+                    if s.end <= m {
+                        Some(s)
+                    } else if s.start >= tail {
+                        Some(shift_seg(s, by))
+                    } else {
+                        None
+                    }
+                })
+                .filter(|s| new.get(s.start..s.end) == Some(s.reading.as_str()))
+                .collect();
+            self.approved.retain(|a| a.end <= m);
+            self.reading = new;
+        }
+        self.fix_edit();
+    }
+
+    fn edit_insert(&mut self, ch: char) {
+        let Some(e) = self.edit.as_mut() else { return };
+        self.keys.insert(e.caret, ch);
+        e.caret += ch.len_utf8();
+        e.ke += ch.len_utf8();
+        self.edit_changed();
+    }
+
+    fn edit_backspace(&mut self) {
+        let Some(e) = self.edit.as_mut() else { return };
+        if e.caret > e.ks {
+            let p = prev_boundary(&self.keys, e.caret);
+            let n = e.caret - p;
+            self.keys.replace_range(p..e.caret, "");
+            e.caret -= n;
+            e.ke -= n;
+        } else if e.ks > 0 {
+            // The last keystroke of the segment before.
+            let p = prev_boundary(&self.keys, e.ks);
+            let n = e.ks - p;
+            self.keys.replace_range(p..e.ks, "");
+            e.ks -= n;
+            e.caret -= n;
+            e.ke -= n;
+        } else if self.head.pop().is_none() {
+            // The start of the preedit: nothing to remove.
+            return;
+        }
+        self.edit_changed();
+    }
+
+    /// The unit left of the reading position `at`: the segment ending there, or the
+    /// hiragana since the segment before.
+    fn unit_before(&self, at: usize) -> (usize, usize) {
+        match self.segs.iter().rev().find(|s| s.end <= at) {
+            Some(s) if s.end == at => (s.start, s.end),
+            Some(s) => (s.end, at),
+            None => (0, at),
+        }
+    }
+
+    /// The unit right of the reading position `at`.
+    fn unit_after(&self, at: usize) -> (usize, usize) {
+        match self.segs.iter().find(|s| s.start >= at) {
+            Some(s) if s.start == at => (s.start, s.end),
+            Some(s) => (at, s.start),
+            None => (at, self.reading.len()),
+        }
+    }
+
+    /// Edits the unit `[a, b)` instead; the segment left is converted again.
+    fn move_edit(&mut self, a: usize, b: usize, at_end: bool) {
+        let Some((rs, re)) = self.edit.as_ref().map(|e| (e.rs, e.re)) else { return };
+        self.segs.retain(|s| s.end <= rs || s.start >= re);
+        let (ks, ke, rs, re) = self.cover(a, b);
+        self.approved.retain(|x| x.end <= rs);
+        if let Some(e) = self.edit.as_mut() {
+            e.ks = ks;
+            e.ke = ke;
+            e.rs = rs;
+            e.re = re;
+            e.caret = if at_end { ke } else { ks };
+        }
+        self.generation += 1;
+    }
+
+    /// Left in edit mode; false when it passed the start of the preedit (everything
+    /// flushed, the key goes to the application).
+    fn edit_left(&mut self) -> bool {
+        let Some(e) = self.edit.as_mut() else { return false };
+        if e.caret > e.ks {
+            e.caret = prev_boundary(&self.keys, e.caret);
+            return true;
+        }
+        if e.ks == 0 {
+            self.commit_all();
+            return false;
+        }
+        let rs = e.rs;
+        let (a, b) = self.unit_before(rs);
+        self.move_edit(a, b, true);
+        true
+    }
+
+    fn edit_right(&mut self) {
+        let Some(e) = self.edit.as_mut() else { return };
+        if e.caret < e.ke {
+            e.caret = next_boundary(&self.keys, e.caret);
+            return;
+        }
+        if e.ke >= self.keys.len() {
+            self.end_edit();
+            return;
+        }
+        let re = e.re;
+        let (a, b) = self.unit_after(re);
+        self.move_edit(a, b, false);
+    }
+
+    /// Back to normal input with the keystrokes as they are; the edited range is judged
+    /// again (its last edit-mode judgment stays shown when it is current).
+    fn end_edit(&mut self) {
+        if let Some(e) = self.edit.take() {
+            if self.judged != Some(self.generation) {
+                self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
+            }
+            self.approved.retain(|x| x.end <= e.rs);
+            self.generation += 1;
+        }
+    }
+
+    /// sekkai M006 E4: Escape in edit mode.
+    fn restore_edit(&mut self) {
+        if let Some(e) = self.edit.take() {
+            let s = e.saved;
+            self.head = s.head;
+            self.keys = s.keys;
+            self.reading = s.reading;
+            self.segs = s.segs;
+            self.approved = s.approved;
+            self.generation += 1;
+            self.judged = if s.judged == Some(s.generation) { Some(self.generation) } else { s.judged };
+        }
+    }
+
+    /// The fixed layout of a judgment in edit mode: the other segments with their
+    /// surfaces, the hiragana between them and the edited range, each as one span, up to
+    /// the last of them.
+    fn edit_fixed(&self, e: &Edit) -> Vec<FixedSpan> {
+        let mut out: Vec<FixedSpan> = Vec::new();
+        let mut at = 0;
+        let push = |out: &mut Vec<FixedSpan>, at: &mut usize, end: usize, surface: Option<String>| {
+            if end > *at {
+                out.push(FixedSpan { end, surface });
+                *at = end;
+            }
+        };
+        let mut edit_done = false;
+        for s in self.segs.iter().filter(|s| s.end <= e.rs || s.start >= e.re) {
+            if s.start < at {
+                continue;
+            }
+            if !edit_done && s.start >= e.re {
+                push(&mut out, &mut at, e.rs, None);
+                push(&mut out, &mut at, e.re, None);
+                edit_done = true;
+            }
+            push(&mut out, &mut at, s.start, None);
+            push(&mut out, &mut at, s.end, Some(s.surface.clone()));
+        }
+        if !edit_done {
+            push(&mut out, &mut at, e.rs, None);
+            push(&mut out, &mut at, e.re, None);
+        }
+        out
+    }
+
+    /// sekkai M006 E11: flush from the left while the preedit is over the limit.
+    fn enforce_limit(&mut self) {
+        if self.cand.is_some() {
+            return;
+        }
+        loop {
+            let len = self.preedit().text.len();
+            if len <= PREEDIT_MAX_BYTES {
+                return;
+            }
+            if self.edit.is_some() {
+                self.end_edit();
+                continue;
+            }
+            let excess = len - PREEDIT_MAX_BYTES;
+            let end = match self.segs.first() {
+                Some(s) if s.start == 0 => s.end,
+                first => {
+                    let gap = first.map_or(self.reading.len(), |s| s.start);
+                    let mut end = 0;
+                    for (i, c) in self.reading[..gap].char_indices() {
+                        end = i + c.len_utf8();
+                        if end >= excess {
+                            break;
+                        }
+                    }
+                    end
+                }
+            };
+            if end == 0 {
+                return;
+            }
+            self.flush_prefix(end);
+        }
     }
 
     /// Byte end of the last period-class character in the reading.
