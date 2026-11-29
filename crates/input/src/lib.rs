@@ -136,6 +136,32 @@
 //! boundaries and surfaces. [`InputMachine::commit_all`] flushes the edited segment as
 //! the kana of its keystrokes. When the preedit would pass the limit in edit mode, the
 //! edit ends first.
+//!
+//! # English words (sekkai M007 SC1, E1 to E5, E9)
+//!
+//! A letter run is the keystrokes (ASCII letters, with digits and `-` between them)
+//! that run to the end from the start of the preedit, a Space, a punctuation key or the
+//! end of a decided segment. Its last English word ([`english_word`]) is one segment;
+//! the romaji-readable part before it stays Japanese. Classes come from the lowercase
+//! spelling only ([`classify`]); the case of the keystrokes only restores the text.
+//!
+//! - Space after an [`WordClass::English`] word flushes everything left of the word as
+//!   a period would (judged segments that end before the word as their surface, the
+//!   rest as hiragana), then the word as typed and one U+0020; nothing stays in the
+//!   preedit and the key is eaten. After any other word Space is [`SPACE`] as before
+//!   (`Both` words too).
+//! - An English word right before a period-class character flushes as typed, without a
+//!   space, when the period flushes; Enter flushes a trailing English word as typed and
+//!   passes Return on. [`InputMachine::commit_all`], [`InputMachine::reset`] and the
+//!   moving keys flush as before (sekkai M001 E8).
+//! - Space in candidate mode flushes the selected candidate, then acts as in normal
+//!   input; Space in edit mode is unchanged.
+//!
+//! The flushed English text (and its space) goes into the commit log like any other.
+
+mod english;
+
+pub use english::{WordClass, classify, english_word};
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
@@ -494,12 +520,21 @@ impl InputMachine {
                 true
             }
             Key::Space => {
-                self.type_key(SPACE);
+                // sekkai M007 E2, E4: an English word and a half-width space flush.
+                if !self.english_space() {
+                    self.type_key(SPACE);
+                }
                 true
             }
             Key::Enter => {
                 if self.is_active() {
-                    self.flush_all();
+                    // sekkai M007 E2: an English word before the period flushes as typed.
+                    if let Some(end) = self.period_end()
+                        && self.period_english(end).is_some()
+                    {
+                        self.flush_period(end);
+                    }
+                    self.flush_all(true);
                 }
                 false
             }
@@ -561,7 +596,7 @@ impl InputMachine {
         // sekkai M001 SC6: the keystroke after a period flushes up to the period; the
         // keystroke itself starts the new preedit.
         if let Some(end) = self.period_end() {
-            self.flush_prefix(end);
+            self.flush_period(end);
         }
         self.keys.push(c);
         self.refresh();
@@ -613,7 +648,7 @@ impl InputMachine {
                 true
             }
             Key::Enter => {
-                self.flush_all();
+                self.flush_all(true);
                 false
             }
             Key::Move => {
@@ -626,7 +661,15 @@ impl InputMachine {
                 // with Ctrl+K, then the key goes to the end of the rest as in normal input.
                 // sekkai M006 E12: this flush keeps the commit log.
                 self.flush_selected();
-                self.type_key(if let Key::Char(c) = key { c } else { SPACE });
+                match key {
+                    Key::Char(c) => self.type_key(c),
+                    // sekkai M007 E2: then Space as in normal input.
+                    _ => {
+                        if !self.english_space() {
+                            self.type_key(SPACE);
+                        }
+                    }
+                }
                 true
             }
         }
@@ -791,7 +834,7 @@ impl InputMachine {
             self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
         }
         if self.is_active() {
-            self.flush_all();
+            self.flush_all(false);
         }
         self.cand = None;
         // Design memo "フォーカス移動 … 確定ログは無効にする".
@@ -1448,27 +1491,40 @@ impl InputMachine {
 
     /// Flushes everything (Enter, focus change): in candidate mode the selected
     /// candidate, then the segments and the rest; unresolved romaji resolves by the last
-    /// table rule (`n` -> ん) and leftover letters stay as typed (sekkai M001 E8).
-    fn flush_all(&mut self) {
+    /// table rule (`n` -> ん) and leftover letters stay as typed (sekkai M001 E8). With
+    /// `english` (Enter) a trailing English word flushes as typed (sekkai M007 E2).
+    fn flush_all(&mut self, english: bool) {
         let mut c = compose(&self.keys);
         c.flush();
         let full = format!("{}{}", self.head, c.kana());
-        let (mut text, mut covered) = match self.cand.take() {
+        let (mut text, mut covered) = match &self.cand {
             Some(c) => {
                 let it = &c.items[c.cursor];
                 (it.surface.clone(), it.end)
             }
             None => (String::new(), 0),
         };
+        let word = match english.then(|| self.english_tail(self.keys.len())).flatten() {
+            Some((ks, rs, WordClass::English)) if rs >= covered => Some((ks, rs)),
+            _ => None,
+        };
+        self.cand = None;
+        let stop = word.map_or(full.len(), |(_, rs)| rs);
         for s in &self.segs {
             if s.start < covered {
                 continue;
+            }
+            if s.end > stop {
+                break;
             }
             text.push_str(&full[covered..s.start]);
             text.push_str(&s.surface);
             covered = s.end;
         }
-        text.push_str(&full[covered..]);
+        text.push_str(&full[covered..stop]);
+        if let Some((ks, _)) = word {
+            text.push_str(&self.keys[ks..]);
+        }
         self.emit(&text);
         self.flushed += full.len();
         self.head.clear();
@@ -1480,6 +1536,14 @@ impl InputMachine {
     /// Flushes the reading `[0, end)`: judged segments inside it as their surface, the
     /// rest as hiragana.
     fn flush_prefix(&mut self, end: usize) {
+        let text = self.prefix_text(end);
+        self.emit(&text);
+        self.cut(end);
+    }
+
+    /// The text of the reading `[0, end)`: judged segments inside it as their surface,
+    /// the rest (also the left part of a segment that crosses `end`) as hiragana.
+    fn prefix_text(&self, end: usize) -> String {
         let mut text = String::new();
         let mut covered = 0;
         for s in &self.segs {
@@ -1492,6 +1556,85 @@ impl InputMachine {
             }
         }
         text.push_str(&self.reading[covered..end]);
+        text
+    }
+
+    /// The last English segment of the letter run that ends at the keystroke position
+    /// `ke` (sekkai M007 E2), as (keystroke start, reading start, class). The run starts
+    /// at the start of the keystrokes, after a Space or a punctuation key (any key that
+    /// is not a letter, a digit or `-`) or at the end of a segment decided by a judgment,
+    /// and begins
+    /// with a letter. The class comes from the lowercase spelling only (sekkai M007 N3).
+    fn english_tail(&self, ke: usize) -> Option<(usize, usize, WordClass)> {
+        let keys = self.keys.get(..ke)?;
+        let mut start = keys
+            .char_indices()
+            .rev()
+            .take_while(|&(_, c)| c.is_ascii_alphanumeric() || c == '-')
+            .last()
+            .map(|(i, _)| i)?;
+        // Segments decided by a reflected judgment (not those forced by a period).
+        let ends: Vec<usize> = self.segs.iter().filter(|s| s.decided).map(|s| s.end).collect();
+        if !ends.is_empty()
+            && let Some(p) = (start + 1..ke).rev().find(|&p| self.clean_cut(p).is_some_and(|r| ends.contains(&r)))
+        {
+            start = p;
+        }
+        start += keys[start..].find(|c: char| c.is_ascii_alphabetic())?;
+        let (off, class) = english_word(&keys[start..])?;
+        match self.clean_cut(start + off) {
+            Some(rs) => Some((start + off, rs, class)),
+            None => self.clean_cut(start).map(|rs| (start, rs, class)),
+        }
+    }
+
+    /// Space after an English word (sekkai M007 E2, E4): everything left of it flushes,
+    /// then the word as typed and U+0020; nothing stays. False (and no change) when the
+    /// preedit does not end with an English word.
+    fn english_space(&mut self) -> bool {
+        let Some((ks, rs, WordClass::English)) = self.english_tail(self.keys.len()) else { return false };
+        let mut text = self.prefix_text(rs);
+        text.push_str(&self.keys[ks..]);
+        text.push(' ');
+        self.emit(&text);
+        let mut c = compose(&self.keys);
+        c.flush();
+        self.flushed += self.head.len() + c.kana().len();
+        self.head.clear();
+        self.keys.clear();
+        self.segs.clear();
+        self.refresh();
+        true
+    }
+
+    /// The English word right before the last period-class character, which ends at the
+    /// reading position `end`: (keystroke start, keystroke end, reading start).
+    fn period_english(&self, end: usize) -> Option<(usize, usize, usize)> {
+        let at = prev_boundary(&self.reading, end);
+        let q = self
+            .keys
+            .char_indices()
+            .rev()
+            .filter(|&(_, c)| c.is_ascii_punctuation() && c != '-')
+            .map(|(i, _)| i)
+            .find(|&p| self.clean_cut(p) == Some(at))?;
+        match self.english_tail(q)? {
+            (ks, rs, WordClass::English) => Some((ks, q, rs)),
+            _ => None,
+        }
+    }
+
+    /// The flush up to a period (sekkai M001 SC6): an English word right before the
+    /// period flushes as typed, without a space (sekkai M007 E2).
+    fn flush_period(&mut self, end: usize) {
+        let Some((ks, ke, rs)) = self.period_english(end) else {
+            self.flush_prefix(end);
+            return;
+        };
+        let at = prev_boundary(&self.reading, end);
+        let mut text = self.prefix_text(rs);
+        text.push_str(&self.keys[ks..ke]);
+        text.push_str(&self.reading[at..end]);
         self.emit(&text);
         self.cut(end);
     }

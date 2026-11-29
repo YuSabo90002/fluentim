@@ -297,3 +297,9 @@ pub fn assert_mode_well_formed(m: &InputMachine) {
         }
     }
 }
+
+/// Types `keys` with [`type_collect`] and returns everything flushed, joined, and the
+/// preedit text left (sekkai M007 N4: together they are what was typed).
+pub fn type_joined(m: &mut InputMachine, j: &mut Mock, keys: &str) -> (String, String) {
+    (type_collect(m, j, keys).concat(), m.preedit().text)
+}
