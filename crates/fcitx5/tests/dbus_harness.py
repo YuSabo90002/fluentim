@@ -28,6 +28,15 @@ directory set by run-dbus-harness.sh) and move its mtime forward explicitly
 after every write, so the mtime resolution never hides a change. They compare
 runs of the same keystrokes, each started from a fresh focus (an empty commit
 log), so the only difference between two runs is the setting.
+
+sekkai M006 adds the edit mode (BackSpace after a sentence that ends with a
+period), the forced commits (Ctrl+K in normal input, Home, End, Tab and Escape
+with a preedit), the comma setting (`comma = period|attach`, sekkai M006 E8)
+and a long sentence held up to its period (`stable_k = 50`, E11). Their
+pass/fail checks look at what is eaten, committed, where the caret is and
+which span is romaji, never at the model's words; the format check above covers
+them too. These checks do not replace the walkthrough by hand of each path
+(sekkai M006 N6).
 """
 
 import os
@@ -243,7 +252,7 @@ for line in log.splitlines():
 # (1b) sekkai M005 E7: with no config.txt the first key reads the measured
 # defaults and logs them on one line.
 DEFAULT_LINE = ("sekkai: config: threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, "
-                "reselected = true, disagreement = true, unknown_word = true, punct = attach, stable_k = 1, "
+                "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, "
                 "zenz_model = xsmall")
 check("no config.txt: one line of the defaults", [l for l in log_lines() if l.startswith("sekkai: config")],
       [DEFAULT_LINE])
@@ -409,6 +418,102 @@ for n, keys in enumerate(CYCLE_SENTENCES):
         break
 check("candidate cycle: two or more ranges in auxDown for one sentence", ranges_found, True)
 
+# --- edit mode and forced commits (sekkai M006 SC1, SC7) ----------------------
+
+ASCII_TAIL = re.compile(r"[\x21-\x7e]+$")
+PERIOD_SENTENCE = SENTENCE + "."
+
+
+def nbytes(text):
+    return len(text.encode("utf-8"))
+
+
+def flush_with_return():
+    key("Return", wait=False)
+    pump(0.3)
+
+
+def open_edit():
+    """Types PERIOD_SENTENCE from a fresh focus and presses BackSpace. Returns
+    the preedit before BackSpace and whether BackSpace was eaten."""
+    fresh_focus()
+    type_text(PERIOD_SENTENCE)
+    before = state["preedit"]
+    return before, key("BackSpace")
+
+
+# (19) BackSpace after a sentence ending with a period opens edit mode: the
+# key is eaten, only the last span is the typed ASCII romaji, the caret is at
+# the end; Left moves the caret one keystroke; Escape goes back to the preedit
+# before BackSpace.
+before, eaten = open_edit()
+check("edit: the sentence ends with 。 before BackSpace", before.endswith("。"), True)
+check("edit: BackSpace eaten", eaten, True)
+spans = state["spans"]
+# fcitx5 sends neighbouring spans of the same format as one, so the romaji is
+# found as the ASCII run at the end of the text, not as a span of its own.
+m = ASCII_TAIL.search(state["preedit"])
+tail = m.group(0) if m else ""
+rest = state["preedit"][:m.start()] if m else state["preedit"]
+check("edit: the end of the preedit is ASCII romaji", tail != "" and rest != "", True)
+check("edit: no letters before the romaji", re.search(r"[\x21-\x7e]", rest) is None, True)
+check("edit: the caret at the end", state["cursor"], nbytes(state["preedit"]))
+check("edit: no highlight, no candidates", (highlighted(spans), state["candidates"]), ([], []))
+check("edit: nothing committed", state["commit"], "")
+at_end = state["cursor"]
+check("edit: Left eaten", key("Left"), True)
+check("edit: Left moves the caret one keystroke", state["cursor"], at_end - 1)
+check("edit: Escape eaten", key("Escape"), True)
+check("edit: Escape goes back to the preedit before BackSpace", state["preedit"], before)
+check("edit: Escape commits nothing", state["commit"], "")
+flush_with_return()
+
+# (20) Enter in edit mode is eaten and commits nothing.
+before, eaten = open_edit()
+check("edit: Enter eaten", key("Return"), True)
+check("edit: Enter commits nothing", state["commit"], "")
+check("edit: Enter keeps the preedit", state["preedit"] != "", True)
+flush_with_return()
+
+# (21) Ctrl+J in edit mode ends the edit and shows the candidates.
+before, eaten = open_edit()
+check("edit: Ctrl+J eaten", key("j", CTRL), True)
+check("edit: Ctrl+J shows one or more candidates", len(state["candidates"]) >= 1, True)
+check("edit: Ctrl+J highlights the first span only", highlighted(state["spans"]), [0])
+key("Escape")
+flush_with_return()
+
+# (22) Left past the start of the preedit commits everything and goes to the app.
+before, eaten = open_edit()
+lefts = []
+for _ in range(len(PERIOD_SENTENCE) + 5):
+    lefts.append(key("Left"))
+    if not lefts[-1]:
+        break
+check("edit: Left eaten until the start, then passed on", lefts[-1] is False and all(lefts[:-1]), True)
+check("edit: left past the start commits everything", state["commit"] != "" and state["preedit"] == "", True)
+print(f"     finding: edit: {len(lefts) - 1} Left key(s) eaten before the start")
+
+# (23) sekkai M006 E9: Ctrl+K in normal input commits the first segment and the
+# rest stays in the preedit.
+fresh_focus()
+type_text(SENTENCE)
+check("Ctrl+K in normal input: eaten", key("k", CTRL), True)
+check("Ctrl+K in normal input: commit arrives", state["commit"] != "", True)
+check("Ctrl+K in normal input: preedit remains", state["preedit"] != "", True)
+check("Ctrl+K in normal input: no candidates", state["candidates"], [])
+print(f"     finding: Ctrl+K: committed {len(state['commit'])} character(s), "
+      f"{len(state['preedit'])} left in the preedit")
+flush_with_return()
+
+# (24) sekkai M006 E4, E12: Home, End, Tab and Escape with a preedit commit
+# everything and go to the app.
+for name in ("Home", "End", "Tab", "Escape"):
+    fresh_focus()
+    type_text(SENTENCE)
+    check(f"{name} with a preedit: not eaten", key(name), False)
+    check(f"{name} with a preedit: everything committed", state["commit"] != "" and state["preedit"] == "", True)
+
 # --- config.txt (sekkai M005 SC4) ---------------------------------------------
 
 CONFIG = os.path.join(os.environ["XDG_CONFIG_HOME"], "sekkai", "config.txt")
@@ -519,6 +624,63 @@ print(f"     finding: after the next judgment: committed {state['commit']!r}, pr
 key("Return", wait=False)
 pump(0.3)
 check("E8: everything typed is committed", state["commit"].startswith(before_commit) and state["commit"] != "", True)
+
+# (25) sekkai M006 E8: `comma = period` flushes up to the comma on the next
+# key; `comma = attach` does not; an invalid value logs one line and falls
+# back to attach.
+COMMA_KEYS = "kyouha,"
+write_config("comma = period\n")
+mark = len(log_lines())
+fresh_focus()
+eaten = type_text(COMMA_KEYS)
+check("comma = period: read again on the next key",
+      [("punct = attach, comma = period," in l) for l in config_lines(new_lines(mark))], [True])
+check("comma = period: nothing committed before the next key", state["commit"], "")
+eaten = key("a") and eaten
+check("comma = period: the next key commits up to the comma", state["commit"].endswith("、"), True)
+check("comma = period: the key starts a new preedit", state["preedit"] != "", True)
+check("comma = period: every key eaten", eaten, True)
+flush_with_return()
+
+write_config("comma = attach\n")
+mark = len(log_lines())
+fresh_focus()
+eaten = type_text(COMMA_KEYS) and key("a")
+check("comma = attach: read again", [("comma = attach," in l) for l in config_lines(new_lines(mark))], [True])
+check("comma = attach: the key after the comma does not commit up to it",
+      state["commit"].endswith("、"), False)
+check("comma = attach: every key eaten", eaten, True)
+print(f"     finding: comma = attach: {len(state['commits'])} commit(s) after the comma")
+flush_with_return()
+
+write_config("comma = both\n")
+mark = len(log_lines())
+fresh_focus()
+eaten = key("a")
+lines = new_lines(mark)
+check("comma = both: one line", len([l for l in lines if "config.txt:1:" in l and "comma" in l]), 1)
+check("comma = both: no other warning", len([l for l in lines if "config.txt:" in l]), 1)
+check("comma = both: back to attach", [("comma = attach," in l) for l in config_lines(lines)], [True])
+check("comma = both: the key eaten", eaten, True)
+flush_with_return()
+
+# (26) sekkai M006 E11, SC7: with `stable_k = 50` nothing flushes on its own,
+# and a long sentence held up to its period stays shown whole while it grows.
+write_config("stable_k = 50\n")
+fresh_focus()
+shown = True
+eaten = True
+for ch in LONG + ".":
+    eaten = key(ch) and eaten
+    shown = shown and state["preedit"] != "" and state["commits"] == []
+held = state["preedit"]
+check("long sentence: every key eaten", eaten, True)
+check("long sentence: shown after every key, nothing committed before the period", shown, True)
+check("long sentence: the preedit ends with 。 and has no letters",
+      held.endswith("。") and re.search(r"[A-Za-z]", held) is None, True)
+flush_with_return()
+check("long sentence: Return commits the whole preedit shown", state["commit"] == held, True)
+print(f"     finding: long sentence: {len(held)} character(s), {nbytes(held)} byte(s) held up to the period")
 
 # (10) sekkai M005 SC4: `zenz_model = small` loads small from the addon's
 # output off the main loop; keys typed meanwhile are not lost.

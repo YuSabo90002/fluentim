@@ -39,6 +39,13 @@
 //! (「！？」: 「！」 with the text before it, then 「？」 at once). With
 //! [`Punct::Count`] the engine segments are used as they are (M004).
 //!
+//! # Comma (sekkai M006 E8)
+//!
+//! [`InputConfig::comma`] = [`Comma::Attach`] (the default) handles 「、」「，」 as
+//! above. With [`Comma::Period`] they are period-class characters: everything up to the
+//! last one is decided and flushes on the next keystroke (sekkai M001 SC6). This holds
+//! with [`Punct::Count`] too (`comma = period` wins).
+//!
 //! # Boundary stability K (sekkai M005 SC4)
 //!
 //! [`InputConfig::stable_k`] = 1 counts [`Counting::Eng`]. With K > 1 an engine segment
@@ -227,20 +234,41 @@ impl JudgeTicket {
     }
 }
 
-/// Configuration of the state machine (sekkai M005 E8).
+/// How 「、」「，」 are handled (sekkai M006 E8). `Attach` (default): as
+/// [`InputConfig::punct`] says (M005). `Period`: like a period, everything up to it is
+/// decided and flushes on the next keystroke; this wins over [`Punct::Count`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Comma {
+    #[default]
+    Attach,
+    Period,
+}
+
+/// Parses `"attach"` or `"period"`. The caller trims surrounding whitespace.
+pub fn parse_comma(s: &str) -> Result<Comma, String> {
+    match s {
+        "attach" => Ok(Comma::Attach),
+        "period" => Ok(Comma::Period),
+        _ => Err(format!("attach か period でなければなりません（{s:?}）")),
+    }
+}
+
+/// Configuration of the state machine (sekkai M005 E8, sekkai M006 E8).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InputConfig {
     pub rule: RuleConfig,
     pub punct: Punct,
+    /// 「、」「，」 as punctuation (`Attach`) or as a period (`Period`).
+    pub comma: Comma,
     /// Boundary stability K; 1 is counting `eng` (engine segments to the right, the
     /// rightmost excluded).
     pub stable_k: NonZeroU32,
 }
 
 impl Default for InputConfig {
-    /// `RuleConfig::default()`, `Punct::Attach`, `stable_k` 1.
+    /// `RuleConfig::default()`, `Punct::Attach`, `Comma::Attach`, `stable_k` 1.
     fn default() -> Self {
-        InputConfig { rule: RuleConfig::default(), punct: Punct::Attach, stable_k: NonZeroU32::MIN }
+        InputConfig { rule: RuleConfig::default(), punct: Punct::Attach, comma: Comma::Attach, stable_k: NonZeroU32::MIN }
     }
 }
 
@@ -1424,9 +1452,15 @@ impl InputMachine {
         }
     }
 
-    /// Byte end of the last period-class character in the reading.
+    /// Byte end of the last period-class character in the reading (with
+    /// [`Comma::Period`] also 「、」「，」, sekkai M006 E8).
     fn period_end(&self) -> Option<usize> {
-        self.reading.char_indices().rev().find(|&(_, c)| is_period(c)).map(|(i, c)| i + c.len_utf8())
+        let comma = self.cfg.comma == Comma::Period;
+        self.reading
+            .char_indices()
+            .rev()
+            .find(|&(_, c)| is_period(c) || (comma && matches!(c, '、' | '，')))
+            .map(|(i, c)| i + c.len_utf8())
     }
 
     fn compute_reading(&self) -> String {

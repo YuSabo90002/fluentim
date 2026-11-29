@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use std::num::NonZeroU32;
 
-use sekkai_input::{InputConfig, InputMachine, Key, Mode, Preedit, Punct, SpanKind};
+use sekkai_input::{Comma, InputConfig, InputMachine, Key, Mode, Preedit, Punct, SpanKind};
 use sekkai_rule::{FixedSpan, Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
 
 /// Margin of a word that clears the default threshold (3.0).
@@ -150,11 +150,12 @@ pub fn machine() -> InputMachine {
 }
 
 /// A configuration with the given punctuation handling, boundary stability K and hold;
-/// everything else at its default.
+/// everything else at its default (`comma = attach`).
 pub fn config(punct: Punct, k: u32, hold: usize) -> InputConfig {
     InputConfig {
         rule: RuleConfig { hold, ..RuleConfig::default() },
         punct,
+        comma: Comma::Attach,
         stable_k: NonZeroU32::new(k).unwrap(),
     }
 }

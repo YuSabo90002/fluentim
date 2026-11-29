@@ -6,22 +6,27 @@ sekkai は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソ�
 
 ## 対象
 
-- Linux の fcitx5 だけを対象にします（Wayland の text-input-v3 と X11）。IBus・macOS・Windows・Android には対応しません。
+- Linux の fcitx5 だけを対象にします（Wayland の text-input-v3・text-input-v1 と、X11 の IM モジュール・XIM）。IBus・macOS・Windows・Android には対応しません。
 - 推論も記録もすべてローカルで行います。打った内容を外部に送りません。
 - 設定とデータは `$XDG_CONFIG_HOME/sekkai`（既定 `~/.config/sekkai`）と `$XDG_DATA_HOME/sekkai`（既定 `~/.local/share/sekkai`）に置きます。sweet-ime の `~/.config/sweet-ime`・`~/.local/share/sweet-ime` は読みも書きもしないので、sweet-ime と並べて入れられます。
 
-## 現在の状態（M001）
+## 現在の状態
 
-M001 で目指すもの:
+できること:
 
 - `sekkai` の名前で Nix flake から fcitx5 addon として入れられる（addon 名・入力メソッド名とも `sekkai`）。
-- 変換キーも確定キーも押さずに、日本語の一文を入れられる最小の状態機械。
+- 変換キーも確定キーも押さずに日本語を入れられる暗黙確定。エンジンが確かだと判断した左の文節から自動で流れ、句点の後の次の打鍵で句点までが流れる。preedit は全区間に下線がつき、決定済みの文節は漢字かな交じり、保留中の文節はひらがなで出る（印の文字も色も使わない）。
+- 候補表示中: `Ctrl+J`（変換キーも同じ）で先頭の文節の候補を fcitx5 の候補窓に出す。候補窓の下の欄に範囲の読みが出て、同じ範囲の別表記と区切りの違う候補が並ぶ。preedit では先頭の文節だけが強調される。`Ctrl+J`・変換で次、上矢印で前の候補（両端で折り返す）、左右で範囲を縮める・伸ばす、`Ctrl+K`・下矢印で承認して流し次の文節へ、文字・数字・Space で承認して打ち続ける、`Enter` で全部流す、`Esc` で `Ctrl+J` の前に戻す。sekkai 独自の窓は作らない。
+- 編集モード: 決定済みの文節で終わるとき（句点の後など）の `BackSpace` で、末尾の文節だけを打ったローマ字に戻して直す。左右でカーソルと隣の文節へ移り、文字はカーソルの位置に入る。`Enter` で普段の入力に戻り、`Esc` で `BackSpace` の前に戻し、`Ctrl+J` で候補を出す。
+- 強制確定: 普段の入力中の `Ctrl+K` で先頭の文節をその場で流す。preedit があるときの矢印・`Home`・`End`・`Tab`・`Esc`・クリック・フォーカス移動で全部流してからアプリに渡し、確定ログ（左の文脈）を消す。preedit が空のときは、これらのキーはすべてアプリにそのまま渡る。
+- config.txt の設定（下の「設定」）。読点の扱いを `comma = attach|period` で選べる（既定 `attach`）。
+- 対象の経路: Wayland の text-input-v3（GTK4・Qt 6・Firefox）と text-input-v1（Chromium）、XWayland の上の IM モジュールと XIM。経路ごとの確認の手順は[確認手順書](docs/walkthrough.md)にある。
 
-M001 の時点でまだできないもの:
+まだできないもの（後のマイルストーン）:
 
-- 候補窓での候補の選択（Ctrl+J など）、編集モード、移動キーやクリックでの強制確定（M003）。
-- 英日の判別（M004）、入力ログ（M005）。
-- 設定画面はありません。sweet-ime の設定画面・更新確認・外部通信の変換・学習・打ち間違いの補正は外してあります。
+- 英日の判別と、明らかな英単語＋空白での強制決定。
+- 入力ログ。
+- 設定画面はありません（作らない）。sweet-ime の設定画面・更新確認・外部通信の変換・学習・打ち間違いの補正は外してあります。
 
 ## ビルドと導入
 
@@ -43,9 +48,9 @@ NixOS では flake の input にして、fcitx5 の addon に `packages.<system>
 
 ## 設定（config.txt）
 
-設定は `$XDG_CONFIG_HOME/sekkai/config.txt`（既定 `~/.config/sekkai/config.txt`）に `key = value` の形で書きます（`#` から行末は注釈）。key は `threshold_nats`・`strong_nats`・`hold`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`stable_k`・`zenz_model` です。保存の後の次の打鍵で読み直すので、fcitx5 の再起動は要りません。書かない key は測定で決めた既定値（`stable_k = 1`・`hold = 3`、ほかは閾値 3.0・strong 1.39・保留条件すべて有効・`punct = attach`・`zenz_model = xsmall`）で動きます。知らない key と不正な値は、fcitx5 のログに 1 行ずつ出て、その key だけ既定値になります。値の範囲・ログの見え方・zenz の small の選び方は、[確認手順書の「config.txt」の節](docs/walkthrough.md#configtxt)にあります。sekkai は config.txt を読むだけで、書きません。
+設定は `$XDG_CONFIG_HOME/sekkai/config.txt`（既定 `~/.config/sekkai/config.txt`）に `key = value` の形で書きます（`#` から行末は注釈）。key は `threshold_nats`・`strong_nats`・`hold`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`comma`・`stable_k`・`zenz_model` です。保存の後の次の打鍵で読み直すので、fcitx5 の再起動は要りません。書かない key は測定で決めた既定値（`stable_k = 1`・`hold = 3`、ほかは閾値 3.0・strong 1.39・保留条件すべて有効・`punct = attach`・`comma = attach`・`zenz_model = xsmall`）で動きます。`comma` は読点（「、」「，」）の扱いで、`attach` は `punct` のとおり（今までの扱い）、`period` は句点と同じに読点までを決定して次の打鍵で流します（`punct = count` と組み合わせても `period` が優先します）。知らない key と不正な値は、fcitx5 のログに 1 行ずつ出て、その key だけ既定値になります。値の範囲・ログの見え方・zenz の small の選び方は、[確認手順書の「config.txt」の節](docs/walkthrough.md#configtxt)にあります。sekkai は config.txt を読むだけで、書きません。
 
-導入の詳しい手順（NixOS の設定例・`nix profile install`・fcitx5 での有効化）と、Hyprland（text-input-v3）と X11 のアプリでの確認の手順は、[確認手順書（docs/walkthrough.md）](docs/walkthrough.md)にあります。
+導入の詳しい手順（NixOS の設定例・`nix profile install`・fcitx5 での有効化）と、経路ごと（text-input-v3・text-input-v1・IM モジュール・XIM）のアプリでの確認の手順は、[確認手順書（docs/walkthrough.md）](docs/walkthrough.md)にあります。
 
 出力の配置は `bash scripts/check-nix-output.sh "$(nix build --no-link --print-out-paths .#default)"` で確かめられます。出典の記録は `bash scripts/check-provenance.sh` で確かめられます。
 
