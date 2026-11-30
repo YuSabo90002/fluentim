@@ -254,6 +254,7 @@ version = "0.8.6"
 dependencies = [
  "anyhow",
  "sekkai-input",
+ "sekkai-log",
  "sekkai-rule",
  "sweet-engine",
 ]

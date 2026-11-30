@@ -12,6 +12,7 @@ crate-type = ["staticlib", "rlib"]
 sweet-engine = { path = "../engine" }
 sekkai-rule = { path = "../rule" }
 sekkai-input = { path = "../input" }
+sekkai-log = { path = "../log" }
 
 [dev-dependencies]
 # Only to name `anyhow::Result` in the mock `sekkai_rule::Judge` of the worker tests.

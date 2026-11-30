@@ -1,8 +1,10 @@
 //! C entry points and the ownership contract for pointers passed to fcitx5.
 
-use std::ffi::{c_char, c_void};
+use std::ffi::{CStr, c_char, c_void};
 
-use super::{Notify, NotifyFn, SweetContext, worker};
+use sekkai_log::Cause;
+
+use super::{Notify, NotifyFn, SweetContext, logging::ContextInfo, worker};
 
 unsafe fn ctx<'a>(p: *mut SweetContext) -> &'a mut SweetContext {
     unsafe { &mut *p }
@@ -110,6 +112,57 @@ pub unsafe extern "C" fn sweet_commit_all(p: *mut SweetContext) {
 pub unsafe extern "C" fn sweet_reset(p: *mut SweetContext) {
     let c = unsafe { ctx(p) };
     guard((), || c.reset())
+}
+
+/// The input context's application name (`InputContext::program()`, empty when
+/// unknown), frontend name (`frontendName()`) and capability flags: whether its
+/// events are recorded in the input log is decided again (sekkai M008 SC3).
+/// Called when the context is created, on activation, before every key event and
+/// when its capabilities change.
+///
+/// # Safety
+/// `p` is a live context; `program` and `frontend` are NUL-terminated or null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sweet_context_set_info(
+    p: *mut SweetContext,
+    program: *const c_char,
+    frontend: *const c_char,
+    capabilities: u64,
+) {
+    let c = unsafe { ctx(p) };
+    let text = |s: *const c_char| {
+        if s.is_null() {
+            String::new()
+        } else {
+            unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned()
+        }
+    };
+    let info = ContextInfo { program: text(program), frontend: text(frontend), capabilities };
+    guard((), || c.set_info(info))
+}
+
+/// Focus left the context (`deactivate`), called with or without a preedit: a
+/// preedit is committed as `sweet_commit_all` does; without one only the
+/// boundary is recorded (sekkai M008 E5). Returns whether anything was
+/// committed (the frontend then reads the snapshot).
+///
+/// # Safety
+/// `p` is a live context.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sweet_focus_out(p: *mut SweetContext) -> bool {
+    let c = unsafe { ctx(p) };
+    guard(false, || c.boundary(Cause::Focus))
+}
+
+/// The context was reset (a click elsewhere in the text), with or without a
+/// preedit; as `sweet_focus_out`, recorded as a click.
+///
+/// # Safety
+/// `p` is a live context.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sweet_click(p: *mut SweetContext) -> bool {
+    let c = unsafe { ctx(p) };
+    guard(false, || c.boundary(Cause::Click))
 }
 
 /// # Safety

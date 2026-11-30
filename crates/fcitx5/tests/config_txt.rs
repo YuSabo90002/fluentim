@@ -8,11 +8,18 @@
 //! sekkai M006 E8 (held-out, user ruling, INTENT): 「読点の設定は comma = attach|period、
 //! 既定 attach。…値が不正なら既定に戻し、fcitx5 のログに 1 行出す（M005 E6 と同じ）」:
 //! the config.txt side of the `comma` key.
+//!
+//! sekkai M008 SC2, E7 (criterion SC2): the input log keys `log`, `log_xim`,
+//! `log_unknown_apps`, `log_english` take `on`/`off` and `true`/`false` (user ruling
+//! 「両方を受け付ける」), an invalid value falls back to the default with one warning,
+//! and `log_exclude` adds comma-separated names to the default exclusion list; the
+//! summary line shows the five keys and the whole list.
 
 use std::num::NonZeroU32;
 
 use sekkai_input::{Comma, InputConfig, Punct};
-use sweet_fcitx5::{Settings, ZenzModel, parse_config};
+use sweet_fcitx5::config::DEFAULT_LOG_EXCLUDE;
+use sweet_fcitx5::{LogSettings, Settings, ZenzModel, parse_config};
 
 /// The line T006 recorded in tacitype's docs/public-corpus.md, section
 /// 「数え方の比較（M005）」 (Interface contract 「sekkai の既定の記録」).
@@ -193,9 +200,17 @@ const DEFAULT_SUMMARY: &str = "threshold_nats = 3.0, strong_nats = 1.39, hold = 
 reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, \
 zenz_model = xsmall";
 
+/// The input log keys of the default summary, after [`DEFAULT_SUMMARY`] (sekkai M008).
+fn default_log_summary() -> String {
+    format!(
+        "log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}",
+        DEFAULT_LOG_EXCLUDE.join(",")
+    )
+}
+
 #[test]
 fn e8_default_summary_has_comma_right_after_punct() {
-    assert_eq!(Settings::default().summary(), DEFAULT_SUMMARY);
+    assert_eq!(Settings::default().summary(), format!("{DEFAULT_SUMMARY}, {}", default_log_summary()));
     let keys = sweet_fcitx5::config::KEYS;
     let p = keys.iter().position(|k| *k == "punct").unwrap();
     assert_eq!(keys[p + 1], "comma");
@@ -284,4 +299,110 @@ fn e6_any_bytes_never_panic() {
         assert_eq!(w.len(), 1, "{w:?}");
         assert!(w[0].chars().count() < 200, "{w:?}");
     }
+}
+
+// --- the input log keys (sekkai M008 SC2, E7, E10〜E12) ----------------------------
+
+const LOG_FLAGS: [&str; 4] = ["log", "log_xim", "log_unknown_apps", "log_english"];
+
+fn log_flag(s: &LogSettings, key: &str) -> bool {
+    match key {
+        "log" => s.log,
+        "log_xim" => s.xim,
+        "log_unknown_apps" => s.unknown_apps,
+        "log_english" => s.english,
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn m008_log_keys_follow_zenz_model_in_order() {
+    let keys = sweet_fcitx5::config::KEYS;
+    assert_eq!(keys.len(), 16);
+    assert_eq!(&keys[..11], &[
+        "threshold_nats", "strong_nats", "hold", "homophones", "reselected", "disagreement", "unknown_word",
+        "punct", "comma", "stable_k", "zenz_model",
+    ]);
+    assert_eq!(&keys[11..], &["log", "log_xim", "log_unknown_apps", "log_english", "log_exclude"]);
+}
+
+#[test]
+fn m008_log_defaults() {
+    let d = Settings::default().log;
+    assert_eq!(d, LogSettings { log: true, xim: false, unknown_apps: false, english: false, exclude: vec![] });
+    assert_eq!(parse_config("").0.log, d);
+}
+
+#[test]
+fn m008_e7_flags_take_on_off_true_false() {
+    for key in LOG_FLAGS {
+        for (value, want) in [("on", true), ("off", false), ("true", true), ("false", false)] {
+            let (s, w) = parse_config(&format!("{key} = {value}\n"));
+            assert!(w.is_empty(), "{key} = {value}: {w:?}");
+            assert_eq!(log_flag(&s.log, key), want, "{key} = {value}");
+            assert_eq!(s.value(key).unwrap(), if want { "on" } else { "off" });
+            // No other key changes.
+            for other in sweet_fcitx5::config::KEYS.iter().filter(|k| **k != key) {
+                assert_eq!(s.value(other), Settings::default().value(other), "{key} = {value}: {other}");
+            }
+        }
+    }
+}
+
+#[test]
+fn m008_e7_invalid_flag_falls_back_with_one_warning() {
+    for key in LOG_FLAGS {
+        for value in ["yes", "ON", "1", "", "of"] {
+            let text = format!("hold = 2\n{key} = {}\n{key} = {value}\nstable_k = 3\n", if key == "log" { "off" } else { "on" });
+            let (s, w) = parse_config(&text);
+            assert_eq!(w.len(), 1, "{key} = {value}: {w:?}");
+            assert!(w[0].contains("config.txt:3:") && w[0].contains(key), "{w:?}");
+            assert!(!w[0].contains('\n'));
+            assert_eq!(log_flag(&s.log, key), log_flag(&LogSettings::default(), key), "{key} = {value}");
+            let d = Settings::default().value(key).unwrap();
+            assert!(w[0].contains(&format!("既定値 {d}")), "names the default: {w:?}");
+            assert_eq!(s.input.rule.hold, 2);
+            assert_eq!(s.input.stable_k.get(), 3);
+        }
+    }
+}
+
+#[test]
+fn m008_e11_log_exclude_adds_comma_separated_names() {
+    let (s, w) = parse_config("log_exclude =  Slack , org.telegram.desktop,,  ,firefox \n");
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(s.log.exclude, vec!["Slack".to_string(), "org.telegram.desktop".into(), "firefox".into()]);
+    let list = s.log.exclusion_list();
+    for d in DEFAULT_LOG_EXCLUDE {
+        assert!(list.contains(&d.to_string()), "{d} kept");
+    }
+    assert_eq!(&list[DEFAULT_LOG_EXCLUDE.len()..], &["slack", "org.telegram.desktop", "firefox"]);
+    assert_eq!(s.value("log_exclude").unwrap(), list.join(","));
+    // The later line wins; a default named again is listed once.
+    let (s, w) = parse_config("log_exclude = slack\nlog_exclude = kitty, Thunderbird\n");
+    assert!(w.is_empty(), "{w:?}");
+    let list = s.log.exclusion_list();
+    assert_eq!(&list[DEFAULT_LOG_EXCLUDE.len()..], &["thunderbird"]);
+    assert_eq!(list.iter().filter(|n| *n == "kitty").count(), 1);
+    // An empty value adds nothing (the defaults stay).
+    let (s, w) = parse_config("log_exclude =\n");
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(s.log.exclusion_list().len(), DEFAULT_LOG_EXCLUDE.len());
+}
+
+#[test]
+fn m008_summary_has_the_five_keys_and_the_whole_list() {
+    let (s, w) = parse_config("log = off\nlog_xim = true\nlog_unknown_apps = on\nlog_english = on\nlog_exclude = Slack\n");
+    assert!(w.is_empty(), "{w:?}");
+    let line = s.summary();
+    assert!(!line.contains('\n'));
+    assert!(
+        line.ends_with(&format!(
+            "zenz_model = xsmall, log = off, log_xim = on, log_unknown_apps = on, log_english = on, log_exclude = {},slack",
+            DEFAULT_LOG_EXCLUDE.join(",")
+        )),
+        "{line}"
+    );
+    // The eleven keys before keep their values and order.
+    assert!(line.starts_with(DEFAULT_SUMMARY), "{line}");
 }

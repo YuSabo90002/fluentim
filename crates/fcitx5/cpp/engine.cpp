@@ -5,6 +5,12 @@
 // panel. Judgments come back from a worker thread through onLiveReady ->
 // EventDispatcher::schedule -> applyLive -> sweet_apply_live -> updateUI.
 // The document's surrounding text is neither read nor rewritten.
+//
+// Input log (sekkai M008): the context's application name, frontend name and
+// capability flags go to Rust on creation, activation, before every key event
+// and when the capabilities change (InputContextCapabilityChanged), and focus
+// out / reset are reported even with an empty preedit. Rust decides whether
+// anything is recorded; this file writes nothing.
 
 #include <fcitx-utils/event.h>
 #include <fcitx-utils/eventdispatcher.h>
@@ -14,6 +20,7 @@
 #include <fcitx/addoninstance.h>
 #include <fcitx/addonmanager.h>
 #include <fcitx/candidatelist.h>
+#include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputcontextmanager.h>
 #include <fcitx/inputcontextproperty.h>
@@ -37,6 +44,29 @@ FCITX_DEFINE_LOG_CATEGORY(sweet_log, "sekkai");
 #define SWEET_WARN() FCITX_LOGC(sweet_log, Warn)
 
 class SweetEngine;
+
+/// Sends the context's application, frontend and capability flags to Rust.
+void sendInfo(SweetContext *ctx, fcitx::InputContext &ic, fcitx::CapabilityFlags flags) {
+    const std::string frontend(ic.frontendName());
+    sweet_context_set_info(ctx, ic.program().c_str(), frontend.c_str(), flags.toInteger());
+}
+
+void sendInfo(SweetContext *ctx, fcitx::InputContext &ic) { sendInfo(ctx, ic, ic.capabilityFlags()); }
+
+/// Before deactivate/reset. fcitx5 switches the input method away when a
+/// field becomes a password or disabled field, on
+/// InputContextCapabilityAboutToChange, before the context has the new flags
+/// (Instance::shouldSwitchIM). That switch is recorded as not loggable (N3);
+/// the next activation or key sends the real flags again.
+void sendInfo(SweetContext *ctx, fcitx::InputContext &ic, const fcitx::InputContextEvent &event) {
+    if (event.type() == fcitx::EventType::InputContextSwitchInputMethod &&
+        static_cast<const fcitx::InputContextSwitchInputMethodEvent &>(event).reason() ==
+            fcitx::InputMethodSwitchedReason::CapabilityChanged) {
+        sendInfo(ctx, ic, ic.capabilityFlags() | fcitx::CapabilityFlag::Disable);
+    } else {
+        sendInfo(ctx, ic);
+    }
+}
 
 /// Identifies an input context for the judgment callback, which
 /// runs on a worker thread and may outlive the context.
@@ -74,6 +104,25 @@ public:
         }
         instance_->inputContextManager().registerProperty("sekkaiState", &factory_);
         dispatcher_.attach(&instance_->eventLoop());
+        // sekkai M008 E9: a field that changes its kind decides recording again.
+        capabilityWatcher_ = instance_->watchEvent(
+            fcitx::EventType::InputContextCapabilityChanged, fcitx::EventWatcherPhase::Default,
+            [this](fcitx::Event &event) {
+                auto &e = static_cast<fcitx::CapabilityChangedEvent &>(event);
+                auto *ic = e.inputContext();
+                if (!ic || instance_->inputMethodEngine(ic) != this) {
+                    return;
+                }
+                sendInfo(state(ic)->ctx(), *ic, e.newFlags());
+            });
+        // The context's info as soon as it is created (sekkai M008 SC3).
+        createdWatcher_ = instance_->watchEvent(
+            fcitx::EventType::InputContextCreated, fcitx::EventWatcherPhase::Default, [this](fcitx::Event &event) {
+                auto *ic = static_cast<fcitx::InputContextEvent &>(event).inputContext();
+                if (ic) {
+                    sendInfo(state(ic)->ctx(), *ic);
+                }
+            });
     }
 
     ~SweetEngine() override { dispatcher_.detach(); }
@@ -84,6 +133,7 @@ public:
         }
         auto *ic = event.inputContext();
         auto *ctx = state(ic)->ctx();
+        sendInfo(ctx, *ic);
         const fcitx::Key key = event.rawKey();
         const auto states = key.states();
         if (states.test(fcitx::KeyState::Super)) {
@@ -120,16 +170,19 @@ public:
 
     void activate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
         auto *ic = event.inputContext();
+        sendInfo(state(ic)->ctx(), *ic);
         ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
     }
 
     void deactivate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
         // Focus moved away or another input method was chosen: keep the
-        // text, as Windows does.
+        // text, as Windows does. Without a preedit only the boundary is
+        // recorded (sekkai M008 E5); nothing is committed. The flags are sent
+        // first: a switch caused by a new kind of field is decided with them.
         auto *ic = event.inputContext();
         auto *ctx = state(ic)->ctx();
-        if (sweet_is_active(ctx)) {
-            sweet_commit_all(ctx);
+        sendInfo(ctx, *ic, event);
+        if (sweet_focus_out(ctx)) {
             updateUI(ic, ctx);
         }
     }
@@ -137,8 +190,8 @@ public:
     void reset(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
         auto *ic = event.inputContext();
         auto *ctx = state(ic)->ctx();
-        if (sweet_is_active(ctx)) {
-            sweet_commit_all(ctx);
+        sendInfo(ctx, *ic, event);
+        if (sweet_click(ctx)) {
             updateUI(ic, ctx);
         }
     }
@@ -182,11 +235,15 @@ private:
     fcitx::Instance *instance_;
     fcitx::FactoryFor<SweetState> factory_;
     fcitx::EventDispatcher dispatcher_;
+    std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> capabilityWatcher_;
+    std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> createdWatcher_;
 };
 
 SweetState::SweetState(SweetEngine *engine, fcitx::InputContext &ic)
     : ctx_(sweet_context_new()), target_{engine, ic.uuid()} {
     sweet_context_set_notify(ctx_, &SweetEngine::onLiveReady, &target_);
+    // The info is sent by the InputContextCreated watcher: the property is built
+    // inside InputContext's constructor, where frontendName() cannot be called.
 }
 
 class SweetCandidateWord : public fcitx::CandidateWord {
