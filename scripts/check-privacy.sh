@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sekkai の秘匿検査（sekkai M001 SC8・E10・E2、N1・N2、N11、M005 N4、M006 E13・N3、M007 SC4・E11・N1・N2）。
+# sekkai の秘匿検査（sekkai M001 SC8・E10・E2、N1・N2、N11、M005 N4、M006 E13・N3、M007 SC4・E11・N1・N2、M008 SC5・N1・N2）。
 # 打った内容や辞書・モデルが公開リポジトリと外部へ出ないこと、範囲外のクレートと通信の
 # 部分が残っていないこと、fcitx5 クレートと状態機械が禁止の部分を参照しないことを確かめる。
 # tacitype の scripts/check-privacy.sh の骨組み（5 検査）に倣うが、語の規則は sekkai 用に書いた。
@@ -39,6 +39,23 @@
 #        crates/fcitx5/cpp では、候補は CommonCandidateList だけを通る: DisplayOnlyCandidateList がなく、
 #        名前が CandidateList で終わる型（fcitx::CandidateList を含む）か fcitx::UserInterface を
 #        継承する class・struct がない（継承の行は 1 行に書かれたものを見る）。許可の行は置かない。
+#      - 入力ログ（sekkai M008 SC5・N1・N2）: ログのクレート crates/log/src だけが書いてよく、
+#        書き先は $XDG_STATE_HOME（なければ $HOME/.local/state）の下に限る。
+#        (a) crates/log/src で、ファイルやディレクトリを作る・書く・権限を変える API（OpenOptions・
+#            DirBuilder・File::create・fs::write・fs::create_dir・fs::create_dir_all・
+#            fs::set_permissions・fs::rename・fs::remove_file・fs::copy・fs::hard_link）が
+#            crates/log/src/writer.rs の外にない。
+#        (b) crates/log/src で環境変数を読む（env::var・env::var_os・env::vars・env::vars_os）のは
+#            crates/log/src/paths.rs だけで、`env::var("XDG_STATE_HOME")`・`env::var_os("HOME")` の
+#            ように名前を文字列で書いた XDG_STATE_HOME と HOME だけ。
+#        (c) fcitx5 クレート・状態機械・規則のクレート（crates/fcitx5/src・crates/fcitx5/cpp・
+#            crates/input/src・crates/rule/src）に、ログの読み戻しの口（parse_line）、書き先を
+#            選べる口（Writer::at(）、JSON を読む関数（serde_json::from_str・from_slice・
+#            from_reader・from_value と、それを `use serde_json::{…}` で取り込む行）の参照がない（N2。
+#            製品のコードが使うのは Writer::at_default だけ）。
+#        (d) crates/input/Cargo.toml・crates/rule/Cargo.toml が sekkai-log（`../log`）に依存しない
+#            （先頭が `#` の行は数えない）。
+#        許可の行は置かない。
 #      先頭の空白の後が `//` の行（`///`・`//!` を含むコメント）は数えない。
 #   4. crates — `cargo tree --workspace --locked --offline -e normal` に reqwest・ureq・hyper・
 #      curl・isahc・eframe（とそれで始まる名前の crate）がない。
@@ -338,6 +355,62 @@ if want code; then
     printf '%s\n' "$ref_hits" >&2
   else
     ok "code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない"
+  fi
+
+  # sekkai M008 SC5・N1・N2: 入力ログを書いてよいのは crates/log/src/writer.rs だけ、環境変数を
+  # 読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（許可の行は置かない）。
+  log_write_re='\b(OpenOptions|DirBuilder|File::create)\b|\bfs::(write|create_dir|create_dir_all|set_permissions|rename|remove_file|copy|hard_link)\b'
+  log_write_hits="$(grep_sources "$log_write_re" crates/log/src/ | grep -v '^crates/log/src/writer\.rs:' || true)"
+  if [ -n "$log_write_hits" ]; then
+    bad "code: crates/log/src の crates/log/src/writer.rs の外にファイルやディレクトリを作る・書く・権限を変える API があります:"
+    printf '%s\n' "$log_write_hits" >&2
+  else
+    ok "code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ"
+  fi
+
+  log_env_re='\benv::(var|var_os|vars|vars_os)\b'
+  log_env_ok_re='\benv::(var|var_os)\("(XDG_STATE_HOME|HOME)"\)'
+  log_env_bad=()
+  while IFS= read -r hit; do
+    [ -n "$hit" ] || continue
+    f="${hit%%:*}"
+    text="${hit#*:*:}"
+    if [ "$f" != crates/log/src/paths.rs ]; then
+      log_env_bad+=("$hit")
+      continue
+    fi
+    all="$(printf '%s\n' "$text" | grep -oE "$log_env_re" | wc -l)"
+    allowed="$(printf '%s\n' "$text" | grep -oE "$log_env_ok_re" | wc -l)"
+    [ "$all" -eq "$allowed" ] || log_env_bad+=("$hit")
+  done < <(grep_sources "$log_env_re" crates/log/src/ || true)
+  if [ "${#log_env_bad[@]}" -gt 0 ]; then
+    bad "code: crates/log/src で環境変数を読む所が crates/log/src/paths.rs の XDG_STATE_HOME・HOME の外にあります:"
+    printf '%s\n' "${log_env_bad[@]}" >&2
+  else
+    ok "code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は \$XDG_STATE_HOME か \$HOME/.local/state の下）"
+  fi
+
+  # N2: sekkai の製品のコードはログを読み戻さず、書き先も選ばない。
+  log_read_re='\bparse_line\b|\bWriter::at\(|\bserde_json::(from_str|from_slice|from_reader|from_value)\b|\buse[[:space:]]+serde_json::\{[^}]*\b(from_str|from_slice|from_reader|from_value)\b'
+  log_read_hits="$(grep_sources "$log_read_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/input/src/ crates/rule/src/ || true)"
+  if [ -n "$log_read_hits" ]; then
+    bad "code: fcitx5 クレート・状態機械・規則のクレートにログの読み戻し・書き先の選択・JSON を読む関数の参照があります:"
+    printf '%s\n' "$log_read_hits" >&2
+  else
+    ok "code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない"
+  fi
+
+  log_dep_hits=""
+  for manifest in crates/input/Cargo.toml crates/rule/Cargo.toml; do
+    [ -f "$manifest" ] || continue
+    h="$(grep -nHE 'sekkai[-_]log|"\.\./log"' "$manifest" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
+    [ -z "$h" ] || log_dep_hits+="$h"$'\n'
+  done
+  if [ -n "$log_dep_hits" ]; then
+    bad "code: crates/input・crates/rule が sekkai-log に依存しています:"
+    printf '%s' "$log_dep_hits" >&2
+  else
+    ok "code: crates/input/Cargo.toml と crates/rule/Cargo.toml は sekkai-log に依存しない"
   fi
 
   # M006 E13・N3: sekkai 独自の窓を作らない（許可の行は置かない）。
