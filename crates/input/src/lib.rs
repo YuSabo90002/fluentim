@@ -177,10 +177,22 @@
 //!   typed (added when the judgment left it out) next to the M006 list; a spelling of a
 //!   word still being typed stands for its unresolved romaji and flushes it too.
 //! - Ending edit mode classifies the edited reading again; that alone flushes nothing.
+//!
+//! # Log events (sekkai M008 SC1, E5, E19)
+//!
+//! The machine also collects what happened as [`LogEvent`]s, in order, for
+//! [`InputMachine::take_log_events`]: each flush as pieces with their keystrokes and
+//! trigger, a reselected candidate, entering and leaving edit mode, BackSpace passed on
+//! with an empty preedit, and the input context boundaries (Enter, the moving keys,
+//! [`InputMachine::commit_all`], [`InputMachine::reset`]; also with an empty preedit).
+//! Collecting them changes nothing else: what flushes and when, the preedit, the commit
+//! log and the judge requests are the same. Nothing is written anywhere.
 
 mod english;
+mod log;
 
 pub use english::{WordClass, classify, english_word};
+pub use log::{BoundaryCause, FlushPiece, FlushTrigger, LogEvent};
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
@@ -444,6 +456,31 @@ pub struct InputMachine {
     /// The English segments of the current reading with their class (sekkai M007 E2),
     /// recomputed whenever the keystrokes or the judged segments change.
     spellings: Vec<(SpanCandidate, WordClass)>,
+    /// Log events not yet taken by `take_log_events` (sekkai M008 SC1).
+    events: Vec<LogEvent>,
+}
+
+/// One part of a flushed text, before the parts are grouped into [`FlushPiece`]s.
+#[derive(Clone, Debug)]
+struct Unit {
+    /// Reading range `[rs, re)` it covers.
+    rs: usize,
+    re: usize,
+    /// Flushed text.
+    text: String,
+    /// Reading for the log (the spelling for an English word).
+    reading: String,
+    english: bool,
+    /// A judged segment (or the selected candidate): a piece may end after it.
+    seg: bool,
+    /// Keystroke position where it starts, when known without a search.
+    ks: Option<usize>,
+}
+
+impl Unit {
+    fn new(rs: usize, re: usize, text: &str, reading: &str) -> Unit {
+        Unit { rs, re, text: text.to_string(), reading: reading.to_string(), english: false, seg: false, ks: None }
+    }
 }
 
 const _: () = {
@@ -527,7 +564,13 @@ impl InputMachine {
             log: String::new(),
             out: String::new(),
             spellings: Vec::new(),
+            events: Vec::new(),
         }
+    }
+
+    /// The log events since the last call, in the order they happened (drains).
+    pub fn take_log_events(&mut self) -> Vec<LogEvent> {
+        std::mem::take(&mut self.events)
     }
 
     /// Handles one key. True: sekkai eats the key; false: the application gets it. In
@@ -555,7 +598,7 @@ impl InputMachine {
             }
             Key::Space => {
                 // sekkai M007 E2, E4: an English word and a half-width space flush.
-                if !self.english_space() {
+                if !self.english_space(FlushTrigger::EnglishSpace) {
                     self.type_key(SPACE);
                 }
                 true
@@ -566,14 +609,18 @@ impl InputMachine {
                     if let Some(end) = self.period_end()
                         && self.period_english(end).is_some()
                     {
-                        self.flush_period(end);
+                        self.flush_period(end, FlushTrigger::Enter);
                     }
-                    self.flush_all(true);
+                    self.flush_all(true, FlushTrigger::Enter);
                 }
+                // sekkai M008 E5: the boundary is recorded with an empty preedit too.
+                self.events.push(LogEvent::Boundary(BoundaryCause::Enter));
                 false
             }
             Key::Backspace => {
                 if !self.is_active() {
+                    // sekkai M008 E19: only the count; nothing of what it removes.
+                    self.events.push(LogEvent::PassBackspace);
                     return false;
                 }
                 // sekkai M006 SC1: a decided segment at the end goes back to romaji.
@@ -612,14 +659,14 @@ impl InputMachine {
                     && s.start == 0
                 {
                     let end = s.end;
-                    self.flush_prefix(end);
+                    self.flush_prefix(end, FlushTrigger::Approve);
                 }
                 true
             }
             // sekkai M006 E4, E12: a moving key flushes everything, clears the commit
             // log (also with an empty preedit) and goes to the application.
             Key::Left | Key::Right | Key::Up | Key::Down | Key::Move | Key::Escape => {
-                self.commit_all();
+                self.commit_moving();
                 false
             }
         }
@@ -630,14 +677,14 @@ impl InputMachine {
         // sekkai M001 SC6: the keystroke after a period flushes up to the period; the
         // keystroke itself starts the new preedit.
         if let Some(end) = self.period_end() {
-            self.flush_period(end);
+            self.flush_period(end, FlushTrigger::Period);
         }
         self.keys.push(c);
         self.refresh();
         // sekkai M005 E9: punctuation with no preceding segment flushes at once.
         if self.cfg.punct == Punct::Attach && self.reading.chars().all(is_punct) && !self.reading.is_empty() {
             let end = self.reading.len();
-            self.flush_prefix(end);
+            self.flush_prefix(end, FlushTrigger::Punct);
         }
     }
 
@@ -682,11 +729,12 @@ impl InputMachine {
                 true
             }
             Key::Enter => {
-                self.flush_all(true);
+                self.flush_all(true, FlushTrigger::Enter);
+                self.events.push(LogEvent::Boundary(BoundaryCause::Enter));
                 false
             }
             Key::Move => {
-                self.commit_all();
+                self.commit_moving();
                 false
             }
             Key::Char(c) if !c.is_ascii_graphic() => false,
@@ -694,12 +742,12 @@ impl InputMachine {
                 // sekkai M006 E6 (INTENT Corrections C4): the selected candidate flushes as
                 // with Ctrl+K, then the key goes to the end of the rest as in normal input.
                 // sekkai M006 E12: this flush keeps the commit log.
-                self.flush_selected();
+                self.flush_selected(FlushTrigger::Candidate);
                 match key {
                     Key::Char(c) => self.type_key(c),
                     // sekkai M007 E2: then Space as in normal input.
                     _ => {
-                        if !self.english_space() {
+                        if !self.english_space(FlushTrigger::EnglishSpace) {
                             self.type_key(SPACE);
                         }
                     }
@@ -873,12 +921,25 @@ impl InputMachine {
     /// Flushes what the preedit shows (in candidate mode with the selected candidate),
     /// returns to [`Mode::Normal`] and clears the commit log (focus change, IME off).
     pub fn commit_all(&mut self) {
+        self.commit_with(FlushTrigger::CommitAll);
+        self.events.push(LogEvent::Boundary(BoundaryCause::CommitAll));
+    }
+
+    /// [`InputMachine::commit_all`] for a moving key: one `Boundary(Move)` instead.
+    fn commit_moving(&mut self) {
+        self.commit_with(FlushTrigger::Move);
+        self.events.push(LogEvent::Boundary(BoundaryCause::Move));
+    }
+
+    /// The flush of [`InputMachine::commit_all`], without its boundary event.
+    fn commit_with(&mut self, trigger: FlushTrigger) {
         // sekkai M006: the edited segment flushes as the kana of its keystrokes.
         if let Some(e) = self.edit.take() {
+            self.events.push(LogEvent::EditEnd);
             self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
         }
         if self.is_active() {
-            self.flush_all(false);
+            self.flush_all(false, trigger);
         }
         self.cand = None;
         // Design memo "フォーカス移動 … 確定ログは無効にする".
@@ -1023,11 +1084,11 @@ impl InputMachine {
         // sekkai M005 E9: punctuation at the head of the reading has no preceding segment
         // in the preedit and flushes without waiting for the next segment.
         if lead > 0 {
-            self.flush_prefix(lead);
+            self.flush_prefix(lead, FlushTrigger::Punct);
         }
         if k > 0 {
             let end = self.segs[k - 1].end;
-            self.flush_prefix(end);
+            self.flush_prefix(end, FlushTrigger::Judgment);
         }
         self.enforce_limit();
         true
@@ -1181,25 +1242,55 @@ impl InputMachine {
 
     /// Flushes the selected candidate (its surface, its range of the reading) and leaves
     /// candidate mode.
-    fn flush_selected(&mut self) {
+    fn flush_selected(&mut self, trigger: FlushTrigger) {
+        self.note_reselect();
         let Some(c) = self.cand.take() else { return };
         let it = &c.items[c.cursor];
+        let spelled = self.is_spelling(0, it.end, &it.surface);
         // sekkai M007 E2 (INTENT Corrections C4): a spelling takes the full-width space
         // right after it as U+0020.
         if it.rest {
             // sekkai M007 E7: the whole word as typed; its unresolved romaji goes with it.
+            let unit = Unit { english: true, seg: true, ..Unit::new(0, it.end, &it.surface, &it.surface) };
+            let pieces = self.pieces(vec![unit], self.keys.len(), trigger);
             self.emit(&it.surface);
+            self.record(pieces);
             self.cut(it.end);
             self.head.clear();
             self.keys.clear();
             self.refresh();
-        } else if self.is_spelling(0, it.end, &it.surface) && self.reading[it.end..].starts_with(SPACE) {
-            self.emit(&format!("{} ", it.surface));
-            self.cut(it.end + SPACE.len_utf8());
+        } else if spelled && self.reading[it.end..].starts_with(SPACE) {
+            let end = it.end + SPACE.len_utf8();
+            let text = format!("{} ", it.surface);
+            let unit = Unit { english: true, seg: true, ..Unit::new(0, end, &text, &it.surface) };
+            let pieces = self.pieces(vec![unit], self.drop_ke(end), trigger);
+            self.emit(&text);
+            self.record(pieces);
+            self.cut(end);
         } else {
+            let reading = if spelled { it.surface.as_str() } else { &self.reading[..it.end] };
+            let unit = Unit { english: spelled, seg: true, ..Unit::new(0, it.end, &it.surface, reading) };
+            let pieces = self.pieces(vec![unit], self.drop_ke(it.end), trigger);
             self.emit(&it.surface);
+            self.record(pieces);
             self.cut(it.end);
         }
+    }
+
+    /// sekkai M008 SC1: a `Reselect` event when the selected candidate is not item 0.
+    fn note_reselect(&mut self) {
+        let Some(c) = self.cand.as_ref() else { return };
+        if c.cursor == 0 {
+            return;
+        }
+        let spelled = |it: &Item| it.rest || self.is_spelling(0, it.end, &it.surface);
+        let (first, it) = (&c.items[0], &c.items[c.cursor]);
+        let event = LogEvent::Reselect {
+            before: first.surface.clone(),
+            after: it.surface.clone(),
+            english: spelled(first) || spelled(it),
+        };
+        self.events.push(event);
     }
 
     /// Ctrl+K / Down in candidate mode: flush the selected candidate and open the next
@@ -1208,7 +1299,7 @@ impl InputMachine {
         if self.cand.is_none() {
             return;
         }
-        self.flush_selected();
+        self.flush_selected(FlushTrigger::Candidate);
         if !self.reading.is_empty() {
             let saved = self.save();
             self.cand = Some(self.target(saved));
@@ -1291,6 +1382,7 @@ impl InputMachine {
         if ks == ke {
             return false;
         }
+        self.events.push(LogEvent::EditEnter);
         self.edit = Some(Edit { ks, ke, caret: ke, rs, re, saved });
         // The fixed layout changed: judge again with the edited range fixed.
         self.generation += 1;
@@ -1431,7 +1523,8 @@ impl InputMachine {
             return true;
         }
         if e.ks == 0 {
-            self.commit_all();
+            // sekkai M008: a moving key, so one `Boundary(Move)`.
+            self.commit_moving();
             return false;
         }
         let rs = e.rs;
@@ -1459,6 +1552,7 @@ impl InputMachine {
     /// again (its last edit-mode judgment stays shown when it is current).
     fn end_edit(&mut self) {
         if let Some(e) = self.edit.take() {
+            self.events.push(LogEvent::EditEnd);
             if self.judged != Some(self.generation) {
                 self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
             }
@@ -1476,6 +1570,7 @@ impl InputMachine {
     /// current then is current again and nothing is asked anew.
     fn restore_edit(&mut self) {
         if let Some(e) = self.edit.take() {
+            self.events.push(LogEvent::EditCancel);
             let s = e.saved;
             self.head = s.head;
             self.keys = s.keys;
@@ -1552,7 +1647,7 @@ impl InputMachine {
             if end == 0 {
                 return;
             }
-            self.flush_prefix(end);
+            self.flush_prefix(end, FlushTrigger::Limit);
         }
     }
 
@@ -1597,18 +1692,27 @@ impl InputMachine {
     /// candidate, then the segments and the rest; unresolved romaji resolves by the last
     /// table rule (`n` -> ん) and leftover letters stay as typed (sekkai M001 E8). With
     /// `english` (Enter) a trailing English word flushes as typed (sekkai M007 E2).
-    fn flush_all(&mut self, english: bool) {
+    fn flush_all(&mut self, english: bool, trigger: FlushTrigger) {
+        self.note_reselect();
         let mut c = compose(&self.keys);
         c.flush();
         let full = format!("{}{}", self.head, c.kana());
-        let (mut text, covered, half) = match &self.cand {
+        let mut units = Vec::new();
+        let (covered, half) = match &self.cand {
             // sekkai M007 E7: the spelling of a word still being typed takes its romaji.
-            Some(c) if c.items[c.cursor].rest => (c.items[c.cursor].surface.clone(), full.len(), None),
+            Some(c) if c.items[c.cursor].rest => {
+                let it = &c.items[c.cursor];
+                units.push(Unit { english: true, seg: true, ..Unit::new(0, full.len(), &it.surface, &it.surface) });
+                (full.len(), None)
+            }
             Some(c) => {
                 let it = &c.items[c.cursor];
-                (it.surface.clone(), it.end, self.is_spelling(0, it.end, &it.surface).then_some(it.end))
+                let spelled = self.is_spelling(0, it.end, &it.surface);
+                let reading = if spelled { it.surface.as_str() } else { full.get(..it.end).unwrap_or_default() };
+                units.push(Unit { english: spelled, seg: true, ..Unit::new(0, it.end, &it.surface, reading) });
+                (it.end, spelled.then_some(it.end))
             }
-            None => (String::new(), 0, None),
+            None => (0, None),
         };
         let word = match english.then(|| self.english_tail(self.keys.len())).flatten() {
             Some((ks, rs, WordClass::English)) if rs >= covered && covered < full.len() => Some((ks, rs)),
@@ -1616,11 +1720,15 @@ impl InputMachine {
         };
         self.cand = None;
         let stop = word.map_or(full.len(), |(_, rs)| rs);
-        text.push_str(&self.text_of(&full, covered, stop, half));
-        if let Some((ks, _)) = word {
-            text.push_str(&self.keys[ks..]);
+        self.text_units(&full, covered, stop, half, &mut units);
+        if let Some((ks, rs)) = word {
+            let w = &self.keys[ks..];
+            units.push(Unit { english: true, ks: Some(ks), ..Unit::new(rs, full.len(), w, w) });
         }
+        let text: String = units.iter().map(|u| u.text.as_str()).collect();
+        let pieces = self.pieces(units, self.keys.len(), trigger);
         self.emit(&text);
+        self.record(pieces);
         self.flushed += full.len();
         self.head.clear();
         self.keys.clear();
@@ -1632,37 +1740,30 @@ impl InputMachine {
     /// rest as hiragana. When it ends with an English segment flushed as its spelling,
     /// the full-width space right after it flushes too, as U+0020 (sekkai M007 E2,
     /// INTENT Corrections C4).
-    fn flush_prefix(&mut self, end: usize) {
+    fn flush_prefix(&mut self, end: usize, trigger: FlushTrigger) {
         let end = match self.segs.iter().find(|s| s.end == end) {
             Some(s) if self.is_spelling(s.start, s.end, &s.surface) && self.reading[end..].starts_with(SPACE) => {
                 end + SPACE.len_utf8()
             }
             _ => end,
         };
-        let text = self.prefix_text(end);
+        let mut units = Vec::new();
+        self.text_units(&self.reading, 0, end, None, &mut units);
+        let text: String = units.iter().map(|u| u.text.as_str()).collect();
+        let pieces = self.pieces(units, self.drop_ke(end), trigger);
         self.emit(&text);
+        self.record(pieces);
         self.cut(end);
     }
 
-    /// The text of the reading `[0, end)`: judged segments inside it as their surface,
-    /// the rest (also the left part of a segment that crosses `end`) as hiragana.
-    fn prefix_text(&self, end: usize) -> String {
-        self.text_of(&self.reading, 0, end, None)
-    }
-
-    /// The text of `reading[from, to)` (`reading` starts with the current reading): the
-    /// judged segments inside it as their surface, the rest as hiragana. A full-width
-    /// space right after a segment that flushes as its English spelling (or at `half`)
-    /// becomes U+0020 (sekkai M007 E2, INTENT Corrections C4); after kana it stays.
-    fn text_of(&self, reading: &str, from: usize, to: usize, mut half: Option<usize>) -> String {
-        let mut text = String::new();
-        let put = |text: &mut String, half: Option<usize>, at: usize, piece: &str| match piece.strip_prefix(SPACE) {
-            Some(rest) if half == Some(at) => {
-                text.push(' ');
-                text.push_str(rest);
-            }
-            _ => text.push_str(piece),
-        };
+    /// The text of `reading[from, to)` (`reading` starts with the current reading) as
+    /// units appended to `units`: the judged segments inside it as their surface, the
+    /// rest as hiragana. A full-width space right after a segment that flushes as its
+    /// English spelling (or at `half`) becomes U+0020 (sekkai M007 E2, INTENT Corrections
+    /// C4); after kana it stays. That U+0020 (and its reading) goes with the unit before
+    /// it, so the English word's piece holds its space (sekkai M008); the joined text is
+    /// the same.
+    fn text_units(&self, reading: &str, from: usize, to: usize, mut half: Option<usize>, units: &mut Vec<Unit>) {
         let mut covered = from;
         for s in &self.segs {
             if s.start < covered {
@@ -1672,15 +1773,99 @@ impl InputMachine {
                 break;
             }
             if covered < s.start {
-                put(&mut text, half, covered, &reading[covered..s.start]);
+                let gap = &reading[covered..s.start];
+                push_unit(units, half, Unit::new(covered, s.start, gap, gap));
                 half = None;
             }
-            put(&mut text, half, s.start, &s.surface);
-            half = self.is_spelling(s.start, s.end, &s.surface).then_some(s.end);
+            let spelled = self.is_spelling(s.start, s.end, &s.surface);
+            let read = if spelled { s.surface.as_str() } else { &reading[s.start..s.end] };
+            push_unit(units, half, Unit { english: spelled, seg: true, ..Unit::new(s.start, s.end, &s.surface, read) });
+            half = spelled.then_some(s.end);
             covered = s.end;
         }
-        put(&mut text, half, covered, &reading[covered..to]);
-        text
+        let gap = &reading[covered..to];
+        push_unit(units, half, Unit::new(covered, to, gap, gap));
+    }
+
+    /// Groups the units of one flush into log pieces (sekkai M008 SC1): a piece ends
+    /// after a judged segment, before and after an English word, where the keystrokes
+    /// have a clean cut at that reading position; elsewhere the units stay together.
+    /// `ke` is the keystroke position where the flushed keystrokes end.
+    fn pieces(&self, units: Vec<Unit>, ke: usize, trigger: FlushTrigger) -> Vec<FlushPiece> {
+        let mut out = Vec::new();
+        let n = units.len();
+        let mut marks: Option<Vec<(usize, usize)>> = None;
+        let mut ks = units.first().and_then(|u| u.ks).unwrap_or(0);
+        let mut start = 0;
+        for i in 0..n {
+            let end = if i + 1 == n {
+                Some(ke)
+            } else if units[i].seg || units[i].english || units[i + 1].english {
+                let next = &units[i + 1];
+                next.ks.or_else(|| {
+                    let marks = marks.get_or_insert_with(|| self.key_marks());
+                    self.key_at(marks, next.rs)
+                })
+            } else {
+                None
+            };
+            let Some(end) = end else { continue };
+            let group = &units[start..=i];
+            let piece = FlushPiece {
+                surface: group.iter().map(|u| u.text.as_str()).collect(),
+                reading: group.iter().map(|u| u.reading.as_str()).collect(),
+                keys: self.keys.get(ks..end).unwrap_or_default().to_string(),
+                english: group.len() == 1 && group[0].english,
+                trigger,
+            };
+            if !(piece.surface.is_empty() && piece.reading.is_empty() && piece.keys.is_empty()) {
+                out.push(piece);
+            }
+            ks = end.max(ks);
+            start = i + 1;
+        }
+        out
+    }
+
+    /// Every keystroke cut with the reading length before it (romaji there resolved),
+    /// as in [`InputMachine::cover`].
+    fn key_marks(&self) -> Vec<(usize, usize)> {
+        let mut out = vec![(0, self.head.len())];
+        let mut c = Composer::new();
+        for (i, ch) in self.keys.char_indices() {
+            c.push(ch);
+            let mut f = c.clone();
+            f.flush();
+            out.push((i + ch.len_utf8(), self.head.len() + f.kana().len()));
+        }
+        out
+    }
+
+    /// The first clean keystroke cut at the reading position `r`; 0 inside the kana
+    /// that have no keystrokes.
+    fn key_at(&self, marks: &[(usize, usize)], r: usize) -> Option<usize> {
+        if r <= self.head.len() {
+            return Some(0);
+        }
+        marks.iter().filter(|&&(_, rb)| rb == r).map(|&(p, _)| p).find(|&p| self.clean_cut(p) == Some(r))
+    }
+
+    /// The keystroke position where a flush of the reading `[0, end)` ends: where
+    /// [`InputMachine::drop_reading_prefix`] cuts the keystrokes (its carried-over romaji
+    /// included), or the resolved keystrokes when it keeps the rest as kana.
+    fn drop_ke(&self, end: usize) -> usize {
+        if end <= self.head.len() {
+            return 0;
+        }
+        match self.drop_cut(end) {
+            Some(p) => p,
+            None => self.keys.len() - compose(&self.keys).pending().len(),
+        }
+    }
+
+    /// Records the pieces of one flush (sekkai M008 SC1).
+    fn record(&mut self, pieces: Vec<FlushPiece>) {
+        self.events.extend(pieces.into_iter().map(LogEvent::Flush));
     }
 
     /// True when `[start, end)` is an English segment and `surface` is its spelling.
@@ -1765,15 +1950,20 @@ impl InputMachine {
     /// Space after an English word (sekkai M007 E2, E4): everything left of it flushes,
     /// then the word as typed and U+0020; nothing stays. False (and no change) when the
     /// preedit does not end with an English word.
-    fn english_space(&mut self) -> bool {
+    fn english_space(&mut self, trigger: FlushTrigger) -> bool {
         let Some((ks, rs, WordClass::English)) = self.english_tail(self.keys.len()) else { return false };
-        let mut text = self.prefix_text(rs);
-        text.push_str(&self.keys[ks..]);
-        text.push(' ');
-        self.emit(&text);
         let mut c = compose(&self.keys);
         c.flush();
-        self.flushed += self.head.len() + c.kana().len();
+        let full = self.head.len() + c.kana().len();
+        let mut units = Vec::new();
+        self.text_units(&self.reading, 0, rs, None, &mut units);
+        let w = &self.keys[ks..];
+        units.push(Unit { english: true, ks: Some(ks), ..Unit::new(rs, full, &format!("{w} "), w) });
+        let text: String = units.iter().map(|u| u.text.as_str()).collect();
+        let pieces = self.pieces(units, self.keys.len(), trigger);
+        self.emit(&text);
+        self.record(pieces);
+        self.flushed += full;
         self.head.clear();
         self.keys.clear();
         self.segs.clear();
@@ -1800,16 +1990,22 @@ impl InputMachine {
 
     /// The flush up to a period (sekkai M001 SC6): an English word right before the
     /// period flushes as typed, without a space (sekkai M007 E2).
-    fn flush_period(&mut self, end: usize) {
+    fn flush_period(&mut self, end: usize, trigger: FlushTrigger) {
         let Some((ks, ke, rs)) = self.period_english(end) else {
-            self.flush_prefix(end);
+            self.flush_prefix(end, trigger);
             return;
         };
         let at = prev_boundary(&self.reading, end);
-        let mut text = self.prefix_text(rs);
-        text.push_str(&self.keys[ks..ke]);
-        text.push_str(&self.reading[at..end]);
+        let mut units = Vec::new();
+        self.text_units(&self.reading, 0, rs, None, &mut units);
+        let w = &self.keys[ks..ke];
+        units.push(Unit { english: true, ks: Some(ks), ..Unit::new(rs, at, w, w) });
+        let period = &self.reading[at..end];
+        units.push(Unit { ks: Some(ke), ..Unit::new(at, end, period, period) });
+        let text: String = units.iter().map(|u| u.text.as_str()).collect();
+        let pieces = self.pieces(units, self.drop_ke(end), trigger);
         self.emit(&text);
+        self.record(pieces);
         self.cut(end);
     }
 
@@ -1842,7 +2038,24 @@ impl InputMachine {
             self.head.drain(..end);
             return;
         }
+        if let Some(p) = self.drop_cut(end) {
+            let c = compose(&self.keys[..p]);
+            self.head.clear();
+            self.keys = format!("{}{}", c.pending(), &self.keys[p..]);
+            return;
+        }
         let at = end - self.head.len();
+        let full = compose(&self.keys);
+        self.head = full.kana()[at..].to_string();
+        self.keys = full.pending().to_string();
+    }
+
+    /// The keystroke cut of [`InputMachine::drop_reading_prefix`] for `end` past the
+    /// kana without keystrokes: the shortest prefix whose kana is exactly the flushed
+    /// reading and whose unresolved romaji, carried over, keeps the rest. `None` when no
+    /// keystroke prefix ends there.
+    fn drop_cut(&self, end: usize) -> Option<usize> {
+        let at = end.checked_sub(self.head.len())?;
         let full = compose(&self.keys);
         let rest_kana = &full.kana()[at..];
         let target = &full.kana()[..at];
@@ -1855,13 +2068,35 @@ impl InputMachine {
             let keys = format!("{}{}", c.pending(), &self.keys[p..]);
             let r = compose(&keys);
             if r.kana() == rest_kana && r.pending() == full.pending() {
-                self.head.clear();
-                self.keys = keys;
-                return;
+                return Some(p);
             }
         }
-        self.head = rest_kana.to_string();
-        self.keys = full.pending().to_string();
+        None
+    }
+}
+
+/// Appends `u`; when `half` is at its start and its text starts with [`SPACE`], that
+/// space becomes U+0020 at the end of the unit before (with the space's reading), as
+/// the flushed text always had it.
+fn push_unit(units: &mut Vec<Unit>, half: Option<usize>, mut u: Unit) {
+    if half == Some(u.rs)
+        && let Some(rest) = u.text.strip_prefix(SPACE).map(str::to_string)
+    {
+        match units.last_mut() {
+            Some(prev) => {
+                prev.text.push(' ');
+                if let Some(r) = u.reading.strip_prefix(SPACE).map(str::to_string) {
+                    prev.re += SPACE.len_utf8();
+                    u.rs += SPACE.len_utf8();
+                    u.reading = r;
+                }
+                u.text = rest;
+            }
+            None => u.text = format!(" {rest}"),
+        }
+    }
+    if !u.text.is_empty() || u.rs < u.re {
+        units.push(u);
     }
 }
 
