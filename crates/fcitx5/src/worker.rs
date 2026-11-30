@@ -13,6 +13,10 @@
 //! judging; the worker thread then swaps the judges between two jobs and
 //! advances the [`epoch`](JudgeWorker::epoch). A load that fails or panics
 //! leaves the current judge in place.
+//!
+//! The judge is asked with [`Judge::judge_spelled`] and the ticket's English
+//! spellings ([`JudgeTicket::spellings`], sekkai M007 SC2/SC3), so the
+//! English segments are judged with their typed spelling as a candidate.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -198,7 +202,7 @@ fn run(mut judge: BoxedJudge, q: &Queue) {
             continue;
         }
         let Some(job) = job else { continue };
-        let result = catch_unwind(AssertUnwindSafe(|| judge.judge(&job.ticket.request())));
+        let result = catch_unwind(AssertUnwindSafe(|| judge.judge_spelled(&job.ticket.request(), &job.ticket.spellings)));
         if let Ok(Ok(resp)) = result {
             (job.done)(job.ticket, resp);
         }

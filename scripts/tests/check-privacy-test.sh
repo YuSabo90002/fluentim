@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11、M005 N4、M006 E13）。
+# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11、M005 N4、M006 E13、M007 SC4・E11・N1・N2）。
 #
 # リポジトリの外（mktemp -d）に、いまの作業ツリーの追跡ファイルと、未追跡で無視されていない
 # ファイル（git ls-files --cached --others --exclude-standard。未コミットの台本も写る）を写し、
@@ -69,6 +69,9 @@ add_dict() { mkdir -p assets && printf 'dummy\n' > assets/system.dict; }
 add_unnamed_tsv() { printf 'よみ\t表記\n' > crates/engine/src/unnamed.tsv; }
 add_tcpstream() { printf '\nfn _leak() { let _ = std::mem::size_of::<TcpStream>(); }\n' >> crates/input/src/lib.rs; }
 add_zenz_reranker() { printf '\nfn _rerank(_: Option<&ZenzReranker>) {}\n' >> crates/fcitx5/src/lib.rs; }
+# sekkai M007 SC4・E11・N1・N2: 判別の経路に補正と、打った語を覚える口を足す。
+add_correct_with_gain() { printf '\nfn _fix(w: &str) -> String { correct_with_gain(w) }\n' >> crates/input/src/lib.rs; }
+add_note_typed_word() { printf '\nfn _learn(w: &str) { note_typed_word(w); }\n' >> crates/input/src/lib.rs; }
 add_fs_write() { printf '\nfn _save(t: &str) { let _ = std::fs::write("typed.txt", t); }\n' >> crates/fcitx5/src/lib.rs; }
 add_file_create() { printf '\nfn _save() { let _ = std::fs::File::create("typed.txt"); }\n' >> crates/input/src/lib.rs; }
 add_open_options() { printf '\nfn _save() { let _ = std::fs::OpenOptions::new().append(true).open("typed.txt"); }\n' >> crates/rule/src/lib.rs; }
@@ -143,6 +146,8 @@ run_case '名指しにない *.tsv を足す' fail 'NG index:' add_unnamed_tsv
 run_case 'crates/input/src に TcpStream の行を足す' fail 'NG code:' add_tcpstream
 run_case 'crates/fcitx5/src に ZenzReranker の行を足す' fail 'NG code:' add_zenz_reranker
 run_case 'crates/engine/src/simeji.rs を戻す' fail 'NG index:' restore_simeji
+run_case 'crates/input/src に correct_with_gain の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートに禁止の部分' add_correct_with_gain
+run_case 'crates/input/src に note_typed_word の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートに禁止の部分' add_note_typed_word
 run_case 'crates/fcitx5/src に fs::write の行を足す' fail 'NG code:' add_fs_write
 run_case 'crates/input/src に File::create の行を足す' fail 'NG code:' add_file_create
 run_case 'crates/rule/src に OpenOptions の行を足す' fail 'NG code:' add_open_options

@@ -81,6 +81,15 @@ pub struct Response {
 pub trait Judge {
     fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response>;
     fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>>;
+
+    /// [`Judge::judge`] with English spellings as candidates of their spans of
+    /// `req.reading` (byte ranges on character boundaries, ascending, non-overlapping;
+    /// ASCII surfaces as typed). Empty `spellings` means the same as `judge`. The
+    /// default ignores `spellings`, so other implementations keep their behavior.
+    fn judge_spelled(&mut self, req: &Request<'_>, spellings: &[SpanCandidate]) -> anyhow::Result<Response> {
+        let _ = spellings;
+        self.judge(req)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,15 +234,40 @@ impl Engine {
         out
     }
 
-    /// Judges one reading: convert, filter by the decided spans, score the filtered
-    /// n-best to fix the zenz top, insert segment candidates into that top, and score the
-    /// union (same prompt) for the values.
+    /// Candidates with a spelling written into its span (sekkai M007 E6): the filtered
+    /// candidates holding the span as one segment get the spelling in that segment; for a
+    /// spelling no candidate holds as one segment, the reading is converted with the
+    /// span's two ends as extra boundaries and the span's segments become the spelling.
+    fn spelled_cands(
+        &mut self,
+        reading: &str,
+        boundaries: &[usize],
+        decided: &[SpanCandidate],
+        first: &[Cand],
+        spellings: &[SpanCandidate],
+    ) -> Vec<Cand> {
+        let base = self.opts.nbest;
+        let (mut out, missing) = logic::spelled(first, spellings, base);
+        for k in missing {
+            let sp = &spellings[k];
+            let b = logic::boundaries_with(boundaries, sp);
+            let conv = self.convert(reading, &b, self.opts.nbest);
+            let kept = logic::constrain(&conv, decided, reading).cands;
+            out.extend(kept.iter().filter_map(|c| logic::splice_spelling(c, sp, base + c.rank)));
+        }
+        out
+    }
+
+    /// Judges one reading: convert, filter by the decided spans, add the spelled
+    /// candidates (none when `spellings` is empty), score them to fix the zenz top, insert
+    /// segment candidates into that top, and score the union (same prompt) for the values.
     fn decide(
         &mut self,
         left_context: &str,
         reading: &str,
         boundaries: &[usize],
         decided: &[SpanCandidate],
+        spellings: &[SpanCandidate],
     ) -> Decision {
         let nbest = self.convert(reading, boundaries, self.opts.nbest);
         let draft = nbest[0].clone();
@@ -243,7 +277,11 @@ impl Engine {
         }
         let prompt = Zenz::prompt(reading, left_context);
 
-        let first = constrained.cands;
+        let mut first = constrained.cands;
+        if !spellings.is_empty() {
+            let extra = self.spelled_cands(reading, boundaries, decided, &first, spellings);
+            first = logic::union_dedup(first, extra);
+        }
         let surfaces: Vec<String> = first.iter().map(Cand::surface).collect();
         let s1 = self.score(&prompt, &surfaces);
         let top1 = logic::pick_top_cands(&first, &s1).unwrap_or(0);
@@ -317,8 +355,10 @@ fn to_cand(conv: &Conversion, rank: usize) -> Option<Cand> {
     Some(Cand { segs, words, rank })
 }
 
-impl Judge for Engine {
-    fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
+impl Engine {
+    /// The judgment of [`Judge::judge`] with `spellings` (already checked) as extra
+    /// candidates; empty `spellings` is exactly `judge`.
+    fn judge_with(&mut self, req: &Request<'_>, spellings: &[SpanCandidate]) -> anyhow::Result<Response> {
         let t0 = Instant::now();
         let reading = req.reading;
         if let Some(c) = req.cut {
@@ -338,9 +378,10 @@ impl Judge for Engine {
             });
         }
         let (boundaries, decided) = logic::fixed_layout(req.fixed, reading)?;
+        let spellings = logic::usable_spellings(spellings, &boundaries, &decided);
 
         // Full reading first: its zenz top fixes the segments and so the cuts.
-        let full = self.decide(req.left_context, reading, &boundaries, &decided);
+        let full = self.decide(req.left_context, reading, &boundaries, &decided, &spellings);
         let top = full.cands[full.top].clone();
         let mask = logic::decided_mask(&top.segs, &decided);
         let judged: Vec<bool> = mask.iter().map(|d| !d).collect();
@@ -358,7 +399,8 @@ impl Judge for Engine {
                 continue;
             }
             let (b, d) = logic::truncate_layout(&boundaries, &decided, cut);
-            let dec = self.decide(req.left_context, &reading[..cut], &b, &d);
+            let sp = logic::truncate_spellings(&spellings, cut);
+            let dec = self.decide(req.left_context, &reading[..cut], &b, &d, &sp);
             let k = decisions.len();
             let tsegs = &dec.cands[dec.top].segs;
             for i in members {
@@ -439,6 +481,21 @@ impl Judge for Engine {
             memo: self.memo_on,
             elapsed,
         })
+    }
+}
+
+impl Judge for Engine {
+    fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
+        self.judge_with(req, &[])
+    }
+
+    /// Each spelling becomes a candidate of its span, scored by zenz with the other
+    /// candidates; it reaches the `candidates` of the segments overlapping its span.
+    /// Spellings overlapping a decided span or crossing a fixed boundary are not used.
+    /// Malformed spans are an error.
+    fn judge_spelled(&mut self, req: &Request<'_>, spellings: &[SpanCandidate]) -> anyhow::Result<Response> {
+        logic::check_spellings(req.reading, spellings)?;
+        self.judge_with(req, spellings)
     }
 
     fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>> {

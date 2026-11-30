@@ -43,10 +43,18 @@ fn unfinished_romaji_is_not_judged() {
 }
 
 /// sekkai M001 E8: on a focus change and on Enter, a trailing `n` becomes ん and other
-/// unfinished letters are flushed as typed.
+/// unfinished letters are flushed as typed. sekkai M007 E1, E2 (INTENT Corrections C5):
+/// on Enter a short run with letters left (`kak`, `kaky`: at most 2 kana read before
+/// the first leftover letter) is an English word and flushes whole as typed.
 #[test]
 fn unfinished_romaji_is_flushed_not_lost() {
-    for (keys, want) in [("kan", "かん"), ("kak", "かk"), ("kaky", "かky"), ("n", "ん"), ("ky", "ky")] {
+    for (keys, want, enter) in [
+        ("kan", "かん", "かん"),
+        ("kak", "かk", "kak"),
+        ("kaky", "かky", "kaky"),
+        ("n", "ん", "ん"),
+        ("ky", "ky", "ky"),
+    ] {
         let mut m = machine();
         type_keys(&mut m, keys);
         m.commit_all();
@@ -56,7 +64,7 @@ fn unfinished_romaji_is_flushed_not_lost() {
         let mut m = machine();
         type_keys(&mut m, keys);
         assert!(!m.handle(Key::Enter));
-        assert_eq!(m.take_commit(), want, "Enter {keys}");
+        assert_eq!(m.take_commit(), enter, "Enter {keys}");
         assert!(!m.is_active());
     }
 }

@@ -224,6 +224,57 @@ fn a_failed_judgment_is_dropped_and_input_goes_on() {
     assert_eq!(m.take_commit(), "かなん");
 }
 
+/// sekkai M007 SC2/SC3: the worker judges with `judge_spelled`, and the
+/// ticket's English spellings reach the judge unchanged.
+#[test]
+fn the_ticket_spellings_reach_the_judge_through_judge_spelled() {
+    type Seen = Arc<Mutex<Vec<(String, Vec<SpanCandidate>)>>>;
+    struct Spelled {
+        inner: SlowMock,
+        seen: Seen,
+    }
+    impl Judge for Spelled {
+        fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
+            self.inner.judge(req)
+        }
+        fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>> {
+            self.inner.draft(reading)
+        }
+        fn judge_spelled(&mut self, req: &Request<'_>, spellings: &[SpanCandidate]) -> anyhow::Result<Response> {
+            self.seen.lock().unwrap().push((req.reading.to_string(), spellings.to_vec()));
+            self.inner.judge(req)
+        }
+    }
+    let seen = Seen::default();
+    let w = JudgeWorker::new(Spelled { inner: SlowMock::new(&words()), seen: Arc::clone(&seen) });
+    let (tx, rx) = channel();
+
+    // A word readable both ways carries its typed spelling.
+    let mut m = InputMachine::new(RuleConfig::default());
+    type_keys(&mut m, "Made");
+    let ticket = submit(&w, &m, &tx);
+    assert!(!ticket.spellings.is_empty(), "the ticket has an English spelling: {ticket:?}");
+    assert_eq!(ticket.spellings, vec![SpanCandidate { start: 0, end: "まで".len(), surface: "Made".into() }], "typed case");
+    let (t, _) = rx.recv_timeout(TIMEOUT).expect("judgment notified");
+    assert_eq!(t, ticket);
+    {
+        let seen = seen.lock().unwrap();
+        let (reading, spellings) = seen.last().expect("judge_spelled was called");
+        assert_eq!(reading, &ticket.reading);
+        assert_eq!(spellings, &ticket.spellings, "the spellings arrive unchanged");
+    }
+
+    // Without English words the spellings are empty, still via judge_spelled.
+    let mut m = InputMachine::new(RuleConfig::default());
+    type_keys(&mut m, "kyouhaii");
+    let ticket = submit(&w, &m, &tx);
+    assert!(ticket.spellings.is_empty());
+    let _ = rx.recv_timeout(TIMEOUT).expect("judgment notified");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 2, "every judgment goes through judge_spelled");
+    assert_eq!(seen[1], (ticket.reading.clone(), Vec::new()));
+}
+
 /// A mock judge that records which judge (by name) judged which reading.
 struct Named {
     name: &'static str,
