@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11、M005 N4、M006 E13、M007 SC4・E11・N1・N2）。
+# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11、M005 N4、M006 E13、M007 SC4・E11・N1・N2、M008 SC5・N1・N2）。
 #
 # リポジトリの外（mktemp -d）に、いまの作業ツリーの追跡ファイルと、未追跡で無視されていない
 # ファイル（git ls-files --cached --others --exclude-standard。未コミットの台本も写る）を写し、
@@ -112,6 +112,22 @@ cpp_append() {
 add_display_only_list() { cpp_append 'static auto sekkaiList() { return std::make_unique<fcitx::DisplayOnlyCandidateList>(); }'; }
 add_candidate_list_class() { cpp_append 'class SekkaiList : public fcitx::CandidateList {};'; }
 add_user_interface_class() { cpp_append 'class SekkaiPanel final : public fcitx::UserInterface {};'; }
+# sekkai M008 SC5・N1・N2: 入力ログの書き込みは crates/log/src/writer.rs だけ、環境変数は
+# crates/log/src/paths.rs の XDG_STATE_HOME・HOME だけ、製品のコードはログを読み戻さず書き先を選ばない。
+add_log_open_options() { printf '\nfn _save() { let _ = std::fs::OpenOptions::new().append(true).open("typed.jsonl"); }\n' >> crates/log/src/lib.rs; }
+add_log_env_tmpdir() { printf '\nfn _tmp() -> Option<String> { std::env::var("TMPDIR").ok() }\n' >> crates/log/src/writer.rs; }
+add_fcitx5_parse_line() { printf '\nfn _replay(l: &str) { let _ = sekkai_log::parse_line(l); }\n' >> crates/fcitx5/src/lib.rs; }
+add_input_writer_at() { printf '\nfn _elsewhere() { let _ = sekkai_log::Writer::at(std::path::PathBuf::from("/tmp")); }\n' >> crates/input/src/lib.rs; }
+add_input_log_dep() {
+  awk '{ print } /^\[dependencies\]$/ { print "sekkai-log = { path = \"../log\" }" }' crates/input/Cargo.toml > crates/input/Cargo.toml.new
+  mv crates/input/Cargo.toml.new crates/input/Cargo.toml
+  grep -qF 'sekkai-log' crates/input/Cargo.toml || { echo 'check-privacy-test: crates/input/Cargo.toml に [dependencies] がありません' >&2; exit 1; }
+}
+add_comment_log_words() {
+  printf '\n// sekkai_log::parse_line も Writer::at( も serde_json::from_str も使わない\n' >> crates/fcitx5/src/lib.rs
+  printf '\n// OpenOptions と std::env::var("TMPDIR") はここでは使わない\n' >> crates/log/src/lib.rs
+  printf '\n# sekkai-log には依存しない\n' >> crates/input/Cargo.toml
+}
 add_comment_simeji() { printf '\n// simeji は外した（curl も TcpStream も使わない）\n' >> crates/input/src/lib.rs; }
 restore_simeji() { printf 'pub fn simeji_candidates() {}\n' > crates/engine/src/simeji.rs; }
 allowlist_add_row() {
@@ -141,6 +157,12 @@ tsv_allowlist_wildcard() {
 
 run_case '手を加えない写し' pass '' untouched
 run_case 'コメントの行にだけ simeji を足す' pass '' add_comment_simeji
+run_case 'コメントの行にだけ入力ログの語を足す' pass '' add_comment_log_words
+run_case 'crates/log/src/lib.rs に OpenOptions の行を足す' fail 'NG code: crates/log/src の crates/log/src/writer.rs の外に' add_log_open_options
+run_case 'crates/log/src/writer.rs で env::var("TMPDIR") を読む' fail 'NG code: crates/log/src で環境変数を読む所' add_log_env_tmpdir
+run_case 'crates/fcitx5/src に sekkai_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートにログの読み戻し' add_fcitx5_parse_line
+run_case 'crates/input/src に Writer::at( の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートにログの読み戻し' add_input_writer_at
+run_case 'crates/input/Cargo.toml に sekkai-log の依存を足す' fail 'NG code: crates/input・crates/rule が sekkai-log に依存' add_input_log_dep
 run_case '*.dict のファイルを追跡に足す' fail 'NG index:' add_dict
 run_case '名指しにない *.tsv を足す' fail 'NG index:' add_unnamed_tsv
 run_case 'crates/input/src に TcpStream の行を足す' fail 'NG code:' add_tcpstream

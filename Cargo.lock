@@ -158,6 +158,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sekkai-log"
+version = "0.8.6"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sekkai-rule"
 version = "0.8.6"
 dependencies = [
@@ -245,6 +254,7 @@ version = "0.8.6"
 dependencies = [
  "anyhow",
  "sekkai-input",
+ "sekkai-log",
  "sekkai-rule",
  "sweet-engine",
 ]

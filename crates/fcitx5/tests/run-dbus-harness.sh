@@ -4,6 +4,9 @@
 # sekkai addon. The desktop's fcitx5 and its settings are not touched: the
 # harness writes config.txt only under the temporary XDG_CONFIG_HOME
 # ($tmp/config/sekkai/config.txt, sekkai M005 SC4), which starts without one.
+# The input log (sekkai M008) goes under the temporary XDG_STATE_HOME
+# ($tmp/state/sekkai/log) and HOME is a temporary directory too, so the
+# author's log directory is never resolved.
 #
 #   crates/fcitx5/tests/run-dbus-harness.sh [package dir, default ./result]
 #
@@ -41,6 +44,12 @@ PROFILE
 # the environment or the user's data directory.
 unset SEKKAI_DICT SEKKAI_ZENZ WAYLAND_DISPLAY DISPLAY
 export XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache"
+mkdir -p "$tmp/home"
+export XDG_STATE_HOME="$tmp/state" HOME="$tmp/home" SEKKAI_HARNESS_TMP="$tmp"
+case "$XDG_STATE_HOME/sekkai/log" in
+    "$tmp"/*) ;;
+    *) echo "run-dbus-harness: the log directory is not under $tmp" >&2; exit 1 ;;
+esac
 export FCITX_ADDON_DIRS="$pkg/lib/fcitx5${FCITX_ADDON_DIRS:+:$FCITX_ADDON_DIRS}"
 export XDG_DATA_DIRS="$pkg/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 

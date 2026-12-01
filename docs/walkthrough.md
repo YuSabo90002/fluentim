@@ -1,9 +1,9 @@
 # sekkai の確認手順書
 
-sekkai が作者の機で動くことを確かめる手順です。M001（暗黙確定の最小の骨組み）から M006（操作体系と表示: 候補表示中・編集モード・強制確定・候補窓・読点の設定）、M007（英日の判別）までを扱います。項目は 2 種類あります。
+sekkai が作者の機で動くことを確かめる手順です。M001（暗黙確定の最小の骨組み）から M006（操作体系と表示: 候補表示中・編集モード・強制確定・候補窓・読点の設定）、M007（英日の判別）、M008（入力ログ）までを扱います。項目は 2 種類あります。
 
 - **機械で確かめる項目**: コマンドの終了コードで合否が決まります（「機械で確かめる部分」）。
-- **人が見て確かめる項目**: 画面を見て判断し、結果を「記録欄」に書きます（「導入」の後半、経路ごとの 4 つの節「text-input-v3（GTK4・Qt 6・Firefox）」「text-input-v1（Chromium）」「IM モジュール」「XIM」、「config.txt」の後半、「候補窓」、「英日の判別」）。作者の機の画面でしか見えないので、エージェントや機械の確認では代わりになりません。
+- **人が見て確かめる項目**: 画面を見て判断し、結果を「記録欄」に書きます（「導入」の後半、経路ごとの 4 つの節「text-input-v3（GTK4・Qt 6・Firefox）」「text-input-v1（Chromium）」「IM モジュール」「XIM」、「config.txt」の後半、「候補窓」、「英日の判別」、「入力ログ」）。作者の機の画面でしか見えないので、エージェントや機械の確認では代わりになりません。
 
 仕様の参照は `sekkai M001 SC3` のように書きます。
 
@@ -508,6 +508,121 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 6. 英単語＋Space・大文字小文字・句点と Enter の場面（上の表の残り）も同じに打ち、結果を記録します。
 7. 結果を記録欄の書式「### YYYY-MM-DD 英日の判別 <経路> <アプリ名>」（`<経路>` は `IM モジュール`、`<アプリ名>` は `mousepad`）で残します。mousepad が機にない、IM モジュールで繋がらないときは、その旨と観察を書きます。両方に読める語が Space の時点で流れてしまう、打鍵が消えるときは `ng` です（`sekkai M007 N4`）。
 
+## 入力ログ
+
+`sekkai M008 SC1`・`SC2`・`SC3`・`E20`。sekkai が入力の事象を手元の置き場（`$XDG_STATE_HOME/sekkai/log/`、既定 `~/.local/state/sekkai/log/`）にだけ記録し、記録してはいけない場面では何も書かず、config.txt の `log = off` で止まることを、作者が導入済みの sekkai で手で見て確かめます。ログの形・記録しない場面・既定の除外リスト・key の意味は README の「入力ログ」の節にあります。
+
+- **機械の確認は記録の代わりになりません**（`sekkai M008 N8`）: 「機械で確かめる部分」の D-Bus の確認（入力ログの場面）と単体テストは補助の証拠です。`sekkai M008 SC1`・`SC2`・`SC3` の証拠は、下の 3 つの小節の手順で作者が記録欄に残した場面ごとの記録です。自動の確認の合格は、この記録の代わりになりません。
+- **ログの中身は記録欄に貼りません**: リポジトリは公開です。記録欄に書くのは、件数・権限・行数と大きさと更新時刻の差だけです。ログの行・打った文字列・流した表記は、記録欄にも返答にも貼りません。
+- **前提**: 「導入」の 4. のとおり、`fcitx5 -rd` を端末で動かし、入力メソッドを `sekkai` にしておきます。`nix profile` で入れたときは、次の行で fcitx5 を起動し直します（`FCITX_ADDON_DIRS` を付けないと `sekkai` が読まれません）。
+
+  ```sh
+  export FCITX_ADDON_DIRS="$HOME/.nix-profile/lib/fcitx5:${FCITX_ADDON_DIRS:-}"; export XDG_DATA_DIRS="$HOME/.nix-profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"; fcitx5 -rd
+  ```
+
+  config.txt は消しておくか、既定値だけにします（`log` の key がなければ記録します）。
+- **置き場の見方**: 置き場を見る端末をもう 1 つ開き、次の行で見ます。どの行もログの中身を出しません（`jq -r .kind` は種類の名前だけを出します）。
+
+  ```sh
+  L="${XDG_STATE_HOME:-$HOME/.local/state}/sekkai/log"; F="$L/$(date +%F).jsonl"
+  ls -ld "$L"                                     # 置き場（drwx------ なら 0700）
+  stat -c '%a %n' "$L" "$F"                       # 権限（700 と 600）
+  wc -l < "$F"                                    # 今日のファイルの行数
+  stat -c '%s %Y' "$F"                            # 大きさ（バイト）と更新時刻
+  nix shell nixpkgs#jq -c jq -r .kind "$F" | sort | uniq -c        # 種類ごとの行数
+  nix shell nixpkgs#jq -c jq -r 'select(.kind == "flush" and .english) | "surface_null=\(.surface == null) keys_null=\(.keys == null) chars=\(.chars)"' "$F" | sort | uniq -c   # 英語の flush 行: surface と keys が null か（真偽と文字数だけ）
+  ```
+
+  「打つ前」と「打った後」の 2 回とり、差を記録欄に書きます。置き場がまだないときは `ls -ld` が失敗します（empty の状態）。それも記録欄に書きます。
+- **確認に使う文**: 作った中立の文だけを打ちます（ほかの私的な文は打ちません）。
+
+| 名前 | 打鍵列 | 使う場面 |
+|------|--------|----------|
+| 短い文＋Enter | `amegafuru` の後に Enter | 流した文節（`flush`）と Enter の区切り（`boundary`） |
+| 選び直し | `kyouha` を打ち、`Ctrl+J` で 2 番目以降の候補に移ってから `Ctrl+K` | 選び直し（`reselect`） |
+| 編集モード | `amegafuru.` の後に BackSpace、続けて `Enter`（編集モードを抜ける）。もう一度 `amegafuru.` の後に BackSpace と `Esc` | 編集モードの出入り（`edit`） |
+| 英単語＋Space | `kyouhatest` の後に Space | 英語の語は文字数だけ（`flush` の `surface`・`keys` が null） |
+| 流した直後の BackSpace | `amegafuru` の後に Enter、続けて BackSpace を 2 回 | 素通りの BackSpace（`backspace`、内容なし） |
+
+### 記録の確認（GNOME Text Editor）
+
+`sekkai M008 SC1`。記録する場面です。Hyprland のネイティブ Wayland の GNOME Text Editor（text-input-v3。作者の機ではアプリ名 `org.gnome.TextEditor`）で打ちます。
+
+1. **打つ前**: 上の「置き場の見方」の行で、置き場の権限（`ls -ld`）と今日のファイルの行数（`wc -l`）を見て、記録欄に書きます（ないときは「なし」）。
+2. **起動の行**: `GTK_IM_MODULE` と `QT_IM_MODULE` を外して起動します。
+
+   ```sh
+   setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE gnome-text-editor
+   # 入っていなければ:
+   setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE nix shell nixpkgs#gnome-text-editor -c gnome-text-editor
+   ```
+
+3. **打つ**: 上の表の文を、短い文＋Enter（日本語の暗黙確定）・選び直し・編集モード・英単語＋Space・流した直後の BackSpace の順に打ちます。
+4. **見えるはずのもの**（success）:
+   - 置き場が 0700（`drwx------`）、今日の地方時の日付の `YYYY-MM-DD.jsonl` が 0600 である（`stat -c '%a %n'` で `700` と `600`）。置き場がなかったときは、最初に流した文節で作られる。
+   - 種類ごとの行数（`jq -r .kind | sort | uniq -c`）に、`boundary`・`flush`・`reselect`・`edit`・`backspace` がそれぞれ 1 以上ある。
+   - 英単語の `flush` 行は `surface` と `keys` が `null` で、`chars` が文字数（`test ` なら 5）だけ残る（`sekkai M008 E12`）。
+   - 打っている間、preedit に残っている打鍵はまだ書かれず、流れた文節と区切りの行だけが増える（loading）。英単語は流すまで何も書かれない。
+5. **error の場面（任意）**: 置き場を `chmod 755` にして 1 文を打つと、行数が増えず、`fcitx5 -rd` の端末に `sekkai: 入力ログ:` で始まる警告が 1 回だけ出る（打った内容を含まない）。見たら `chmod 700` に戻します（`sekkai M008 E3`）。戻すと次の事象から書き込みが再開します。警告は fcitx5 の 1 回の起動の間に 1 回だけで、2 回目からは出ません。
+6. **リポジトリ**: 両方のリポジトリ（sekkai と tacitype の checkout）で、次の行に `.jsonl` が増えていないことを見ます（`sekkai M008 SC1`「どちらのリポジトリの中にもできない」）。
+
+   ```sh
+   git -C <sekkai の checkout> status --porcelain --ignored | grep -c '\.jsonl$'
+   git -C <tacitype の checkout> status --porcelain --ignored | grep -c '\.jsonl$'
+   ```
+
+7. 結果（権限・行数の差・種類ごとの件数）を記録欄の書式「### YYYY-MM-DD 入力ログ <場面>」（`<場面>` は `記録する GNOME Text Editor`）で残します。GNOME Text Editor が繋がらない・機にないときは、その旨と観察を書きます（黙って省きません。最終レビューで `NEEDS-USER` として裁定します）。
+
+### 記録しない場面
+
+`sekkai M008 SC3`・`E8`・`E10`・`E11`・`E20`・`N3`。パスワード欄・除外リストの端末・XIM のアプリで打っても、今日のファイルの行数も大きさも更新時刻も変わらないことを見ます。各場面で、打つ前と打った後に `wc -l < "$F"` と `stat -c '%s %Y' "$F"` をとります（打った後は、念のため別の窓にフォーカスを移さずにとります。フォーカスを記録する欄へ移すとその欄の区切りが書かれます）。
+
+1. **Firefox のパスワード欄**（`Password` の欄）: パスワード欄だけのページを開き、欄をクリックして「短い文＋Enter」を打ちます。fcitx5 はパスワード欄で入力メソッドを切り替えることがあり、そのときは英字がそのまま入ります。どちらでも、ログの行数と大きさが変わらないことを見ます。
+
+   ```sh
+   setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE MOZ_ENABLE_WAYLAND=1 firefox --new-instance --profile "$(mktemp -d)" "data:text/html,<input type=password size=40>"
+   # 入っていなければ:
+   setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE MOZ_ENABLE_WAYLAND=1 nix shell nixpkgs#firefox -c firefox --new-instance --profile "$(mktemp -d)" "data:text/html,<input type=password size=40>"
+   ```
+
+2. **除外リストの端末**（Alacritty。作者の機ではアプリ名 `Alacritty`）: シェルの行で「短い文＋Enter」を打ちます（シェルがコマンドとして読むので、Enter の前に `Ctrl+U` で行を消してもかまいません）。
+
+   ```sh
+   setsid -f alacritty
+   # 入っていなければ:
+   setsid -f nix shell nixpkgs#alacritty -c alacritty
+   ```
+
+3. **XIM の xterm**: 「XIM」の節と同じ行で起動し、「短い文＋Enter」を打ちます。xterm は除外リストにも入っているので、XIM と除外リストの両方で記録しない場面です。
+
+   ```sh
+   setsid -f env XMODIFIERS=@im=fcitx LC_CTYPE=ja_JP.UTF-8 xterm -fa 'Noto Sans Mono CJK JP' -fs 12
+   # 入っていなければ:
+   setsid -f env XMODIFIERS=@im=fcitx LC_CTYPE=ja_JP.UTF-8 nix shell nixpkgs#xterm -c xterm -fa 'Noto Sans Mono CJK JP' -fs 12
+   ```
+
+   on-the-spot を試すとき（「XIM」の節の任意の手順で `UseOnTheSpot=True` にしたとき）は次の行です。
+
+   ```sh
+   setsid -f env XMODIFIERS=@im=fcitx LC_CTYPE=ja_JP.UTF-8 nix shell nixpkgs#xterm -c xterm -fa 'Noto Sans Mono CJK JP' -fs 12 -xrm 'XTerm*preeditType: OnTheSpot'
+   ```
+
+4. **見えるはずのもの**: どの場面でも、打つ前と後で今日のファイルの行数・大きさ・更新時刻が変わらず、置き場に新しいファイルが増えない。両方のリポジトリに `.jsonl` が増えない（上の 6. の行）。
+5. **D-Bus の自動確認で確かめる場面**（`sekkai M008 E20`）: アプリ名の分からない場面（空のアプリ名）・`Sensitive` だけの欄・`Disable` の欄・打っている途中で欄の種類が変わる場面（普通の欄からパスワード欄へ、また普通の欄へ）は、作者の機のアプリでは作りにくいので、「機械で確かめる部分」の `run-dbus-harness.sh` の入力ログの場面で確かめます。手で見る場面は上の 1.〜3. です。
+6. 結果を場面ごとに記録欄の書式「### YYYY-MM-DD 入力ログ <場面>」（`<場面>` は `記録しない Firefox のパスワード欄`・`記録しない Alacritty`・`記録しない XIM xterm`）で残します。行数か大きさが 1 つでも増えたら `ng` です（`sekkai M008 N3`）。アプリが機にない・繋がらないときは、その旨と観察を書きます。
+
+### config.txt の log
+
+`sekkai M008 SC2`・`E6`・`E7`・`N4`。`log = off` で記録が止まり、既存のログが消えも変わりもしないことを見ます。GNOME Text Editor（上の起動の行）で打ちます。
+
+1. **打つ前**: 今日のファイルの `wc -l < "$F"` と `stat -c '%s %Y %a' "$F"`（大きさ・更新時刻・権限）を記録欄に書きます。
+2. **止める**: config.txt（`${XDG_CONFIG_HOME:-$HOME/.config}/sekkai/config.txt`）に `log = off` を書いて保存し、GNOME Text Editor で 1 キー押します。`fcitx5 -rd` の端末に、`log = off` を含む設定の 1 行（`sekkai: config: … log = off, …`）が出ることを見ます。再読込は保存の後の次のキーで起き、そのキーから新しい値で決まります（`sekkai M008 E7`）。保存してからそのキーまでの間も、どの欄の事象も書きません。
+3. **打つ**: 「短い文＋Enter」と「流した直後の BackSpace」を打ち、別の窓へフォーカスを移して戻ります。1. の値（行数・大きさ・更新時刻・権限）がどれも変わらないことを見ます（`sekkai M008 E6`・`N4`）。置き場の前の日のファイルも消えず変わりません（`ls -l "$L"` を前後で比べる）。
+4. **戻す**: `log = on` に戻して保存し、1 キー押してから「短い文＋Enter」を打ちます。同じ日のファイルに追記が続き（行数と大きさが増え、前の行はそのまま）、権限が 600 のままであることを見ます。`log = false` を書くと同じに止まり、`log = true` で同じに戻ることも見ます。
+5. **不正な値**: `log = maybe` を書いて保存し、1 キー押します。fcitx5 のログに `config.txt:` と `log` を含む警告が 1 行出て（例 `sekkai: config.txt:1: key "log" の値が不正なので既定値 on にしました: on・off・true・false のどれかでなければなりません（"maybe"）`。打った内容は出ません）、`log = on` として記録が続くことを見ます。
+6. **除外リストの見え方**: `log_exclude = signal` を書いて保存し、1 キー押します。設定の 1 行の `log_exclude = …` に、既定の除外リスト（`foot,footclient,…,proton-pass`）の後ろに `signal` が足された全体がカンマ区切りで出ることを見ます。既定の名前は消せません（`sekkai M008 E11`）。
+7. 結果（書いた値・行数と大きさと更新時刻と権限の前後・警告の有無）を記録欄の書式「### YYYY-MM-DD 入力ログ <場面>」（`<場面>` は `config.txt`）で残します。終わったら config.txt を元に戻します。
+
 ## 機械で確かめる部分
 
 devShell の中で動かします。D-Bus の確認は、私的な D-Bus と私的な fcitx5 だけを使います。作者のデスクトップの fcitx5 と設定には触れません。Wayland と X11 の表示も要りません。
@@ -557,11 +672,19 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
   - `kyouhatest.` の後の `a` で、確定文字列が `test。` で終わる（空白なし）。`kyouhatest` の後の Enter は食べられず、確定文字列が `test` で終わり（空白なし）、preedit が空。
   - `made` ＋Space で、Space は食べられ、確定文字列は増えず、preedit は `made` か英字のない表記で始まり全角の空白で終わる。右の文脈 `ikimasu` と Enter で全部が流れ、確定文字列が `made ` で始まるか、英字がなく全角の空白を含む（打鍵の英字が英字か仮名で残る）。保留中の表記と流れた表記（英字か仮名か）は `finding:` に出ます。
   - `Made` で `Ctrl+J` を押すと、候補に打鍵のとおりの `Made` がある。
+- 入力ログの場面（`sekkai M008 SC1`・`SC2`・`SC3`・`E5`〜`E12`・`E19`・`E20`）。私的な fcitx5 の `XDG_STATE_HOME` と `HOME` は一時ディレクトリで、ログ置き場がその下にあることを最初に確かめます。作者の `~/.local/state/sekkai/log` には触れません。
+  - 記録する: 打鍵・Enter・選び直し・preedit が空のときの BackSpace で、置き場が 0700、日ごとのファイルが 0600 で、`boundary`・`flush`・`reselect`・`backspace` の行ができ、どの行も `v`・`t`・`ctx`・`kind` を持ち、流した文節をつないだものが確定文字列と同じ。
+  - preedit が空のときのフォーカスの移動: `focus` の区切りが 1 行だけ書かれ、何も流れない（`sekkai M008 E5`）。
+  - 記録しない capability とアプリ名: `Password` だけ・`Sensitive` だけ・`Terminal`・`Disable` の欄、除外リストのアプリ（`kitty` など）、アプリ名の分からない場面で打っても、置き場のファイルが増えず大きくならない。`log_unknown_apps = on` ではアプリ名の分からない場面も記録する（`sekkai M008 E8`・`E10`・`E11`）。
+  - 欄の種類が途中で変わる: 打っている途中でパスワード欄に変わると何も書かれず、普通の欄に戻ると `gate` の区切りが先に書かれ、戻った後に打った分だけが書かれる（`sekkai M008 E9`・`N3`）。
+  - `log = off`: 次のキーから記録が止まり、置き場のファイルの名前・中身・大きさ・更新時刻・権限が変わらない。`log = on` に戻すと同じ日のファイルに追記され、前の中身が残る（`sekkai M008 E6`・`E7`）。
+  - IME がオフ: 文字も Ctrl 付きのキーも記録されず、`ime_off` の区切りだけが書かれる（`sekkai M008 E19`）。
+  - 英単語＋Space: 英語の文節が 1 行で、`surface`・`reading`・`keys` が null、`chars` だけが残る（`sekkai M008 E12`）。
 - 書式の検査（最後の 1 回）は、上の編集モード・強制確定・読点・長い文・英日の判別の場面の preedit の更新も対象にします（`sekkai M006 E14` の D-Bus の側）。
 
 長い文で自動で流れた回数と、打鍵から preedit の更新が止まるまでの時間、候補の数と巡回で見えた範囲の数、編集モードで先頭まで食べられた左矢印の数、Ctrl+K で確定した文字数、長い文の文字数とバイト数は、合否にせず `finding:` の行に出ます。
 
-**機械の確認は、手で見る確認の代わりになりません**（`sekkai M006 N6`）。D-Bus の確認は私的な fcitx5 の D-Bus の口だけを通り、Wayland（text-input-v3・text-input-v1）・IM モジュール・XIM の経路も、アプリが下線や強調をどう描くかも通りません。人が見て確かめる項目は、上の「導入」の 2.〜6.、経路ごとの 4 つの節「text-input-v3（GTK4・Qt 6・Firefox）」「text-input-v1（Chromium）」「IM モジュール」「XIM」、「config.txt」の「作者が導入済みの sekkai で確かめる手順」、「候補窓」の 2.〜6. 、「英日の判別」の 2 つの小節です。英日の判別の D-Bus の場面と単体テストの合格も、`sekkai M007 SC2`・`SC3` の記録欄の記録の代わりになりません（`sekkai M007 N5`）。
+**機械の確認は、手で見る確認の代わりになりません**（`sekkai M006 N6`）。D-Bus の確認は私的な fcitx5 の D-Bus の口だけを通り、Wayland（text-input-v3・text-input-v1）・IM モジュール・XIM の経路も、アプリが下線や強調をどう描くかも通りません。人が見て確かめる項目は、上の「導入」の 2.〜6.、「入力ログ」の 3 つの小節、経路ごとの 4 つの節「text-input-v3（GTK4・Qt 6・Firefox）」「text-input-v1（Chromium）」「IM モジュール」「XIM」、「config.txt」の「作者が導入済みの sekkai で確かめる手順」、「候補窓」の 2.〜6. 、「英日の判別」の 2 つの小節です。英日の判別の D-Bus の場面と単体テストの合格も、`sekkai M007 SC2`・`SC3` の記録欄の記録の代わりになりません（`sekkai M007 N5`）。入力ログの D-Bus の場面と単体テストの合格も、`sekkai M008 SC1`・`SC2`・`SC3` の記録欄の記録（「入力ログ」の 3 つの小節）の代わりになりません（`sekkai M008 N8`）。
 
 ## よくある失敗
 
@@ -693,4 +816,28 @@ config.txt の確認（「config.txt」の「作者が導入済みの sekkai で
 | 本文に入った英字の部分 | 英字の部分だけの写し（例 `test `・`GitHub `） |
 | 打鍵の英字が失われない（N4） | ok / ng |
 | 気づいた点 | |
+```
+
+入力ログの確認（「入力ログ」の 3 つの小節）は、場面ごとに下の書式の表を 1 つ足します。見出しの `<場面>` は `記録する GNOME Text Editor`・`記録しない Firefox のパスワード欄`・`記録しない Alacritty`・`記録しない XIM xterm`・`config.txt` のどれかです。**ログの行の中身・打った文字列・流した表記は貼りません**（リポジトリは公開です。件数・権限・行数と大きさと更新時刻の差だけを書きます）。下の起動の行は、作者が最終レビューの前に自分の機で 1 回走らせ、実際に使った行を残します。`ok` 以外の行と、表を足せなかった場面は、最終レビューで `NEEDS-USER` として裁定します。この表が `sekkai M008 SC1`（記録する）・`SC3`（記録しない）・`SC2`（config.txt）の証拠で、D-Bus の確認と単体テストの合格はこの代わりになりません（`sekkai M008 N8`）。
+
+```markdown
+### YYYY-MM-DD 入力ログ <場面>
+
+| 項目 | 内容 |
+|------|------|
+| sekkai の commit | `git rev-parse HEAD` の値 |
+| 環境の版 | NixOS の版 / Hyprland の版 / fcitx5 の版（`fcitx5 --version`） |
+| アプリ名と版 | 例 GNOME Text Editor 47.x、Firefox 13x、Alacritty 0.1x、xterm 39x |
+| 起動の行 | 実際に使った行の写し（最終レビューの前に 1 回走らせたもの） |
+| 繋がった方式 | text-input-v3 / XIM（over-the-spot など） / 入力メソッドが切り替わった（英字がそのまま入った） |
+| 場面 | 記録する / 記録しない（理由: パスワード欄・除外リスト・XIM） / config.txt（書いた値） |
+| 結果 | ok / ng |
+| 置き場とファイルの権限 | `stat -c '%a %n'` の数字だけ（例 700・600） |
+| 打つ前の行数・大きさ・更新時刻 | `wc -l`・`stat -c '%s %Y'` の数字 |
+| 打った後の行数・大きさ・更新時刻 | 同じ（記録しない場面と `log = off` では前と同じはず） |
+| 種類ごとの件数（記録する場面） | `boundary` n / `flush` n / `reselect` n / `edit` n / `backspace` n（件数だけ） |
+| 英単語の `flush` 行の `surface`・`keys` が null か（記録する場面） | ok / ng / 対象外 |
+| 警告の有無（config.txt・権限） | 出た（`sekkai: 入力ログ:` か `config.txt:` の行が出た回数だけ。打った内容が含まれていないか） / 出ない |
+| 両方のリポジトリに `.jsonl` が増えない | ok / ng |
+| 気づいた点 | （ログの中身・打った文字列は書かない） |
 ```

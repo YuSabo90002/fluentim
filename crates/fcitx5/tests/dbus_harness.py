@@ -48,7 +48,21 @@ or kept, and the typed letters surviving as letters or kana; whether `made`
 flushes as letters or kana depends on the model and is printed as a finding.
 They support, and do not replace, the walkthrough by hand recorded per path
 (sekkai M007 N5).
+
+sekkai M008 adds the input log scenes (SC1, SC2, SC3, E5〜E12, E19, E20). The log
+directory is `$XDG_STATE_HOME/sekkai/log` with the temporary XDG_STATE_HOME set by
+run-dbus-harness.sh (never the author's). The scenes record with the harness's
+application, focus out with an empty preedit, keep nothing for password,
+sensitive, terminal and disabled fields, excluded and unknown applications,
+change a field's kind while typing, turn `log` off and on, type with the IME off
+and flush an English word. Their pass/fail checks look at the kinds, counts,
+modes and bytes of the log and at the flushed text being what was committed,
+never at the model's words. XIM cannot be made over D-Bus and is left to the
+walkthrough by hand.
 """
+
+import json
+import stat
 
 import os
 import re
@@ -270,8 +284,13 @@ for line in log.splitlines():
 DEFAULT_LINE = ("sekkai: config: threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, "
                 "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, "
                 "zenz_model = xsmall")
-check("no config.txt: one line of the defaults", [l for l in log_lines() if l.startswith("sekkai: config")],
-      [DEFAULT_LINE])
+# sekkai M008: the input log keys follow, the exclusion list last.
+LOG_DEFAULTS = ", log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
+config_seen = [l for l in log_lines() if l.startswith("sekkai: config")]
+check("no config.txt: one line of the defaults",
+      len(config_seen) == 1 and config_seen[0].startswith(DEFAULT_LINE + LOG_DEFAULTS)
+      and all(f",{name}," in config_seen[0] or config_seen[0].endswith(f",{name}") for name in ("kitty", "keepassxc")),
+      True)
 
 # (2) sekkai M001 E7: with no preedit, Space, Return and BackSpace go to the app.
 for name in ("space", "Return", "BackSpace"):
@@ -883,6 +902,292 @@ check("small: everything typed is committed, no romaji left",
       state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
 print(f"     finding: small loaded {'before' if typed_before else 'after'} the 9 quick keys; "
       f"committed {state['commit']!r}")
+
+# --- input log (sekkai M008 SC1, SC2, SC3) --------------------------------------
+
+STATE = os.environ["XDG_STATE_HOME"]
+LOGDIR = os.path.join(STATE, "sekkai", "log")
+PASSWORD = 1 << 3
+TERMINAL = 1 << 32
+SENSITIVE = 1 << 36
+DISABLE = 1 << 40
+BASE_CAPS = PREEDIT | FORMATTED_PREEDIT | CLIENT_SIDE_INPUT_PANEL
+MUHENKAN = 0xFF22
+KANJI = 0xFF21
+
+check("log: the log directory is under the temporary XDG_STATE_HOME",
+      os.path.realpath(LOGDIR).startswith(os.path.realpath(STATE) + os.sep)
+      and os.environ.get("SEKKAI_HARNESS_TMP", "") != "" and os.path.realpath(STATE).startswith(
+          os.path.realpath(os.environ["SEKKAI_HARNESS_TMP"]) + os.sep), True)
+
+
+def log_files():
+    try:
+        return sorted(f for f in os.listdir(LOGDIR) if f.endswith(".jsonl"))
+    except FileNotFoundError:
+        return []
+
+
+def log_records():
+    """Every record of every daily file, in file order (a broken line is an error)."""
+    recs = []
+    for name in log_files():
+        with open(os.path.join(LOGDIR, name), encoding="utf-8") as f:
+            for line in f:
+                recs.append(json.loads(line))
+    return recs
+
+
+def log_state():
+    """(name, bytes, size, mtime_ns, mode) of every file in the log directory."""
+    out = []
+    for name in sorted(os.listdir(LOGDIR)) if os.path.isdir(LOGDIR) else []:
+        p = os.path.join(LOGDIR, name)
+        st = os.stat(p)
+        with open(p, "rb") as f:
+            out.append((name, f.read(), st.st_size, st.st_mtime_ns, stat.S_IMODE(st.st_mode)))
+    return out
+
+
+def raw_key(sym, mods=0):
+    eaten = ic.ProcessKeyEvent(dbus.UInt32(sym), dbus.UInt32(0), dbus.UInt32(mods), False, dbus.UInt32(0))
+    ic.ProcessKeyEvent(dbus.UInt32(sym), dbus.UInt32(0), dbus.UInt32(mods), True, dbus.UInt32(0))
+    pump()
+    settle()
+    return bool(eaten)
+
+
+def flushed_text(recs):
+    return "".join(r["surface"] or "" for r in recs if r["kind"] == "flush")
+
+
+# Back to the defaults (and the model in use) for the log scenes.
+write_config("zenz_model = small\n")
+
+# (L1) SC1, E3: typing, Enter, a reselected candidate and a BackSpace passed to
+# the application are recorded in a 0700 directory and a 0600 daily file; the
+# flushed pieces joined are exactly what was committed.
+fresh_focus()
+mark = len(log_records())
+type_text("kyouhaame")
+key("Return", wait=False)
+pump(0.3)
+type_text(SENTENCE)
+key("j", CTRL)
+key("j", CTRL)
+reselected = state["candidate_index"] == 1
+key("k", CTRL)
+key("Return", wait=False)
+pump(0.3)
+check("log: BackSpace with an empty preedit not eaten", key("BackSpace"), False)
+recs = log_records()[mark:]
+kinds = {r["kind"] for r in recs}
+check("log: the directory is 0700", stat.S_IMODE(os.stat(LOGDIR).st_mode), 0o700)
+check("log: every daily file is 0600",
+      [stat.S_IMODE(os.stat(os.path.join(LOGDIR, f)).st_mode) for f in log_files()], [0o600] * len(log_files()))
+check("log: boundary, flush, reselect and backspace lines", sorted(kinds & {"boundary", "flush", "reselect", "backspace"}),
+      ["backspace", "boundary", "flush", "reselect"] if reselected else ["backspace", "boundary", "flush"])
+check("log: one input context", len({r["ctx"] for r in recs}), 1)
+check("log: the flushed pieces joined are what was committed", flushed_text(recs), state["commit"])
+check("log: every line has v, t, ctx and kind",
+      all(r.get("v") == 1 and isinstance(r.get("t"), int) and isinstance(r.get("ctx"), int) and "kind" in r
+          for r in recs), True)
+check("log: Enter boundaries", sum(1 for r in recs if r["kind"] == "boundary" and r["cause"] == "enter"), 2)
+print(f"     finding: log: {len(recs)} line(s) for the scene, kinds {sorted(kinds)}")
+
+# (L2) E5: focus out with an empty preedit records one focus boundary and
+# commits nothing; the commit log is handled as before (the scenes above).
+clear()
+mark = len(log_records())
+ic.FocusOut()
+pump(0.3)
+recs = log_records()[mark:]
+check("log: empty focus out: one focus boundary",
+      [(r["kind"], r.get("cause")) for r in recs if r.get("cause") == "focus"], [("boundary", "focus")])
+check("log: empty focus out: nothing else flushed", [r for r in recs if r["kind"] == "flush"], [])
+check("log: empty focus out: nothing committed", state["commit"], "")
+ic.FocusIn()
+pump(0.2)
+
+
+def other_context(program, caps):
+    """A new input context of `program` with sekkai current. Returns the
+    context, its commits and whether sekkai is the current input method."""
+    args = [("program", program)] if program is not None else []
+    p, _u = im.CreateInputContext(args)
+    o = dbus.Interface(bus.get_object("org.fcitx.Fcitx5", p), "org.fcitx.Fcitx.InputContext1")
+    commits = []
+    o.connect_to_signal("CommitString", lambda t: commits.append(str(t)))
+    # The D-Bus frontend drops flags the client does not declare as supported
+    # (Disable among them).
+    o.SetSupportedCapability(dbus.UInt64(caps | BASE_CAPS))
+    o.SetCapability(dbus.UInt64(caps))
+    o.FocusIn()
+    controller.SetCurrentIM("sekkai")
+    pump(0.3)
+    return o, commits, str(controller.CurrentInputMethod()) == "sekkai"
+
+
+def type_in(o, keys):
+    eaten = True
+    for ch in keys:
+        sym = KEYSYMS.get(ch, ord(ch[0]) if len(ch) == 1 else None)
+        eaten = bool(o.ProcessKeyEvent(dbus.UInt32(sym), dbus.UInt32(0), dbus.UInt32(0), False, dbus.UInt32(0))) and eaten
+        o.ProcessKeyEvent(dbus.UInt32(sym), dbus.UInt32(0), dbus.UInt32(0), True, dbus.UInt32(0))
+        pump()
+        settle()
+    return eaten
+
+
+def unrecorded(name, program, caps):
+    before = log_state()
+    o, commits, current = other_context(program, caps)
+    eaten = type_in(o, "kyouhaame")
+    o.ProcessKeyEvent(dbus.UInt32(KEYSYMS["Return"]), dbus.UInt32(0), dbus.UInt32(0), False, dbus.UInt32(0))
+    o.ProcessKeyEvent(dbus.UInt32(KEYSYMS["Return"]), dbus.UInt32(0), dbus.UInt32(0), True, dbus.UInt32(0))
+    pump(0.3)
+    o.FocusOut()
+    pump(0.3)
+    grown = log_state() != before
+    check(f"log: {name}: no file grows, no new file", grown, False)
+    if grown:
+        added = log_records()
+        print(f"     finding: log: {name}: last kinds {[(r['kind'], r.get('cause'), r.get('trigger')) for r in added[-6:]]}")
+    print(f"     finding: log: {name}: sekkai current {current}, keys eaten {eaten}, {len(commits)} commit(s)")
+    return o
+
+
+# (L3) SC3, E8, E10, E11, N3: nothing is recorded for password, sensitive,
+# terminal and disabled fields, excluded applications and an unknown one. The
+# harness's own context is out of focus first (its focus out is recorded).
+ic.FocusOut()
+pump(0.3)
+for name, program, caps in (
+    ("Password only", "sekkai-harness", BASE_CAPS | PASSWORD),
+    ("Sensitive only", "sekkai-harness", BASE_CAPS | SENSITIVE),
+    ("Terminal", "sekkai-harness", BASE_CAPS | TERMINAL),
+    ("Disable", "sekkai-harness", BASE_CAPS | DISABLE),
+    ("kitty", "kitty", BASE_CAPS),
+    ("/usr/bin/Alacritty", "/usr/bin/Alacritty", BASE_CAPS),
+):
+    unrecorded(name, program, caps).DestroyIC()
+unknown = unrecorded("empty application name", None, BASE_CAPS)
+
+# E10: log_unknown_apps = on records the unknown application (from its next key).
+write_config("zenz_model = small\nlog_unknown_apps = on\n")
+mark = len(log_records())
+unknown.FocusIn()
+controller.SetCurrentIM("sekkai")
+pump(0.3)
+type_in(unknown, "kyouhaame")
+unknown.ProcessKeyEvent(dbus.UInt32(KEYSYMS["Return"]), dbus.UInt32(0), dbus.UInt32(0), False, dbus.UInt32(0))
+unknown.ProcessKeyEvent(dbus.UInt32(KEYSYMS["Return"]), dbus.UInt32(0), dbus.UInt32(0), True, dbus.UInt32(0))
+pump(0.3)
+recs = log_records()[mark:]
+check("log: log_unknown_apps = on: the unknown application is recorded",
+      any(r["kind"] == "flush" for r in recs) and any(r.get("cause") == "enter" for r in recs), True)
+unknown.FocusOut()
+unknown.DestroyIC()
+write_config("zenz_model = small\n")
+ic.FocusIn()
+controller.SetCurrentIM("sekkai")
+pump(0.3)
+
+# (L4) E9, N3: the field becomes a password field while typing; nothing is
+# recorded until it is a normal field again, then a gate boundary and only
+# what is typed after the preedit was emptied.
+fresh_focus()
+type_text("kyouha")
+mark = len(log_records())
+ic.SetCapability(dbus.UInt64(BASE_CAPS | PASSWORD))
+pump(0.2)
+type_text("ame")
+key("Return", wait=False)
+pump(0.3)
+check("log: password while typing: nothing recorded", log_records()[mark:], [])
+type_text("ga")
+held = state["preedit"]
+print(f"     finding: log: password field: sekkai {'kept' if held else 'had no'} preedit when the flag was removed")
+ic.SetCapability(dbus.UInt64(BASE_CAPS))
+pump(0.2)
+clear()
+type_text("furu")
+key("Return", wait=False)
+pump(0.3)
+recs = log_records()[mark:]
+check("log: back to a normal field: the gate boundary first",
+      [(r["kind"], r.get("cause")) for r in recs[:1]], [("boundary", "gate")])
+if held:
+    # The preedit typed in the password field is never flushed into the log.
+    check("log: back to a normal field: no flush before the preedit was empty",
+          [r["kind"] for r in recs], ["boundary", "boundary"])
+else:
+    check("log: back to a normal field: only what was typed after is recorded",
+          flushed_text(recs), state["commit"])
+clear()
+mark = len(log_records())
+type_text("umi")
+key("Return", wait=False)
+pump(0.3)
+recs = log_records()[mark:]
+check("log: back to a normal field: new input is recorded", flushed_text(recs), state["commit"])
+check("log: back to a normal field: new input is non-empty", state["commit"] != "", True)
+
+# (L5) SC2, E6, E7: `log = off` stops recording from the next key; the files
+# keep their bytes, size, mtime and mode; `log = on` appends to the same file.
+fresh_focus()
+write_config("zenz_model = small\nlog = off\n")
+before = log_state()
+type_text("kyouhaame")
+key("Return", wait=False)
+pump(0.3)
+ic.FocusOut()
+pump(0.3)
+ic.FocusIn()
+pump(0.2)
+type_text("ame")
+check("log = off: BackSpace in the preedit eaten", key("BackSpace"), True)
+key("Return", wait=False)
+pump(0.3)
+check("log = off: nothing changes in the log directory", log_state() == before, True)
+write_config("zenz_model = small\nlog = on\n")
+clear()
+type_text("umi")
+key("Return", wait=False)
+pump(0.3)
+after = log_state()
+grown = [(a[0], a[1][:len(b[1])] == b[1] and len(a[1]) > len(b[1])) for a, b in zip(after, before)]
+check("log = on: appended to the same daily file, earlier bytes kept",
+      [n for n, _ in grown] == [b[0] for b in before] and any(g for _, g in grown), True)
+
+# (L6) E19: with the IME off, letters and Ctrl keys are not recorded.
+fresh_focus()
+mark = len(log_records())
+raw_key(MUHENKAN)
+for ch in "abc":
+    key(ch)
+key("a", CTRL)
+key("c", CTRL)
+key("BackSpace")
+recs = log_records()[mark:]
+check("IME off: only the IME-off boundary is recorded",
+      [(r["kind"], r.get("cause")) for r in recs], [("boundary", "ime_off")])
+raw_key(KANJI)
+mark = len(log_records())
+check("Ctrl+a with the IME on: not eaten", key("a", CTRL), False)
+check("Ctrl+a with the IME on: not recorded", log_records()[mark:], [])
+check("IME on again: a letter is eaten", key("a"), True)
+flush_with_return()
+
+# (L7) E12: an English word and Space keep only the length (log_english = off).
+fresh_focus()
+mark = len(log_records())
+type_cased("kyouhatest")
+key("space")
+recs = [r for r in log_records()[mark:] if r["kind"] == "flush" and r["english"]]
+check("English: one English piece, length only",
+      [(r["surface"], r["reading"], r["keys"], r["chars"]) for r in recs], [(None, None, None, 5)])
+flush_with_return()
 
 if settle_times:
     s = sorted(settle_times)

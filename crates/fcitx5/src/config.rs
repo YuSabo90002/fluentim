@@ -18,6 +18,12 @@
 //! threshold 3.0, strong 1.39, all hold conditions on, `punct = attach`,
 //! `comma = attach` (sekkai M006 E8) and `zenz_model = xsmall`. `sekkai_rule::RuleConfig::default()` is left as is;
 //! the defaults live in this layer.
+//!
+//! sekkai M008 adds the input log keys (SC2, E7, E10〜E12): `log` (default `on`),
+//! `log_xim`, `log_unknown_apps`, `log_english` (default `off`) and `log_exclude`
+//! (application names added to [`DEFAULT_LOG_EXCLUDE`]; the defaults cannot be
+//! removed). The four flags accept `on`/`off` and `true`/`false` and are shown as
+//! `on`/`off`; the summary shows the whole exclusion list.
 
 use std::num::NonZeroU32;
 
@@ -44,13 +50,106 @@ pub const KEYS: &[&str] = &[
     "comma",
     "stable_k",
     "zenz_model",
+    "log",
+    "log_xim",
+    "log_unknown_apps",
+    "log_english",
+    "log_exclude",
 ];
 
-/// What `config.txt` sets: the state machine's configuration and the zenz model.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Applications never logged (sekkai M008 E11): terminals and password managers.
+/// Compared case-insensitively with the part of `InputContext::program()` after
+/// its last `/`. `log_exclude` adds to these; it cannot remove them.
+pub const DEFAULT_LOG_EXCLUDE: &[&str] = &[
+    // Terminals.
+    "foot",
+    "footclient",
+    "kitty",
+    "alacritty",
+    "wezterm",
+    "wezterm-gui",
+    "org.wezfurlong.wezterm",
+    "konsole",
+    "org.kde.konsole",
+    "gnome-terminal",
+    "gnome-terminal-server",
+    "org.gnome.terminal",
+    "org.gnome.console",
+    "kgx",
+    "xterm",
+    "uxterm",
+    "urxvt",
+    "rxvt",
+    "ghostty",
+    "com.mitchellh.ghostty",
+    "xfce4-terminal",
+    "tilix",
+    "com.gexperts.tilix",
+    "terminator",
+    "terminology",
+    "contour",
+    "blackbox",
+    "com.raggesilver.blackbox",
+    "ptyxis",
+    "org.gnome.ptyxis",
+    // Password managers.
+    "keepassxc",
+    "org.keepassxc.keepassxc",
+    "keepass",
+    "keepass2",
+    "bitwarden",
+    "1password",
+    "seahorse",
+    "org.gnome.seahorse.application",
+    "kwalletmanager5",
+    "kwalletmanager",
+    "enpass",
+    "proton-pass",
+];
+
+/// The input log settings of `config.txt` (sekkai M008).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LogSettings {
+    /// `log`: record at all.
+    pub log: bool,
+    /// `log_xim`: also record input contexts of the XIM frontend.
+    pub xim: bool,
+    /// `log_unknown_apps`: also record input contexts without an application name.
+    pub unknown_apps: bool,
+    /// `log_english`: keep the spelling and keystrokes of English pieces.
+    pub english: bool,
+    /// `log_exclude`: application names added to [`DEFAULT_LOG_EXCLUDE`], as written.
+    pub exclude: Vec<String>,
+}
+
+impl Default for LogSettings {
+    fn default() -> Self {
+        LogSettings { log: true, xim: false, unknown_apps: false, english: false, exclude: Vec::new() }
+    }
+}
+
+impl LogSettings {
+    /// The whole exclusion list, lower-cased: the defaults, then the added names
+    /// not already in it.
+    pub fn exclusion_list(&self) -> Vec<String> {
+        let mut v: Vec<String> = DEFAULT_LOG_EXCLUDE.iter().map(|s| s.to_lowercase()).collect();
+        for name in &self.exclude {
+            let name = name.to_lowercase();
+            if !v.contains(&name) {
+                v.push(name);
+            }
+        }
+        v
+    }
+}
+
+/// What `config.txt` sets: the state machine's configuration, the zenz model and
+/// the input log settings.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub input: InputConfig,
     pub zenz_model: ZenzModel,
+    pub log: LogSettings,
 }
 
 impl Default for Settings {
@@ -71,6 +170,7 @@ impl Default for Settings {
                 stable_k: DEFAULT_STABLE_K,
             },
             zenz_model: ZenzModel::Xsmall,
+            log: LogSettings::default(),
         }
     }
 }
@@ -100,6 +200,13 @@ impl Settings {
             .to_string(),
             "stable_k" => self.input.stable_k.to_string(),
             "zenz_model" => self.zenz_model.key().to_string(),
+            "log" => on_off(self.log.log),
+            "log_xim" => on_off(self.log.xim),
+            "log_unknown_apps" => on_off(self.log.unknown_apps),
+            "log_english" => on_off(self.log.english),
+            // The whole list; its items are joined without a space so the list
+            // stays apart from the summary's `, ` separators.
+            "log_exclude" => self.log.exclusion_list().join(","),
             _ => return None,
         })
     }
@@ -142,6 +249,14 @@ impl Settings {
             "punct" => self.input.punct = parse_punct(value)?,
             "comma" => self.input.comma = parse_comma(value)?,
             "stable_k" => self.input.stable_k = parse_stable_k(value)?,
+            "log" => self.log.log = on_off_flag(value)?,
+            "log_xim" => self.log.xim = on_off_flag(value)?,
+            "log_unknown_apps" => self.log.unknown_apps = on_off_flag(value)?,
+            "log_english" => self.log.english = on_off_flag(value)?,
+            "log_exclude" => {
+                self.log.exclude =
+                    value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
+            }
             "zenz_model" => {
                 self.zenz_model = match value {
                     "xsmall" => ZenzModel::Xsmall,
@@ -170,8 +285,26 @@ impl Settings {
             "comma" => self.input.comma = d.input.comma,
             "stable_k" => self.input.stable_k = d.input.stable_k,
             "zenz_model" => self.zenz_model = d.zenz_model,
+            "log" => self.log.log = d.log.log,
+            "log_xim" => self.log.xim = d.log.xim,
+            "log_unknown_apps" => self.log.unknown_apps = d.log.unknown_apps,
+            "log_english" => self.log.english = d.log.english,
+            "log_exclude" => self.log.exclude = d.log.exclude,
             _ => {}
         }
+    }
+}
+
+fn on_off(v: bool) -> String {
+    if v { "on" } else { "off" }.to_string()
+}
+
+/// A flag of the input log keys: `on`/`off` and `true`/`false` (sekkai M008 E7).
+fn on_off_flag(v: &str) -> Result<bool, String> {
+    match v {
+        "on" | "true" => Ok(true),
+        "off" | "false" => Ok(false),
+        _ => Err(format!("on・off・true・false のどれかでなければなりません（{v:?}）")),
     }
 }
 
