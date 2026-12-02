@@ -539,7 +539,7 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 | 名前 | 打鍵列 | 使う場面 |
 |------|--------|----------|
 | 短い文＋Enter | `amegafuru` の後に Enter | 流した文節（`flush`）と Enter の区切り（`boundary`） |
-| 選び直し | `kyouha` を打ち、`Ctrl+J` で 2 番目以降の候補に移ってから `Ctrl+K` | 選び直し（`reselect`） |
+| 選び直し | `kyouha` を打ち、`Ctrl+J` を 2 回押してから `Ctrl+K`（1 回目の `Ctrl+J` は候補窓を先頭の候補で開くだけで、2 回目で 2 番目の候補に移る。1 回だけで `Ctrl+K` を押すと先頭の候補のままなので選び直しになりません。LESSONS 008、sekkai M009） | 選び直し（`reselect`） |
 | 編集モード | `amegafuru.` の後に BackSpace、続けて `Enter`（編集モードを抜ける）。もう一度 `amegafuru.` の後に BackSpace と `Esc` | 編集モードの出入り（`edit`） |
 | 英単語＋Space | `kyouhatest` の後に Space | 英語の語は文字数だけ（`flush` の `surface`・`keys` が null） |
 | 流した直後の BackSpace | `amegafuru` の後に Enter、続けて BackSpace を 2 回 | 素通りの BackSpace（`backspace`、内容なし） |
@@ -557,7 +557,7 @@ preedit が空でないときに config.txt を書き換えて保存しても、
    setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE nix shell nixpkgs#gnome-text-editor -c gnome-text-editor
    ```
 
-3. **打つ**: 上の表の文を、短い文＋Enter（日本語の暗黙確定）・選び直し・編集モード・英単語＋Space・流した直後の BackSpace の順に打ちます。
+3. **打つ**: 上の表の文を、短い文＋Enter（日本語の暗黙確定）・選び直し・編集モード・英単語＋Space・流した直後の BackSpace の順に打ちます。選び直しは、`Ctrl+J` を 2 回（1 回目で候補窓が先頭の候補で開き、2 回目で 2 番目の候補に移る）押してから `Ctrl+K` です。
 4. **見えるはずのもの**（success）:
    - 置き場が 0700（`drwx------`）、今日の地方時の日付の `YYYY-MM-DD.jsonl` が 0600 である（`stat -c '%a %n'` で `700` と `600`）。置き場がなかったときは、最初に流した文節で作られる。
    - 種類ごとの行数（`jq -r .kind | sort | uniq -c`）に、`boundary`・`flush`・`reselect`・`edit`・`backspace` がそれぞれ 1 以上ある。
@@ -577,12 +577,13 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 
 `sekkai M008 SC3`・`E8`・`E10`・`E11`・`E20`・`N3`。パスワード欄・除外リストの端末・XIM のアプリで打っても、今日のファイルの行数も大きさも更新時刻も変わらないことを見ます。各場面で、打つ前と打った後に `wc -l < "$F"` と `stat -c '%s %Y' "$F"` をとります（打った後は、念のため別の窓にフォーカスを移さずにとります。フォーカスを記録する欄へ移すとその欄の区切りが書かれます）。
 
-1. **Firefox のパスワード欄**（`Password` の欄）: パスワード欄だけのページを開き、欄をクリックして「短い文＋Enter」を打ちます。fcitx5 はパスワード欄で入力メソッドを切り替えることがあり、そのときは英字がそのまま入ります。どちらでも、ログの行数と大きさが変わらないことを見ます。
+1. **Firefox のパスワード欄**（`Password` の欄）: パスワード欄だけのページを一時ディレクトリに作って `file://` で開き、欄をクリックして「短い文＋Enter」を打ちます。fcitx5 はパスワード欄で入力メソッドを切り替えることがあり、そのときは英字がそのまま入ります。どちらでも、ログの行数と大きさが変わらないことを見ます。Firefox はコマンドラインから渡したトップレベルの `data:` の HTML を開かないので、手元のファイルにします（LESSONS 008、sekkai M009）。ページは一時ディレクトリにだけ作り、リポジトリには置きません。
 
    ```sh
-   setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE MOZ_ENABLE_WAYLAND=1 firefox --new-instance --profile "$(mktemp -d)" "data:text/html,<input type=password size=40>"
+   d="$(mktemp -d)"; printf '%s\n' '<!doctype html><meta charset="utf-8"><title>pw</title><input type="password" size="40" autofocus>' > "$d/password.html"
+   setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE MOZ_ENABLE_WAYLAND=1 firefox --new-instance --profile "$(mktemp -d)" "file://$d/password.html"
    # 入っていなければ:
-   setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE MOZ_ENABLE_WAYLAND=1 nix shell nixpkgs#firefox -c firefox --new-instance --profile "$(mktemp -d)" "data:text/html,<input type=password size=40>"
+   setsid -f env -u GTK_IM_MODULE -u QT_IM_MODULE MOZ_ENABLE_WAYLAND=1 nix shell nixpkgs#firefox -c firefox --new-instance --profile "$(mktemp -d)" "file://$d/password.html"
    ```
 
 2. **除外リストの端末**（Alacritty。作者の機ではアプリ名 `Alacritty`）: シェルの行で「短い文＋Enter」を打ちます（シェルがコマンドとして読むので、Enter の前に `Ctrl+U` で行を消してもかまいません）。
