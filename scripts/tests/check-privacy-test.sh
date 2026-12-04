@@ -8,7 +8,9 @@
 # NG を出すこと、手を加えない写しとコメントの行にだけ語を足した写しは 0 になることを確かめる。
 # パイプラインの検証台帳 .project/build/verify-ledger.jsonl だけは追跡してよく（0 になる）、
 # ほかの .project/ の下・data/ の下の *.jsonl、台帳と同じ名前の *.log、別の場所の同じ名前の台帳は
-# NG index: で落ちることも確かめる。
+# NG index: で落ちることも確かめる。アーカイブに移った台帳 .project/archive/NNN-slug/build/verify-ledger.jsonl
+# （NNN は数字 3 桁、slug は小文字・数字・-）も 1 本でも複数でも 0 になり、桁数・大文字・深さ・名前・拡張子・
+# 前置きの違うパスは、許される台帳をすべて追跡したうえで NG index: とそのパスを出して落ちることも確かめる。
 # 写しは終わったら trap で必ず消す。fluentim の作業ツリーそのものは変えない。
 #
 # devShell の中で、リポジトリのルートから実行する:
@@ -168,6 +170,36 @@ add_project_build_jsonl() { track_ledger; printf '{}\n' > .project/build/other.j
 add_data_jsonl() { track_ledger; mkdir -p data && printf '{}\n' > data/x.jsonl; }
 add_ledger_log() { track_ledger; printf 'log\n' > .project/build/verify-ledger.log; }
 add_nested_ledger() { track_ledger; mkdir -p nested/.project/build && printf '{}\n' > nested/.project/build/verify-ledger.jsonl; }
+# 1 つのファイルを（なければ 1 行の JSON で作って）追跡する。$1 はリポジトリのルートからの相対パス。
+# アーカイブに移った台帳は出荷ごとに 1 本ずつ増える。
+track_file() {
+  mkdir -p "$(dirname "$1")"
+  [ -f "$1" ] || printf '{"task":"check-privacy-test"}\n' > "$1"
+  g add -f -- "$1"
+}
+track_archived_ledger() { track_ledger; track_file .project/archive/001-x/build/verify-ledger.jsonl; }
+track_two_archived_ledgers() { track_archived_ledger; track_file .project/archive/002-y-z/build/verify-ledger.jsonl; }
+
+# run_index_path_case <パス>: 許される台帳（いまの 1 本とアーカイブの 2 本）を追跡し、<パス> を 1 つ足して
+# 追跡すると、非 0 で「NG index:」を出し、その一覧の行に <パス> が出ることを確かめる。
+run_index_path_case() {
+  local extra="$1"
+  n=$((n + 1))
+  local copy="$WORK/case$n" name="$extra を追跡に足す"
+  cp -a "$BASE" "$copy"
+  (cd "$copy" && track_two_archived_ledgers && track_file "$extra")
+  g -C "$copy" add -A
+  g -C "$copy" commit -q --allow-empty -m "check-privacy-test: $name"
+  local out rc=0
+  out="$(cd "$copy" && bash scripts/check-privacy.sh 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ] && grep -qF 'check-privacy: NG index:' <<< "$out" && grep -qxF "  $extra" <<< "$out"; then
+    printf 'check-privacy-test: ok   %s（exit %d、NG index: と %s）\n' "$name" "$rc" "$extra"
+  else
+    printf 'check-privacy-test: FAIL %s（非 0 と「NG index:」と「%s」の行のはずが exit %d）\n%s\n' "$name" "$extra" "$rc" "$out" >&2
+    failures=$((failures + 1))
+  fi
+  rm -rf "$copy"
+}
 
 run_case '手を加えない写し' pass '' untouched
 run_case 'コメントの行にだけ simeji を足す' pass '' add_comment_simeji
@@ -214,6 +246,16 @@ run_case '.project/build/other.jsonl を追跡に足す' fail 'NG index:' add_pr
 run_case 'data/x.jsonl を追跡に足す' fail 'NG index:' add_data_jsonl
 run_case '.project/build/verify-ledger.log を追跡に足す' fail 'NG index:' add_ledger_log
 run_case 'nested/.project/build/verify-ledger.jsonl を追跡に足す' fail 'NG index:' add_nested_ledger
+run_case '.project/archive/001-x/build/verify-ledger.jsonl を追跡する' pass '' track_archived_ledger
+run_case 'アーカイブの台帳 001-x と 002-y-z を追跡する' pass '' track_two_archived_ledgers
+run_index_path_case .project/archive/01-x/build/verify-ledger.jsonl
+run_index_path_case .project/archive/0001-x/build/verify-ledger.jsonl
+run_index_path_case .project/archive/001-X/build/verify-ledger.jsonl
+run_index_path_case .project/archive/001-x/sub/build/verify-ledger.jsonl
+run_index_path_case .project/archive/001-x/build/other.jsonl
+run_index_path_case .project/archive/001-x/build/verify-ledger.log
+run_index_path_case .project/archive/build/verify-ledger.jsonl
+run_index_path_case nested/.project/archive/001-x/build/verify-ledger.jsonl
 
 if [ "$failures" -ne 0 ]; then
   printf 'check-privacy-test: %d / %d 件が期待と違いました\n' "$failures" "$n" >&2

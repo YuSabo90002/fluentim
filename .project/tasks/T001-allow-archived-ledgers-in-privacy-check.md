@@ -3,9 +3,9 @@ id: T001
 title: check-privacy.sh でアーカイブされた検証台帳の形も許し、ほかのデータファイルは落とし続ける
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: d502c6358456e36a2fddc3cb71fa8e518ed78d6a
 worktree: null
 task_branch: null
 files:
@@ -55,3 +55,27 @@ Heavy: no
 ## Log
 
 - 2026-12-04 — created by orchestrator (quick lane)
+- 2026-12-04 — build_T001: scripts/check-privacy.sh — added readonly INDEX_DATA_EXEMPT_ARCHIVED_RE `^\.project/archive/[0-9]{3}-[a-z0-9-]+/build/verify-ledger\.jsonl$` (+ display shape) and is_index_data_exempt() (exact active path, else bash `=~` under `local LC_ALL=C`); index loop uses it; header 検査 2 comment and `ok index:` message name both the active path and the archived shape; is_data_file/is_generated unchanged. scripts/tests/check-privacy-test.sh — harness and existing cases unchanged; added track_file/track_archived_ledger/track_two_archived_ledgers, 2 pass cases (001-x; 001-x + 002-y-z) and run_index_path_case for the 8 SC2 fail paths (each tracks active + both archived ledgers, requires non-0, `check-privacy: NG index:` and the exact `  <path>` line). Coder Verify (dispatch_driver verify, not evidence): pass — check-privacy-test 55 件すべて期待どおり (手を加えない写し now passes), CHECK_PRIVACY_SCOPE=generated check-privacy すべて ok, check-provenance ok.
+- 2026-12-04 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+  check-privacy-test: ok   .project/archive/build/verify-ledger.jsonl を追跡に足す（exit 1、NG index: と .project/archive/build/verify-ledger.jsonl）
+  check-privacy-test: ok   nested/.project/archive/001-x/build/verify-ledger.jsonl を追跡に足す（exit 1、NG index: と nested/.project/archive/001-x/build/verify-ledger.jsonl）
+  check-privacy-test: 55 件すべて期待どおり
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t001-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```

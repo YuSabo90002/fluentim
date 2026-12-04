@@ -14,8 +14,10 @@
 #      （自分のパッチを未コミットで持つ task Verify 用。既定は厳しい形）。
 #   2. index — 追跡ファイル（`git ls-files`）:
 #      - *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log がない（辞書もモデルもない。E2）。
-#        例外はパイプラインが追跡する検証台帳 .project/build/verify-ledger.jsonl の 1 本だけ
-#        （パス全体の完全一致。ほかの .project/ の下や別の場所の *.jsonl は落ちる）。
+#        例外はパイプラインが追跡する検証台帳だけ: いまの台帳 .project/build/verify-ledger.jsonl と、
+#        出荷でアーカイブに移った台帳 .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は
+#        数字 3 桁、slug は小文字・数字・- の 1 文字以上）。パス全体で、大文字と小文字を区別して当てる
+#        （ほかの .project/ の下や別の場所の *.jsonl・深さや名前の違う台帳は落ちる）。
 #      - *.tsv は scripts/privacy-tsv-allowlist.tsv に名指しした同梱データと、2 つの許可リスト
 #        自身だけ。名指しの行が追跡されていなければ（古い行）それも落ちる。
 #      - 範囲外のクレートと通信の部分のパスに追跡ファイルが 0 件: crates/{tsf,tsf-shim,macos,
@@ -130,8 +132,18 @@ fail=0
 bad() { printf 'check-privacy: NG %s\n' "$*" >&2; fail=1; }
 ok() { printf 'check-privacy: ok %s\n' "$*" >&2; }
 
-# 検査 2 の辞書・モデル・ログの規則の例外: パイプラインが追跡する検証台帳。パス全体の完全一致だけ。
+# 検査 2 の辞書・モデル・ログの規則の例外: パイプラインが追跡する検証台帳（出荷のたびにアーカイブへ
+# 1 本ずつ移る）。いまの台帳はパス全体の完全一致、アーカイブの台帳はパス全体に当てる正規表現だけ。
 readonly INDEX_DATA_EXEMPT=".project/build/verify-ledger.jsonl"
+readonly INDEX_DATA_EXEMPT_ARCHIVED_RE='^\.project/archive/[0-9]{3}-[a-z0-9-]+/build/verify-ledger\.jsonl$'
+readonly INDEX_DATA_EXEMPT_ARCHIVED_SHAPE=".project/archive/NNN-slug/build/verify-ledger.jsonl"
+
+# 検査 2 で追跡してよい検証台帳のパスか。
+is_index_data_exempt() {
+  [ "$1" = "$INDEX_DATA_EXEMPT" ] && return 0
+  local LC_ALL=C # [a-z] を ASCII の小文字だけに当てる
+  [[ "$1" =~ $INDEX_DATA_EXEMPT_ARCHIVED_RE ]]
+}
 
 # 辞書・モデル・ログの拡張子。
 is_data_file() {
@@ -235,14 +247,14 @@ if want index; then
   mapfile -d '' -t tracked_all < <(git ls-files -z)
   data_hits=()
   for path in "${tracked_all[@]}"; do
-    [ "$path" = "$INDEX_DATA_EXEMPT" ] && continue
+    is_index_data_exempt "$path" && continue
     if is_data_file "$path"; then data_hits+=("$path"); fi
   done
   if [ "${#data_hits[@]}" -gt 0 ]; then
     bad "index: git ls-files に辞書・モデル・ログのファイルがあります:"
     printf '  %s\n' "${data_hits[@]}" >&2
   else
-    ok "index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 $INDEX_DATA_EXEMPT の 1 本だけ）"
+    ok "index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 $INDEX_DATA_EXEMPT と $INDEX_DATA_EXEMPT_ARCHIVED_SHAPE（NNN は数字 3 桁、slug は小文字・数字・-）だけ）"
   fi
 
   if ! tsv_named="$(read_tsv_allowlist "$TSV_ALLOWLIST")"; then
