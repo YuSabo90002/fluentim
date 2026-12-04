@@ -16,6 +16,11 @@ Project verify: `out=$(nix build .#fluentim --no-link --print-out-paths) && bash
 Goal: the product builds, installs, configures, logs and documents itself as fluentim 0.1.0 with unchanged behaviour, and the repository no longer names sekkai (one README history line) or tacitype.
 Review depth: full
 
+## Wave 2 — patch P001: let check-privacy accept the pipeline verify ledger
+
+Goal: the project Verify passes at ship: `scripts/check-privacy.sh` accepts exactly the tracked pipeline ledger `.project/build/verify-ledger.jsonl` and still rejects every other tracked dictionary, model, `.jsonl` or `.log` file, with both cases pinned by `scripts/tests/check-privacy-test.sh` (T003).
+Review depth: full
+
 ## Surface contract
 
 ### fcitx5 input method list and typing — T001
