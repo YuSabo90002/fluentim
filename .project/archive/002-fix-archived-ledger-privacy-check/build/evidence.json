@@ -1,0 +1,32 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "ce0f80a2653c349e398854f10e2125c8f0f2f92b",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M002",
+        "candidates": [
+          {
+            "base": "d502c6358456e36a2fddc3cb71fa8e518ed78d6a",
+            "commit": "32b6aba805c0156c8e5d646efdd3a402dfaac895",
+            "valid": true
+          }
+        ],
+        "head": "ce0f80a2653c349e398854f10e2125c8f0f2f92b",
+        "subject": "T001: check-privacy.sh \u3067\u30a2\u30fc\u30ab\u30a4\u30d6\u3055\u308c\u305f\u691c\u8a3c\u53f0\u5e33\u306e\u5f62\u3082\u8a31\u3057\u3001\u307b\u304b\u306e\u30c7\u30fc\u30bf\u30d5\u30a1\u30a4\u30eb\u306f\u843d\u3068\u3057\u7d9a\u3051\u308b"
+      },
+      "landed_commit": "32b6aba805c0156c8e5d646efdd3a402dfaac895",
+      "reasons": [],
+      "task": {
+        "base": "d502c6358456e36a2fddc3cb71fa8e518ed78d6a",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-allow-archived-ledgers-in-privacy-check.md"
+      }
+    }
+  ]
+}
