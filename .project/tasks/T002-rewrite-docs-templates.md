@@ -3,9 +3,9 @@ id: T002
 title: README・手順書・GitHub のテンプレートを fluentim 用に書き直し、sekkai と tacitype の名を消す
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 1b6a5dc4debaff0f77e38bfefd8c2d7e6cac4b1f
 worktree: null
 task_branch: null
 files:
@@ -74,3 +74,8 @@ Heavy: no
 ## Log
 
 - 2026-12-04 — created by orchestrator (quick lane)
+- 2026-12-04 — build_t002: README.md rewritten for fluentim (one "以前 sekkai という名前でした" line; profile re-add and no-migration note without the former name; `forced` rule per `Trigger::forced`; tacitype `import-log` claim replaced by log format as fluentim's own interface; English word list (SCOWL, Kevin Atkinson) → `share/fluentim/licenses/english-words.txt` added; log folder, fields, stop keys and delete steps kept). docs/walkthrough.md: all names/paths/env vars renamed from code (FLUENTIM_DICT/FLUENTIM_ZENZ, `fluentim:` prefix, fluentim.so), every M00N/SCn/En/Nn/INTENT/LESSONS citation removed, scope sentence describes covered features, config example line regenerated from `summary()` incl. log keys and full default `log_exclude`, tacitype citation and checkout removed. `.github/` templates rewritten for fluentim on Linux fcitx5 (route dropdown, fluentim version, no settings screen/Windows/macOS/Android); PR templates list fluentim areas; config.yml unchanged. Verify (coder run via dispatch_driver, not evidence): pass, exit 0.
+- 2026-12-04 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+  README.md:5:fluentim は以前 sekkai という名前でした。
+  ```

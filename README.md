@@ -1,30 +1,32 @@
-# sekkai
+# fluentim
 
-sekkai は、変換キーも確定キーも押さずに日本語を入力するための、暗黙確定型の日本語入力メソッドです。Linux の fcitx5 の addon として動きます。打っている途中の文節のうち、エンジンが十分に確かだと判断した左側の文節を、自動でアプリへ流します（確定します）。
+fluentim は、変換キーも確定キーも押さずに日本語を入力するための、暗黙確定型の日本語入力メソッドです。Linux の fcitx5 の addon として動きます。打っている途中の文節のうち、エンジンが十分に確かだと判断した左側の文節を、自動でアプリへ流します（確定します）。
 
-sekkai は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソースを土台にしています。下の「出典とライセンス」を見てください。
+fluentim は以前 sekkai という名前でした。
+
+fluentim は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソースを土台にしています。下の「出典とライセンス」を見てください。
 
 ## 対象
 
 - Linux の fcitx5 だけを対象にします（Wayland の text-input-v3・text-input-v1 と、X11 の IM モジュール・XIM）。IBus・macOS・Windows・Android には対応しません。
 - 推論も記録もすべてローカルで行います。打った内容を外部に送りません。
-- 設定とデータは `$XDG_CONFIG_HOME/sekkai`（既定 `~/.config/sekkai`）と `$XDG_DATA_HOME/sekkai`（既定 `~/.local/share/sekkai`）に置きます。入力ログは `$XDG_STATE_HOME/sekkai/log`（既定 `~/.local/state/sekkai/log`）に置きます（下の「入力ログ」）。sweet-ime の `~/.config/sweet-ime`・`~/.local/share/sweet-ime` は読みも書きもしないので、sweet-ime と並べて入れられます。
+- 設定とデータは `$XDG_CONFIG_HOME/fluentim`（既定 `~/.config/fluentim`）と `$XDG_DATA_HOME/fluentim`（既定 `~/.local/share/fluentim`）に置きます。入力ログは `$XDG_STATE_HOME/fluentim/log`（既定 `~/.local/state/fluentim/log`）に置きます（下の「入力ログ」）。sweet-ime の `~/.config/sweet-ime`・`~/.local/share/sweet-ime` は読みも書きもしないので、sweet-ime と並べて入れられます。
 
 ## 現在の状態
 
 できること:
 
-- `sekkai` の名前で Nix flake から fcitx5 addon として入れられる（addon 名・入力メソッド名とも `sekkai`）。
+- `fluentim` の名前で Nix flake から fcitx5 addon として入れられる（addon 名・入力メソッド名とも `fluentim`）。
 - 変換キーも確定キーも押さずに日本語を入れられる暗黙確定。エンジンが確かだと判断した左の文節から自動で流れ、句点の後の次の打鍵で句点までが流れる。preedit は全区間に下線がつき、決定済みの文節は漢字かな交じり、保留中の文節はひらがなで出る（印の文字も色も使わない）。
-- 候補表示中: `Ctrl+J`（変換キーも同じ）で先頭の文節の候補を fcitx5 の候補窓に出す。候補窓の下の欄に範囲の読みが出て、同じ範囲の別表記と区切りの違う候補が並ぶ。preedit では先頭の文節だけが強調される。`Ctrl+J`・変換で次、上矢印で前の候補（両端で折り返す）、左右で範囲を縮める・伸ばす、`Ctrl+K`・下矢印で承認して流し次の文節へ、文字・数字・Space で選んでいる候補を本文に流して打った文字（Space は全角の空白）を preedit の末尾に入れる、`Enter` で全部流す、`Esc` で `Ctrl+J` の前に戻す。候補表示中の `BackSpace` で選んでいる候補の範囲を編集モードに入れ、その編集モードの `Esc` で候補表示中（選んでいた候補のまま）に戻す。sekkai 独自の窓は作らない。
+- 候補表示中: `Ctrl+J`（変換キーも同じ）で先頭の文節の候補を fcitx5 の候補窓に出す。候補窓の下の欄に範囲の読みが出て、同じ範囲の別表記と区切りの違う候補が並ぶ。preedit では先頭の文節だけが強調される。`Ctrl+J`・変換で次、上矢印で前の候補（両端で折り返す）、左右で範囲を縮める・伸ばす、`Ctrl+K`・下矢印で承認して流し次の文節へ、文字・数字・Space で選んでいる候補を本文に流して打った文字（Space は全角の空白）を preedit の末尾に入れる、`Enter` で全部流す、`Esc` で `Ctrl+J` の前に戻す。候補表示中の `BackSpace` で選んでいる候補の範囲を編集モードに入れ、その編集モードの `Esc` で候補表示中（選んでいた候補のまま）に戻す。fluentim 独自の窓は作らない。
 - 編集モード: 決定済みの文節で終わるとき（句点の後など）の `BackSpace` で、末尾の文節だけを打ったローマ字に戻して直す。左右でカーソルと隣の文節へ移り、文字はカーソルの位置に入る。`Enter` で普段の入力に戻り、`Esc` で `BackSpace` の前に戻し（候補表示中から入ったときは候補表示中に戻る）、`Ctrl+J` で候補を出す。
 - 強制確定: 普段の入力中の `Ctrl+K` で先頭の文節をその場で流す。preedit があるときの矢印・`Home`・`End`・`Tab`・`Esc`・クリック・フォーカス移動で全部流してからアプリに渡し、確定ログ（左の文脈）を消す。preedit が空のときは、これらのキーはすべてアプリにそのまま渡る。
-- 英日の判別（M007）: ローマ字として読み切れない英単語（`test`・`GitHub`・`is` など）の直後の Space で、その左の保留中の文節を句点と同じに決定して流し、続けて英単語を打鍵のとおりの大文字小文字で、後ろに半角の空白（U+0020）を付けて流す。日本語に空白なしで続けた英単語（`kyouhatest`）は、前の読める部分（きょうは）を日本語のまま残し、末尾の英単語だけを一つの文節にする。句点・`Enter` の直前の英単語は空白を付けずに英語のまま流す。大文字で始まることは判別に使わない（大文字小文字は流す文字列を打鍵のとおりに戻すだけ）。英語とも日本語とも読める語（`made`・`kite`・`hello`）は英語の綴りも判定の候補に入れて保留中の文節として残し、右の文脈で英語か日本語かが決まる（後ろの Space は全角で preedit に入れ、英語の綴りに決まったときだけ半角にして流す）。英語の文節の `Ctrl+J` では、候補窓に英語の綴り（打鍵のとおりの大文字小文字）と仮名の候補が並ぶ。半角/全角は IME のオン/オフの切り替えのままで、英日を反転するキーはない。打ち間違いの補正と、判別の直し方の学習はしない。流した英単語と空白は確定ログ（左の文脈）に入る。
-- 入力ログ（M008）: 流した文節・区切り・選び直し・編集モードの出入り・素通りの BackSpace の回数を、手元の `~/.local/state/sekkai/log/` にだけ日ごとの JSON Lines で残す。パスワード欄・秘匿欄・端末・除外リストのアプリ・XIM・アプリ名が分からない場面では記録しない。config.txt の `log = off` で止まる（下の「入力ログ」）。
+- 英日の判別: ローマ字として読み切れない英単語（`test`・`GitHub`・`is` など）の直後の Space で、その左の保留中の文節を句点と同じに決定して流し、続けて英単語を打鍵のとおりの大文字小文字で、後ろに半角の空白（U+0020）を付けて流す。日本語に空白なしで続けた英単語（`kyouhatest`）は、前の読める部分（きょうは）を日本語のまま残し、末尾の英単語だけを一つの文節にする。句点・`Enter` の直前の英単語は空白を付けずに英語のまま流す。大文字で始まることは判別に使わない（大文字小文字は流す文字列を打鍵のとおりに戻すだけ）。英語とも日本語とも読める語（`made`・`kite`・`hello`）は英語の綴りも判定の候補に入れて保留中の文節として残し、右の文脈で英語か日本語かが決まる（後ろの Space は全角で preedit に入れ、英語の綴りに決まったときだけ半角にして流す）。英語の文節の `Ctrl+J` では、候補窓に英語の綴り（打鍵のとおりの大文字小文字）と仮名の候補が並ぶ。半角/全角は IME のオン/オフの切り替えのままで、英日を反転するキーはない。打ち間違いの補正と、判別の直し方の学習はしない。流した英単語と空白は確定ログ（左の文脈）に入る。
+- 入力ログ: 流した文節・区切り・選び直し・編集モードの出入り・素通りの BackSpace の回数を、手元の `~/.local/state/fluentim/log/` にだけ日ごとの JSON Lines で残す。パスワード欄・秘匿欄・端末・除外リストのアプリ・XIM・アプリ名が分からない場面では記録しない。config.txt の `log = off` で止まる（下の「入力ログ」）。
 - config.txt の設定（下の「設定」）。読点の扱いを `comma = attach|period` で選べる（既定 `attach`）。
 - 対象の経路: Wayland の text-input-v3（GTK4・Qt 6・Firefox）と text-input-v1（Chromium）、XWayland の上の IM モジュールと XIM。経路ごとの確認の手順は[確認手順書](docs/walkthrough.md)にある。
 
-まだできないもの（後のマイルストーン）:
+持たないもの:
 
 - 設定画面はありません（作らない）。sweet-ime の設定画面・更新確認・外部通信の変換・学習・打ち間違いの補正は外してあります。
 
@@ -33,22 +35,24 @@ sekkai は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソ�
 Nix flake から作ります。
 
 ```sh
-nix build .#default        # = .#sekkai
+nix build .#default        # = .#fluentim
 ```
 
 出力には次が入ります。
 
-- `lib/fcitx5/sekkai.so`、`share/fcitx5/addon/sekkai.conf`、`share/fcitx5/inputmethod/sekkai.conf`
-- `share/sekkai/system.dict`（ビルド時に Mozc OSS 辞書と SudachiDict から生成）
-- `share/sekkai/zenz-v3.1-xsmall/`（zenz のモデル。Nix の固定出力で取得）
-- `share/sekkai/zenz-v3.1-small/`（zenz の small のモデル。xsmall と同じく Nix の固定出力で取得。導入の大きさは約 173M 増えます。既定は xsmall です）
-- `share/sekkai/licenses/`
+- `lib/fcitx5/fluentim.so`、`share/fcitx5/addon/fluentim.conf`、`share/fcitx5/inputmethod/fluentim.conf`
+- `share/fluentim/system.dict`（ビルド時に Mozc OSS 辞書と SudachiDict から生成）
+- `share/fluentim/zenz-v3.1-xsmall/`（zenz のモデル。Nix の固定出力で取得）
+- `share/fluentim/zenz-v3.1-small/`（zenz の small のモデル。xsmall と同じく Nix の固定出力で取得。導入の大きさは約 173M 増えます。既定は xsmall です）
+- `share/fluentim/licenses/`
 
-NixOS では flake の input にして、fcitx5 の addon に `packages.<system>.sekkai`（または `overlays.default` の `sekkai`）を足し、fcitx5 を再起動して入力メソッド `sekkai` を有効にします。
+NixOS では flake の input にして、fcitx5 の addon に `packages.<system>.fluentim`（または `overlays.default` の `fluentim`）を足し、fcitx5 を再起動して入力メソッド `fluentim` を有効にします。
+
+以前の名前のときから使っていた fcitx5 のプロファイルには、入力メソッド `fluentim` を一度だけ足し直します（`fcitx5-configtool` か `~/.config/fcitx5/profile` の `Name=fluentim`）。以前の名前のフォルダ（設定・データ・入力ログ）は移しも読みもしません。要らなければ自分で消します。
 
 ## 設定（config.txt）
 
-設定は `$XDG_CONFIG_HOME/sekkai/config.txt`（既定 `~/.config/sekkai/config.txt`）に `key = value` の形で書きます（`#` から行末は注釈）。key は `threshold_nats`・`strong_nats`・`hold`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`comma`・`stable_k`・`zenz_model`・`log`・`log_xim`・`log_unknown_apps`・`log_english`・`log_exclude` です（入力ログの 5 つの key は下の「入力ログ」）。保存の後の次の打鍵で読み直すので、fcitx5 の再起動は要りません。書かない key は測定で決めた既定値（`stable_k = 1`・`hold = 3`、ほかは閾値 3.0・strong 1.39・保留条件すべて有効・`punct = attach`・`comma = attach`・`zenz_model = xsmall`）で動きます。`comma` は読点（「、」「，」）の扱いで、`attach` は `punct` のとおり（今までの扱い）、`period` は句点と同じに読点までを決定して次の打鍵で流します（`punct = count` と組み合わせても `period` が優先します）。知らない key と不正な値は、fcitx5 のログに 1 行ずつ出て、その key だけ既定値になります。値の範囲・ログの見え方・zenz の small の選び方は、[確認手順書の「config.txt」の節](docs/walkthrough.md#configtxt)にあります。sekkai は config.txt を読むだけで、書きません。
+設定は `$XDG_CONFIG_HOME/fluentim/config.txt`（既定 `~/.config/fluentim/config.txt`）に `key = value` の形で書きます（`#` から行末は注釈）。key は `threshold_nats`・`strong_nats`・`hold`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`comma`・`stable_k`・`zenz_model`・`log`・`log_xim`・`log_unknown_apps`・`log_english`・`log_exclude` です（入力ログの 5 つの key は下の「入力ログ」）。保存の後の次の打鍵で読み直すので、fcitx5 の再起動は要りません。書かない key は測定で決めた既定値（`stable_k = 1`・`hold = 3`、ほかは閾値 3.0・strong 1.39・保留条件すべて有効・`punct = attach`・`comma = attach`・`zenz_model = xsmall`）で動きます。`comma` は読点（「、」「，」）の扱いで、`attach` は `punct` のとおり（今までの扱い）、`period` は句点と同じに読点までを決定して次の打鍵で流します（`punct = count` と組み合わせても `period` が優先します）。知らない key と不正な値は、fcitx5 のログに 1 行ずつ出て、その key だけ既定値になります。値の範囲・ログの見え方・zenz の small の選び方は、[確認手順書の「config.txt」の節](docs/walkthrough.md#configtxt)にあります。fluentim は config.txt を読むだけで、書きません。
 
 導入の詳しい手順（NixOS の設定例・`nix profile install`・fcitx5 での有効化）と、経路ごと（text-input-v3・text-input-v1・IM モジュール・XIM）のアプリでの確認の手順は、[確認手順書（docs/walkthrough.md）](docs/walkthrough.md)にあります。
 
@@ -56,13 +60,13 @@ NixOS では flake の input にして、fcitx5 の addon に `packages.<system>
 
 ## 入力ログ
 
-sekkai は、作者が日常で打った結果を後で測るために、入力の事象を手元のディスクにだけ記録します（sekkai M008）。ログは送りません。リポジトリにも入れません。sekkai 自身はログを読み戻さず、変換や判定に使いません（履歴の学習をしません）。ログを読むのは tacitype の `import-log` だけです（tacitype の README の「import-log」の節）。
+fluentim は、作者が日常で打った結果を後で測るために、入力の事象を手元のディスクにだけ記録します。ログは送りません。リポジトリにも入れません。fluentim 自身はログを読み戻さず、変換や判定に使いません（履歴の学習をしません）。ログの形（下の「1 行の形」）は fluentim 自身が定める形式です。ログを読んで測るときは、この節の形を手がかりにします。
 
 ### 置き場とファイル
 
-- 置き場は `$XDG_STATE_HOME/sekkai/log/` です。`XDG_STATE_HOME` が絶対パスでない（ない・空・相対）ときは `$HOME/.local/state/sekkai/log/`、つまり既定は `~/.local/state/sekkai/log/` です。
+- 置き場は `$XDG_STATE_HOME/fluentim/log/` です。`XDG_STATE_HOME` が絶対パスでない（ない・空・相対）ときは `$HOME/.local/state/fluentim/log/`、つまり既定は `~/.local/state/fluentim/log/` です。
 - 置き場がなければ、最初に記録する事象のときに 0700 のディレクトリとして作ります。日ごとのファイルは 0600 で作ります。
-- 既にある置き場か日ごとのファイルがグループ・他人に読める権限なら、書かずに fcitx5 のログ（`fcitx5 -rd` の端末）に `sekkai: 入力ログ:` で始まる警告を 1 回だけ出します。権限は変えません（`chmod 700`・`chmod 600` で直すと次から書きます）。警告には置き場のパスと理由だけが出て、打った内容は出ません。置き場が git のリポジトリの中（祖先に `.git` がある）になるときも書きません。
+- 既にある置き場か日ごとのファイルがグループ・他人に読める権限なら、書かずに fcitx5 のログ（`fcitx5 -rd` の端末）に `fluentim: 入力ログ:` で始まる警告を 1 回だけ出します。権限は変えません（`chmod 700`・`chmod 600` で直すと次から書きます）。警告には置き場のパスと理由だけが出て、打った内容は出ません。置き場が git のリポジトリの中（祖先に `.git` がある）になるときも書きません。
 - ログが書けないとき（ディスクが一杯、権限など）も、入力は止まらず変わりません。
 - ファイルは日ごとに `YYYY-MM-DD.jsonl` です。日付は事象の時刻の地方時の日付で（`TZ` に従う）、日付をまたいで打ち続けても、事象はその時刻の日のファイルに入ります。
 
@@ -80,7 +84,7 @@ sekkai は、作者が日常で打った結果を後で測るために、入力�
 | `kind` | ほかのキー | 意味 |
 |--------|------------|------|
 | `boundary` | `cause`（`focus`・`click`・`ime_off`・`enter`・`move`・`gate`） | 入力コンテキストの区切り。フォーカスの移動・クリック・IME のオフ・Enter・移動キーは preedit が空でも記録する。`gate` は記録しない欄から記録する欄に変わったとき |
-| `flush` | `surface`・`reading`・`keys`・`chars`・`english`・`forced`・`trigger` | 本文に流した文節（piece）1 つ。`surface` は流した表記、`reading` は読み、`keys` はその読みを作った打鍵、`chars` は `surface` の文字数、`english` は英語の語か、`trigger` は流したきっかけ（`judgment`・`period`・`punct`・`english_space`・`enter`・`move`・`focus`・`click`・`ime_off`・`approve`・`candidate`・`limit`）、`forced` はきっかけが判定以外（強制確定）か |
+| `flush` | `surface`・`reading`・`keys`・`chars`・`english`・`forced`・`trigger` | 本文に流した文節（piece）1 つ。`surface` は流した表記、`reading` は読み、`keys` はその読みを作った打鍵、`chars` は `surface` の文字数、`english` は英語の語か、`trigger` は流したきっかけ（`judgment`・`period`・`punct`・`english_space`・`enter`・`move`・`focus`・`click`・`ime_off`・`approve`・`candidate`・`limit`）、`forced` は強制確定か（`judgment`・`period`・`punct`・`english_space` では `false`、ほかのきっかけでは `true`） |
 | `reselect` | `before`・`after`・`english` | 判定の 1 番目でない候補を選んで流した（選び直し） |
 | `edit` | `action`（`enter`・`end`・`cancel`） | 編集モードに入った・Enter で抜けた・Esc で戻した |
 | `backspace` | なし | preedit が空のときにアプリへ素通りした BackSpace 1 回（回数だけで、消えた内容は残らない） |
@@ -97,7 +101,7 @@ sekkai は、作者が日常で打った結果を後で測るために、入力�
 - 表記と打鍵は打ったとおり・流したとおりで、NFC などに正規化しません。
 - **打鍵（`keys`）は近似です。** 状態機械は打鍵を文節ごとに分けて持っていないので、流した読みを判定済みの文節の終わりのうち打鍵のきれいな切れ目で piece に分け、piece ごとにその読みを作った打鍵を入れます。切れ目の決まらない文節は次の文節とまとめます。最後の打ちかけのローマ字は次の piece の `keys` と重なることがあります。流しで表の 1 行が切れた後に残った仮名の分は入りません。preedit の中で BackSpace で消した打鍵は残りません（最後に流れた打鍵だけ）。
 - preedit に残っている打鍵は、流すまで書きません。IME がオフのときや Ctrl・Alt 付きのキーなど、IME を通らない打鍵は記録しません。
-- **英語の語は既定で文字数だけです。** 英語として流した語（M007）は `surface`・`reading`・`keys` が `null` で、`chars` と `"english":true` だけが残ります（例 `"surface":null,"reading":null,"keys":null,"chars":5,"english":true`）。英語の綴りを含む選び直しは `before`・`after` が `null` です。config.txt に `log_english = on` を書くと、表記と打鍵も残します。
+- **英語の語は既定で文字数だけです。** 英語として流した語は `surface`・`reading`・`keys` が `null` で、`chars` と `"english":true` だけが残ります（例 `"surface":null,"reading":null,"keys":null,"chars":5,"english":true`）。英語の綴りを含む選び直しは `before`・`after` が `null` です。config.txt に `log_english = on` を書くと、表記と打鍵も残します。
 
 ### 記録しない場面
 
@@ -140,11 +144,11 @@ config.txt に `log = off` を書いて保存します。保存の後、どれ�
 
 ### 消し方
 
-sekkai はログを自動では消しません。消すときは自分で消します。
+fluentim はログを自動では消しません。消すときは自分で消します。
 
 ```sh
-rm ~/.local/state/sekkai/log/2026-11-30.jsonl       # 1 日分を消す
-rm -r ~/.local/state/sekkai/log                     # 置き場ごと消す
+rm ~/.local/state/fluentim/log/2026-11-30.jsonl       # 1 日分を消す
+rm -r ~/.local/state/fluentim/log                     # 置き場ごと消す
 ```
 
 `XDG_STATE_HOME` を設定しているときは `~/.local/state` を `$XDG_STATE_HOME` に読み替えます。消した後も、記録が有効なら次の事象で置き場とその日のファイルを作り直します。
@@ -153,7 +157,7 @@ rm -r ~/.local/state/sekkai/log                     # 置き場ごと消す
 
 ## 出典とライセンス
 
-sekkai 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流の著作権表示を残しています。
+fluentim 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流の著作権表示を残しています。
 
 ### sweet-ime
 
@@ -162,23 +166,29 @@ sekkai 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流�
 - ライセンス: MIT（Copyright (c) 2026 Sweet IME contributors）
 - 上流の履歴は取り込んでいません。このリポジトリの最初のコミットが、上流 `aff073b` の tree を履歴なしでそのまま持ち、本文に取り込み元の URL・コミット・版を記録しています。
 
+### 英単語の表
+
+- 取得元: <https://wordlist.aspell.net>（SCOWL、size 35、US）から作った `crates/engine/src/english_words.txt`（英日の判別に使います）
+- 作者: Kevin Atkinson（Copyright 2000-2026）
+- ライセンス: SCOWL の許諾条件（著作権表示と許諾文を残せば、使用・複製・変更・配布・販売を許す）。`share/fluentim/licenses/english-words.txt` として出力に入れています。
+
 ### Mozc OSS 辞書
 
 - 取得元: <https://github.com/google/mozc> の `src/data/dictionary_oss`、rev `1527a4cd1217cec4611cd4bc8d46f8c66ea79e6a`
-- ライセンス: 同じディレクトリの `README.txt` に従います。語彙の大部分は IPAdic（mecab-ipadic-2.7.0-20070801、NAIST の許諾条件、ICOT Free Software の条件を含む）に由来し、沖縄辞書（Public Domain）を含みます。`README.txt` を `share/sekkai/licenses/dictionary-oss.txt` として出力に入れています。
+- ライセンス: 同じディレクトリの `README.txt` に従います。語彙の大部分は IPAdic（mecab-ipadic-2.7.0-20070801、NAIST の許諾条件、ICOT Free Software の条件を含む）に由来し、沖縄辞書（Public Domain）を含みます。`README.txt` を `share/fluentim/licenses/dictionary-oss.txt` として出力に入れています。
 
 ### SudachiDict
 
 - 取得元: <https://github.com/WorksApplications/SudachiDict>（raw 版 `20261015`、small・core・notcore の語彙）
-- ライセンス: Apache-2.0（Works Applications Co., Ltd.）。`share/sekkai/licenses/sudachidict.txt` に入れています。
+- ライセンス: Apache-2.0（Works Applications Co., Ltd.）。`share/fluentim/licenses/sudachidict.txt` に入れています。
 
 ### zenz
 
 - モデル: <https://huggingface.co/Miwa-Keita/zenz-v3.1-xsmall>、rev `a728931c8b4867a53ca33d1ff3fe7360b0f15cd5`
 - 作者: Miwa Keita
-- ライセンス: CC BY-SA 4.0。モデルは変更せずに入れています。`share/sekkai/licenses/zenz.txt` に入れています。
+- ライセンス: CC BY-SA 4.0。モデルは変更せずに入れています。`share/fluentim/licenses/zenz.txt` に入れています。
 - small のモデル: <https://huggingface.co/Miwa-Keita/zenz-v3.1-small>、rev `344612e331bf3ba752a9bfef6633c93c6b933ebb`
-- small の作者・ライセンス: xsmall と同じ（Miwa Keita、CC BY-SA 4.0）。モデルは変更せずに入れています。`share/sekkai/licenses/zenz-small.txt` に入れています。
+- small の作者・ライセンス: xsmall と同じ（Miwa Keita、CC BY-SA 4.0）。モデルは変更せずに入れています。`share/fluentim/licenses/zenz-small.txt` に入れています。
 
 ### 辞書とモデルの扱い
 
