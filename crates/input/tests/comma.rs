@@ -57,10 +57,10 @@ fn period_decides_up_to_the_comma_and_the_next_key_flushes() {
 
         assert!(m.handle(Key::Char('i')));
         assert_eq!(m.take_commit(), "今日は、", "{punct:?}");
-        assert_eq!(m.preedit().text, "い", "{punct:?}");
+        assert_eq!(m.preedit().text, "〔い〕", "{punct:?}");
         type_settled(&mut m, &mut j, "i");
         assert_eq!(m.take_commit(), "", "{punct:?}");
-        assert_eq!(m.preedit().text, "いい", "{punct:?}");
+        assert_eq!(m.preedit().text, "〔良い〕", "{punct:?}");
         // The flushed text stays the left context, as after a period.
         assert_eq!(j.requests.last().unwrap().0, "今日は、", "{punct:?}");
     }
@@ -74,12 +74,12 @@ fn period_space_after_the_comma_flushes() {
     type_settled(&mut m, &mut j, "kyouha,");
     assert!(m.handle(Key::Space));
     assert_eq!(m.take_commit(), "今日は、");
-    assert_eq!(m.preedit().text, fluentim_input::SPACE.to_string());
+    assert_eq!(m.preedit().text, format!("〔{}〕", fluentim_input::SPACE));
 }
 
 /// `comma = attach` (the default): the keystroke after 「、」 does not flush up to the
 /// comma; with words below the threshold nothing flushes and 「、」 stays attached to
-/// the preceding segment (pending segments show as hiragana).
+/// the preceding segment (held segments show their surface inside one 〔…〕 pair).
 #[test]
 fn attach_keeps_the_m005_handling() {
     for cfg in [with_comma(Punct::Attach, Comma::Attach), InputConfig::default()] {
@@ -88,11 +88,11 @@ fn attach_keeps_the_m005_handling() {
         let out = type_collect(&mut m, &mut j, "kyouha,ii");
         assert!(out.is_empty(), "{out:?}");
         let p = m.preedit();
-        assert_eq!(p.text, "きょうは、いい");
+        assert_eq!(p.text, "〔今日は、良い〕");
         assert!(parts(&p).iter().all(|(_, k)| *k == SpanKind::Pending), "{p:?}");
         // 「、」 is attached to 「は」, not a segment of its own.
         let texts: Vec<String> = parts(&p).into_iter().map(|(s, _)| s).collect();
-        assert_eq!(texts, ["きょう", "は、", "いい"]);
+        assert_eq!(texts, ["〔今日", "は、", "良い〕"]);
         assert_well_formed(&p);
     }
 }
@@ -107,7 +107,7 @@ fn count_with_attach_does_not_force_the_comma() {
     assert!(out.is_empty(), "{out:?}");
     let p = m.preedit();
     let texts: Vec<String> = parts(&p).into_iter().map(|(s, _)| s).collect();
-    assert_eq!(texts, ["きょう", "は", "、", "いい"]);
+    assert_eq!(texts, ["〔今日", "は", "、", "良い〕"]);
     assert!(parts(&p).iter().all(|(_, k)| *k == SpanKind::Pending), "{p:?}");
 }
 

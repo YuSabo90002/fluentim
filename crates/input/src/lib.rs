@@ -23,6 +23,12 @@
 //!
 //! No other trigger (segment count, time, keystroke count, a preedit length under the
 //! limit) flushes: a long sentence held up to its period is shown whole.
+//!
+//! The preedit shows every part as it would flush now (judged segments as their
+//! surface, the rest as hiragana); each run of held segments and not yet judged reading
+//! is wrapped in one 〔…〕 pair ([`PENDING_OPEN`], [`PENDING_CLOSE`]). The brackets are
+//! display only: they never reach the committed text, the commit log or the log events.
+//!
 //! This crate does no file, network or process I/O.
 //!
 //! # Punctuation
@@ -168,9 +174,9 @@
 //! (the case of an edited word) the generation is bumped and the reading judged again.
 //!
 //! - A held segment that is exactly a [`WordClass::Both`] word shows the judgment's top
-//!   surface (the spelling or kana) and may change with each judgment until it flushes
-//!   under the usual conditions, as that surface; flushed text is never rewritten. Other
-//!   held segments (also one wider than the word) show hiragana as before.
+//!   surface (the spelling or kana) inside 〔…〕, as every held segment does, and may
+//!   change with each judgment until it flushes under the usual conditions, as that
+//!   surface; flushed text is never rewritten.
 //! - A segment that flushes as its spelling takes the full-width space right after it
 //!   as U+0020 (INTENT Corrections C4); flushed as kana, the space stays full width.
 //! - Ctrl+J on a first segment that starts an English segment lists the spelling as
@@ -211,6 +217,11 @@ pub const SPACE: char = '\u{3000}';
 /// Longest preedit text in bytes; see the module notes.
 pub const PREEDIT_MAX_BYTES: usize = 4000;
 
+/// Opens a run of held or not yet judged parts in the preedit (display only).
+pub const PENDING_OPEN: char = '\u{3014}';
+/// Closes a run of held or not yet judged parts in the preedit (display only).
+pub const PENDING_CLOSE: char = '\u{3015}';
+
 /// Longest left context kept from the commit log, in characters (sweet-zenz cuts it to
 /// 40 itself).
 const LEFT_CONTEXT_CHARS: usize = 200;
@@ -246,7 +257,9 @@ pub enum Mode {
 pub enum SpanKind {
     /// A decided segment, shown as its surface.
     Decided,
-    /// A held segment or a not yet judged reading, shown as hiragana.
+    /// A held segment or a not yet judged reading, shown as it would flush now (judged
+    /// surface, or hiragana where nothing is judged); each run of them is wrapped in one
+    /// 〔…〕 pair, 〔 in the run's first span and 〕 in its last.
     Pending,
     /// Unresolved romaji at the end, shown as typed.
     Romaji,
@@ -537,6 +550,14 @@ fn push_span(text: &mut String, spans: &mut Vec<(usize, usize, SpanKind)>, s: &s
         let start = text.len();
         text.push_str(s);
         spans.push((start, text.len(), kind));
+    }
+}
+
+/// Ends the run of held parts whose last span is the last one in `spans` with 〕.
+fn close_run(text: &mut String, spans: &mut [(usize, usize, SpanKind)]) {
+    text.push(PENDING_CLOSE);
+    if let Some(last) = spans.last_mut() {
+        last.1 = text.len();
     }
 }
 
@@ -884,36 +905,53 @@ impl InputMachine {
         Preedit { text, caret, spans }
     }
 
-    /// Shows the reading `[from, to)`: the judged segments inside it as before (decided
-    /// as their surface, held as hiragana; a held segment that is exactly a word readable
-    /// both ways as its surface), the rest as hiragana, decided up to a period.
+    /// Shows the reading `[from, to)` as it would flush now: the judged segments inside
+    /// it as their surface, the rest as hiragana. Each maximal run of held segments and
+    /// not yet judged reading (after the last period) is wrapped in one 〔…〕 pair, which
+    /// is part of the run's [`SpanKind::Pending`] spans (〔 in the first, 〕 in the last);
+    /// decided segments and everything up to a period have no brackets. The brackets
+    /// exist only in the preedit.
     fn render(&self, text: &mut String, spans: &mut Vec<(usize, usize, SpanKind)>, from: usize, to: usize) {
         let reading = &self.reading;
         let forced = self.period_end().unwrap_or(0);
-        let gap = |text: &mut String, spans: &mut Vec<_>, from: usize, to: usize| {
+        // (text, held) in order.
+        let mut parts: Vec<(&str, bool)> = Vec::new();
+        fn gap<'a>(parts: &mut Vec<(&'a str, bool)>, reading: &'a str, forced: usize, from: usize, to: usize) {
             let mid = forced.clamp(from, to);
-            push_span(text, spans, &reading[from..mid], SpanKind::Decided);
-            push_span(text, spans, &reading[mid..to], SpanKind::Pending);
-        };
+            parts.push((&reading[from..mid], false));
+            parts.push((&reading[mid..to], true));
+        }
         let mut covered = from;
         for s in &self.segs {
             if s.start < covered || s.end > to {
                 continue;
             }
-            gap(text, spans, covered, s.start);
-            if s.decided || s.end <= forced {
-                push_span(text, spans, &s.surface, SpanKind::Decided);
-            } else if self.is_both_word(s) {
-                // A held word readable both ways shows the judged
-                // surface (the spelling or kana), and may change until it flushes.
-                push_span(text, spans, &s.surface, SpanKind::Pending);
-            } else {
-                push_span(text, spans, &reading[s.start..s.end], SpanKind::Pending);
-            }
+            gap(&mut parts, reading, forced, covered, s.start);
+            parts.push((&s.surface, !(s.decided || s.end <= forced)));
             covered = s.end;
         }
         if covered < to {
-            gap(text, spans, covered, to);
+            gap(&mut parts, reading, forced, covered, to);
+        }
+        // Each part keeps its own span; a run's 〔 starts its first span and its 〕 ends
+        // its last one.
+        let mut open = false;
+        for (s, held) in parts.into_iter().filter(|(s, _)| !s.is_empty()) {
+            if held && !open {
+                push_span(text, spans, &format!("{PENDING_OPEN}{s}"), SpanKind::Pending);
+                open = true;
+            } else if held {
+                push_span(text, spans, s, SpanKind::Pending);
+            } else {
+                if open {
+                    close_run(text, spans);
+                    open = false;
+                }
+                push_span(text, spans, s, SpanKind::Decided);
+            }
+        }
+        if open {
+            close_run(text, spans);
         }
     }
 
@@ -1869,11 +1907,6 @@ impl InputMachine {
     /// True when `[start, end)` is an English segment and `surface` is its spelling.
     fn is_spelling(&self, start: usize, end: usize, surface: &str) -> bool {
         self.spellings.iter().any(|(s, _)| s.start == start && s.end == end && s.surface == surface)
-    }
-
-    /// True when the judged segment is exactly a word readable both ways.
-    fn is_both_word(&self, s: &Seg) -> bool {
-        self.spellings.iter().any(|(sp, c)| *c == WordClass::Both && sp.start == s.start && sp.end == s.end)
     }
 
     /// The English segments of the current reading: the last English

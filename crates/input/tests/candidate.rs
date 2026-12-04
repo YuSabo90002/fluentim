@@ -94,7 +94,7 @@ fn other_boundary_moves_the_range() {
         parts(&p),
         owned(&[
             ("蚊", SpanKind::Selected),
-            ("き", SpanKind::Pending),
+            ("〔き〕", SpanKind::Pending),
             ("を", SpanKind::Decided),
             ("食べた", SpanKind::Decided)
         ])
@@ -210,7 +210,7 @@ fn e3_resize_rebuilds_the_list() {
     let p = m.preedit();
     assert_well_formed(&p);
     assert_eq!(parts(&p)[0], ("か".to_string(), SpanKind::Selected));
-    assert_eq!(p.text, "かきを食べた");
+    assert_eq!(p.text, "か〔き〕を食べた");
     assert_eq!(m.take_commit(), "");
     assert_eq!(m.mode(), Mode::Candidate);
 }
@@ -221,7 +221,9 @@ fn e3_resize_rebuilds_the_list() {
 /// The flushed segment is not in later judgments (`fixed` stays empty).
 #[test]
 fn e6_character_flushes_the_selected_candidate() {
-    for (key, tail) in [(Key::Char('1'), "1"), (Key::Char('k'), "k"), (Key::Space, "\u{3000}")] {
+    for (key, tail, shown) in
+        [(Key::Char('1'), "1", "〔1〕"), (Key::Char('k'), "k", "k"), (Key::Space, "\u{3000}", "〔\u{3000}〕")]
+    {
         let (mut m, mut j) = typed();
         m.handle(Key::Convert);
         m.handle(Key::Convert);
@@ -232,7 +234,7 @@ fn e6_character_flushes_the_selected_candidate() {
         assert_eq!(m.candidates(), None);
         let p = m.preedit();
         assert_well_formed(&p);
-        assert_eq!(p.text, format!("を食べた{tail}"), "{key:?}");
+        assert_eq!(p.text, format!("を食べた{shown}"), "{key:?}");
         assert_eq!(p.caret, p.text.len());
         if let Some(t) = m.judge_ticket() {
             assert!(t.fixed.is_empty(), "{key:?}: {:?}", t.fixed);
@@ -242,7 +244,7 @@ fn e6_character_flushes_the_selected_candidate() {
         assert!(j.fixed.last().unwrap().is_empty(), "{key:?}");
         assert!(!j.requests.last().unwrap().1.starts_with("かき"));
         assert_eq!(m.take_commit(), "");
-        assert_eq!(m.preedit().text, format!("を食べた{tail}"));
+        assert_eq!(m.preedit().text, format!("を食べた{shown}"));
         assert_well_formed(&m.preedit());
         assert!(!m.handle(Key::Enter));
         let tail = if key == Key::Space { SPACE.to_string() } else { tail.to_string() };
@@ -279,7 +281,7 @@ fn e6_convert_after_the_flush_targets_the_rest() {
     m.handle(Key::Convert);
     assert!(m.handle(Key::Space));
     assert_eq!(m.take_commit(), "牡蠣");
-    assert_eq!(m.preedit().text, "\u{3000}");
+    assert_eq!(m.preedit().text, "〔\u{3000}〕");
     assert!(!m.handle(Key::Enter));
     assert_eq!(m.take_commit(), "\u{3000}");
     assert!(!m.handle(Key::Convert));

@@ -293,6 +293,12 @@ pub fn type_settled(m: &mut InputMachine, j: &mut Mock, keys: &str) -> Vec<bool>
         .collect()
 }
 
+/// The preedit text without the 〔〕 pairs the display adds around held and not yet
+/// judged parts.
+pub fn unbracketed(s: &str) -> String {
+    s.chars().filter(|&c| c != '〔' && c != '〕').collect()
+}
+
 /// Preedit parts as (text, kind).
 pub fn parts(p: &Preedit) -> Vec<(String, SpanKind)> {
     p.spans.iter().map(|&(s, e, k)| (p.text[s..e].to_string(), k)).collect()

@@ -95,7 +95,7 @@ fn convert_and_existing_keys() {
     assert_eq!(m.mode(), Mode::Normal);
     // Space, BackSpace of the reading and Enter as before.
     assert!(m.handle(Key::Space));
-    assert_eq!(m.preedit().text, "柿\u{3000}");
+    assert_eq!(m.preedit().text, "柿〔\u{3000}〕");
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.preedit().text, "柿");
     assert!(!m.handle(Key::Enter));
@@ -122,7 +122,7 @@ fn e9_approve_flushes_the_first_segment() {
     type_keys(&mut m, "kaki");
     assert!(m.handle(Key::Approve));
     assert_eq!(m.take_commit(), "");
-    assert_eq!(m.preedit().text, "かき");
+    assert_eq!(m.preedit().text, "〔かき〕");
     assert_eq!(m.mode(), Mode::Normal);
 }
 
@@ -223,14 +223,16 @@ fn e12_enter_period_approve_and_judgment_keep_the_log() {
 /// earlier log and the flushed candidate. N5: the typed reading is not lost.
 #[test]
 fn e12_character_and_space_flush_in_candidate_mode_keep_the_log() {
-    for (key, tail) in [(Key::Char('k'), "k"), (Key::Char('1'), "1"), (Key::Space, "\u{3000}")] {
+    for (key, tail, shown) in
+        [(Key::Char('k'), "k", "k"), (Key::Char('1'), "1", "〔1〕"), (Key::Space, "\u{3000}", "〔\u{3000}〕")]
+    {
         let (mut m, mut j) = with_log();
         type_settled(&mut m, &mut j, "kakiwo");
         m.handle(Key::Convert);
         m.handle(Key::Convert);
         assert!(m.handle(key), "{key:?}");
         assert_eq!(m.take_commit(), "牡蠣", "{key:?}");
-        assert_eq!(m.preedit().text, format!("を{tail}"), "{key:?}");
+        assert_eq!(m.preedit().text, format!("を{shown}"), "{key:?}");
         let t = m.judge_ticket().expect("a judgment of the rest");
         assert_eq!(t.left_context, "柿牡蠣", "{key:?}");
         settle(&mut m, &mut j);

@@ -75,17 +75,17 @@ fn backspace_on_a_reading_or_romaji_removes_a_keystroke() {
     let mut m = machine();
     let mut j = Mock::new(&[("ねこ", "猫", SURE), ("が", "が", SURE), ("いる", "居る", UNSURE)]);
     type_settled(&mut m, &mut j, "nekogairu");
-    assert_eq!(parts(&m.preedit()).last().unwrap(), &("いる".to_string(), SpanKind::Pending));
+    assert_eq!(parts(&m.preedit()).last().unwrap(), &("〔居る〕".to_string(), SpanKind::Pending));
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.mode(), Mode::Normal);
-    assert_eq!(m.preedit().text, "猫がいr");
+    assert_eq!(m.preedit().text, "猫が〔い〕r");
 
     // Nothing judged yet.
     let mut m = machine();
     type_keys(&mut m, "kaki");
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.mode(), Mode::Normal);
-    assert_eq!(m.preedit().text, "かk");
+    assert_eq!(m.preedit().text, "〔か〕k");
     assert_eq!(m.take_commit(), "");
 }
 
@@ -151,7 +151,7 @@ fn keys_go_in_at_the_caret() {
     assert_eq!(m.take_commit(), "");
     assert!(m.handle(Key::Enter));
     settle(&mut m, &mut j);
-    assert_eq!(m.preedit().text, "猫がいく");
+    assert_eq!(m.preedit().text, "猫が〔いく〕");
 }
 
 /// E5: BackSpace at the start of the segment removes the last keystroke of the segment
@@ -206,7 +206,7 @@ fn moving_across_segments() {
     settle(&mut m, &mut j);
     assert!(m.handle(Key::Left));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("ga", SpanKind::Romaji), ("いる", SpanKind::Pending)]));
+    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("ga", SpanKind::Romaji), ("〔いる〕", SpanKind::Pending)]));
     assert_eq!(caret_in_segment(&m), 2);
     check(&m);
     let t = m.judge_ticket().expect("the segment left is judged again");
@@ -225,7 +225,7 @@ fn moving_across_segments() {
     // Right: inside, then across to いる (caret at its start), then out at the end.
     assert!(m.handle(Key::Right));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("が", SpanKind::Pending), ("iru", SpanKind::Romaji)]));
+    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("〔が〕", SpanKind::Pending), ("iru", SpanKind::Romaji)]));
     assert_eq!(caret_in_segment(&m), 0);
     assert!(m.judge_ticket().is_some(), "が is judged again");
     settle(&mut m, &mut j);
@@ -290,7 +290,7 @@ fn convert_ends_the_edit_with_candidates() {
     assert_eq!((c.items[0].as_str(), c.range.as_str()), ("猫", "ねこ"));
     let p = m.preedit();
     assert_eq!(parts(&p)[0], ("猫".to_string(), SpanKind::Selected));
-    assert_eq!(p.text, "猫がいr");
+    assert_eq!(p.text, "猫が〔い〕r");
     check(&m);
     settle(&mut m, &mut j);
     assert_eq!(m.take_commit(), "");
@@ -352,7 +352,7 @@ fn a_row_across_the_boundary_keeps_every_keystroke() {
     // nearest clean cut (「ki|tte」), and 切っ, cut in two, shows its rest as hiragana.
     assert!(m.handle(Key::Backspace));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("き", SpanKind::Pending), ("tte", SpanKind::Romaji)]));
+    assert_eq!(parts(&p), owned(&[("〔き〕", SpanKind::Pending), ("tte", SpanKind::Romaji)]));
     check(&m);
     assert!(m.handle(Key::Enter));
     settle(&mut m, &mut j);

@@ -3,9 +3,9 @@ id: T001
 title: preedit の保留中と未判定の部分を確定時の表記で出し、〔〕で囲う（状態機械・テスト・D-Bus の確認）
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: dc6fc2382baddde13f23c056d29a0d5e79e6a669
 worktree: null
 task_branch: null
 files:
@@ -96,3 +96,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-04 — created by orchestrator (quick lane)
+- 2026-12-05 — coder build_T001: `render` (crates/input/src/lib.rs) now shows held segments as their judged surface and unjudged gaps as hiragana, each maximal held/unjudged run wrapped in one 〔…〕 (new pub consts `PENDING_OPEN`/`PENDING_CLOSE`); 〔 starts the run's first `Pending` span, 〕 ends its last (per-part spans kept, no new SpanKind); `is_both_word` removed (now unused); flushing, judging, enforce_limit logic untouched. Added crates/input/tests/pending_display.rs (13 tests: SC2 rules normal/candidate/edit, SC3, SC4 for Judgment/Period/Enter/Approve/Move/CommitAll/Candidate/Limit triggers, SC6, E6) and `unbracketed` helper in tests/support/mod.rs. Existing tests: only expected preedit text/spans updated (candidate, comma, edit_mode, english_candidates, english_hold, english_space, escape, flush_rule, forced, keys, pending_romaji, period, preedit_limit [compare unbracketed preedit], reselected, stale, fcitx5 worker.rs); no committed text, trigger or log event expectation changed. Harness: 〔〕 removed from MARKS, `marks_in` helper, new `pending display:` scene (first sentence with a surfaced pair: 'kouseiwotanomu' → '〔構成を頼む〕', Enter committed '構成を頼む'), both-ways check compares the unbracketed preedit. Pre-Verify local runs: cargo test --workspace 326 passed / 0 failed / 4 ignored; harness 217 ok, ALL PASSED.
+- 2026-12-05 — coder build_T001: dispatch_driver verify (coder preview, not evidence): status pass, exit 0 — cargo test failed 0, harness ALL PASSED. Ready for orchestrator Verify.
+- 2026-12-04 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+  ok   log: password while typing: nothing recorded: []
+       finding: log: password field: fluentim had no preedit when the flag was removed
+  ok   log: back to a normal field: the gate boundary first: [('boundary', 'gate')]
+  ok   log: back to a normal field: only what was typed after is recorded: 'フル'
+  ok   log: back to a normal field: new input is recorded: '海'
+  ok   log: back to a normal field: new input is non-empty: True
+  ok   log = off: BackSpace in the preedit eaten: True
+  ok   log = off: nothing changes in the log directory: True
+  ok   log = on: appended to the same daily file, earlier bytes kept: True
+  ok   IME off: only the IME-off boundary is recorded: [('boundary', 'ime_off')]
+  ok   Ctrl+a with the IME on: not eaten: False
+  ok   Ctrl+a with the IME on: not recorded: []
+  ok   IME on again: a letter is eaten: True
+  ok   English: one English piece, length only: [(None, None, None, 5)]
+       finding: keystroke -> last preedit update over 1152 keys: median 0 ms, p95 34 ms (includes D-Bus)
+  ok   former-name config.txt unchanged: ('hold = 1\nstable_k = 5\nthreshold_nats = 9.0\nlog = off\n', 1000000000)
+  ok   former-name config folder holds only config.txt: ['config.txt']
+  ok   no former-name state folder: False
+  ok   every preedit update: only underline and the leading highlight, no marks: []
+  ALL PASSED
+  ```

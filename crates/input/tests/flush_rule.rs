@@ -21,8 +21,8 @@ fn owned(v: &[(&str, fluentim_input::SpanKind)]) -> Vec<(String, fluentim_input:
     v.iter().map(|&(s, k)| (s.to_string(), k)).collect()
 }
 
-/// Decided segments show kanji-kana, held ones hiragana, the romaji
-/// tail letters; no marker characters; the spans cover the text without gaps.
+/// Decided segments show kanji-kana, held ones their judged surface inside 〔…〕, the
+/// romaji tail letters; no marker characters; the spans cover the text without gaps.
 #[test]
 fn display_by_character_kind() {
     let mut m = machine();
@@ -30,13 +30,13 @@ fn display_by_character_kind() {
     type_keys(&mut m, "ameganekok");
     settle(&mut m, &mut j);
     let p = m.preedit();
-    assert_eq!(p.text, "あめが猫k");
-    assert_eq!(parts(&p), owned(&[("あめ", Pending), ("が", Decided), ("猫", Decided), ("k", Romaji)]));
+    assert_eq!(p.text, "〔雨〕が猫k");
+    assert_eq!(parts(&p), owned(&[("〔雨〕", Pending), ("が", Decided), ("猫", Decided), ("k", Romaji)]));
     assert_well_formed(&p);
     // Not yet judged reading is hiragana.
     type_keys(&mut m, "a");
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("あめ", Pending), ("が", Decided), ("猫", Decided), ("か", Pending)]));
+    assert_eq!(parts(&p), owned(&[("〔雨〕", Pending), ("が", Decided), ("猫", Decided), ("〔か〕", Pending)]));
     assert_well_formed(&p);
 }
 
@@ -80,8 +80,8 @@ fn a_held_leading_segment_blocks_everything() {
         assert_eq!(m.take_commit(), "", "after {c}");
     }
     let p = m.preedit();
-    assert_eq!(p.text, "あめは猫が好きです私は猫が好きです");
-    assert_eq!(parts(&p)[0], ("あめ".to_string(), Pending));
+    assert_eq!(p.text, "〔雨〕は猫が好きです私は猫が好きです");
+    assert_eq!(parts(&p)[0], ("〔雨〕".to_string(), Pending));
     assert_eq!(j.segments(&j.requests.last().unwrap().1).len(), 12);
 
     // Only the leading ready segment flushes when the second is held.
@@ -90,5 +90,5 @@ fn a_held_leading_segment_blocks_everything() {
     type_keys(&mut m, "watasiameganekosukidesu");
     settle(&mut m, &mut j);
     assert_eq!(m.take_commit(), "私");
-    assert_eq!(m.preedit().text, "あめが猫好きです");
+    assert_eq!(m.preedit().text, "〔雨〕が猫好きです");
 }

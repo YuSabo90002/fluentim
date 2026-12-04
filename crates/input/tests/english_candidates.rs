@@ -86,7 +86,7 @@ fn both_word_lists_spelling_and_kana() {
     let mut m = machine();
     let mut j = Mock::new(&[("まで", "迄", UNSURE)]);
     type_settled(&mut m, &mut j, "made ");
-    assert_eq!(m.preedit().text, format!("迄{SPACE}"));
+    assert_eq!(m.preedit().text, format!("〔迄{SPACE}〕"));
     assert!(m.handle(Key::Convert));
     assert!(m.select_candidate(1));
     assert_eq!(items(&m)[1], "made");

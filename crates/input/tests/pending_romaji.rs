@@ -20,7 +20,7 @@ fn unfinished_romaji_is_not_judged() {
         let after = m.judge_ticket().unwrap();
         assert_eq!(after.reading, "か", "tail {tail}");
         assert_eq!(after.generation, before.generation, "tail {tail}");
-        assert_eq!(m.preedit().text, format!("か{tail}"));
+        assert_eq!(m.preedit().text, format!("〔か〕{tail}"));
         // Once judged, the unfinished tail asks for nothing.
         settle(&mut m, &mut j);
         assert_eq!(j.requests.len(), 1);
@@ -39,7 +39,7 @@ fn unfinished_romaji_is_not_judged() {
     assert_eq!(m.judge_ticket().unwrap().reading, "かな");
     type_keys(&mut m, "k");
     assert_eq!(m.judge_ticket().unwrap().reading, "かなん");
-    assert_eq!(m.preedit().text, "かなんk");
+    assert_eq!(m.preedit().text, "〔かなん〕k");
 }
 
 /// On a focus change and on Enter, a trailing `n` becomes ん and other

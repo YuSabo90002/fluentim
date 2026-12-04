@@ -146,7 +146,7 @@ fn case_is_restored_and_not_used() {
         type_keys(&mut m, word);
         assert!(m.handle(Key::Space));
         assert_eq!(m.take_commit(), "", "{word}");
-        assert!(m.preedit().text.ends_with(SPACE), "{word}");
+        assert!(m.preedit().text.ends_with(&format!("{SPACE}〕")), "{word}");
     }
 }
 
@@ -162,14 +162,14 @@ fn other_spaces_are_unchanged() {
     type_keys(&mut m, "kyou");
     assert!(m.handle(Key::Space));
     assert_eq!(m.take_commit(), "");
-    assert_eq!(m.preedit().text, format!("きょう{SPACE}"));
+    assert_eq!(m.preedit().text, format!("〔きょう{SPACE}〕"));
 
     for (word, kana) in [("made", "まで"), ("kite", "きて"), ("hello", "へっぉ")] {
         let mut m = machine();
         type_keys(&mut m, word);
         assert!(m.handle(Key::Space));
         assert_eq!(m.take_commit(), "", "{word}");
-        assert_eq!(m.preedit().text, format!("{kana}{SPACE}"), "{word}");
+        assert_eq!(m.preedit().text, format!("〔{kana}{SPACE}〕"), "{word}");
     }
 }
 
@@ -182,7 +182,7 @@ fn period_and_enter_flush_the_word_without_a_space() {
     let mut j = Mock::new(&[]);
     let pieces = type_collect(&mut m, &mut j, "kyouhaTest.ka");
     assert_eq!(pieces, vec!["きょうはTest。".to_string()]);
-    assert_eq!(m.preedit().text, "か");
+    assert_eq!(m.preedit().text, "〔か〕");
 
     let mut m = machine();
     type_keys(&mut m, "GitHub.");
