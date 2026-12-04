@@ -1,10 +1,10 @@
-//! sekkai M007 SC1, E7: Ctrl+J on an English segment (an English word or a word
+//! Ctrl+J on an English segment (an English word or a word
 //! readable both ways) lists its spelling as typed and kana candidates.
 
 mod support;
 
-use sekkai_input::{InputMachine, Key, Mode, SPACE};
-use sekkai_rule::Judge;
+use fluentim_input::{InputMachine, Key, Mode, SPACE};
+use fluentim_rule::Judge;
 use support::*;
 
 /// Judges with `Judge::judge`: the judgment has no spelling in its candidates.
@@ -19,7 +19,7 @@ fn items(m: &InputMachine) -> Vec<String> {
     m.candidates().expect("candidate mode").items
 }
 
-/// sekkai M007 E7 (SC1): an English word at the head lists its spelling as typed
+/// An English word at the head lists its spelling as typed
 /// (`Test`, the unresolved `t` included) and the kana; approving the spelling flushes
 /// it whole.
 #[test]
@@ -51,7 +51,7 @@ fn english_word_lists_its_spelling() {
     }
 }
 
-/// sekkai M007 E7 (SC1): a word readable both ways lists the judged surface first, its
+/// A word readable both ways lists the judged surface first, its
 /// spelling and the kana, each once; the spelling is added when the judgment left it
 /// out, and approving it flushes the spelling (with the space after it as U+0020,
 /// INTENT Corrections C4).
@@ -102,7 +102,7 @@ fn both_word_lists_spelling_and_kana() {
     assert_eq!(items(&m), vec!["迄", "Made", "まで"]);
 }
 
-/// sekkai M007 E7: a first segment that is not an English segment keeps the M006 list.
+/// A first segment that is not an English segment keeps the usual list.
 #[test]
 fn other_first_segments_are_unchanged() {
     for keys in ["kyou", "kyou made", "kyoumade"] {

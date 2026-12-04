@@ -1,10 +1,10 @@
-//! sekkai M006 E11 (held-out): 「preedit の上限 4000 バイト。preedit が上限を超えそうなとき
+//! 「preedit の上限 4000 バイト。preedit が上限を超えそうなとき
 //! は、左の文節から決定して流し、上限の中に収める。打鍵は失わない。保留が句点まで延びる
 //! 長い文（上限の手前まで）は、そのまま全部表示される」.
 
 mod support;
 
-use sekkai_input::{Key, Mode, PREEDIT_MAX_BYTES, SpanKind};
+use fluentim_input::{Key, Mode, PREEDIT_MAX_BYTES, SpanKind};
 use support::*;
 
 /// Every character its own held segment (surface = reading): only the limit flushes.
@@ -88,7 +88,7 @@ fn a_long_sentence_up_to_the_period_is_shown_whole() {
     assert_eq!(p.text, whole);
     assert!(parts(&p).iter().all(|(_, k)| *k == SpanKind::Decided));
     assert_well_formed(&p);
-    // The next keystroke flushes up to the period (sekkai M001 SC6).
+    // The next keystroke flushes up to the period.
     m.handle(Key::Char('a'));
     assert_eq!(m.take_commit(), whole);
 }

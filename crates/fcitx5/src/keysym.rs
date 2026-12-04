@@ -1,6 +1,6 @@
-//! X keysym -> what the input machine sees (the key table of sekkai M006).
+//! X keysym -> what the input machine sees (the key table).
 
-use sekkai_input::Key;
+use fluentim_input::Key;
 
 use crate::{MOD_ALT, MOD_CTRL, MOD_SHIFT};
 
@@ -28,10 +28,10 @@ const ESCAPE: u32 = 0xff1b;
 
 /// Maps a key press. `active`: the preedit is not empty.
 ///
-/// The keys of the sekkai M006 table (Ctrl+J, Ctrl+K, Henkan, Escape, the
+/// The keys of the table (Ctrl+J, Ctrl+K, Henkan, Escape, the
 /// arrows and the moving keys) become [`Input::Key`] whether or not the
 /// preedit is empty: with an empty preedit the machine returns false and the
-/// application gets the key (sekkai M006 E1).
+/// application gets the key.
 pub fn translate(sym: u32, unicode: u32, mods: u32, active: bool) -> Input {
     if mods & (MOD_CTRL | MOD_ALT) != 0 {
         // Ctrl alone (no Shift, no Alt): Ctrl+J converts, Ctrl+K approves.
@@ -48,7 +48,7 @@ pub fn translate(sym: u32, unicode: u32, mods: u32, active: bool) -> Input {
         // Kanji, Zenkaku, Hankaku, Zenkaku_Hankaku.
         0xff21 | 0xff28 | 0xff29 | 0xff2a => return Input::Toggle(None),
         MUHENKAN => return Input::Toggle(Some(false)),
-        // sekkai M006 E10: the conversion key does what Ctrl+J does.
+        // The conversion key does what Ctrl+J does.
         HENKAN_MODE => return Input::Key(Key::Convert),
         ESCAPE => return Input::Key(Key::Escape),
         // Left, Right, Up, Down and their keypad forms.
@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(translate(0xff2a, 0, 0, true), Input::Toggle(None));
         assert_eq!(translate(MUHENKAN, 0, 0, true), Input::Toggle(Some(false)));
         // Ctrl+J, Ctrl+K and the table's keys reach the machine with or
-        // without a preedit (sekkai M006 E1: the machine passes them on).
+        // without a preedit (the machine passes them on).
         for active in [false, true] {
             assert_eq!(translate('j' as u32, 'j' as u32, MOD_CTRL, active), Input::Key(Key::Convert));
             assert_eq!(translate('k' as u32, 'k' as u32, MOD_CTRL, active), Input::Key(Key::Approve));

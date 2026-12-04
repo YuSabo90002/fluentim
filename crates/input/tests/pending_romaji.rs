@@ -1,12 +1,12 @@
-//! sekkai M001 E6, E8: unfinished romaji is not judged, and is not lost when flushed.
+//! Unfinished romaji is not judged, and is not lost when flushed.
 
 mod support;
 
-use sekkai_input::Key;
+use fluentim_input::Key;
 use support::*;
 use sweet_engine::romaji::to_hiragana;
 
-/// sekkai M001 E6: `k`, `ky` and a trailing `n` stay out of the reading: the ticket's
+/// `k`, `ky` and a trailing `n` stay out of the reading: the ticket's
 /// reading does not change and the generation does not grow.
 #[test]
 fn unfinished_romaji_is_not_judged() {
@@ -42,9 +42,9 @@ fn unfinished_romaji_is_not_judged() {
     assert_eq!(m.preedit().text, "かなんk");
 }
 
-/// sekkai M001 E8: on a focus change and on Enter, a trailing `n` becomes ん and other
-/// unfinished letters are flushed as typed. sekkai M007 E1, E2 (INTENT Corrections C5):
-/// on Enter a short run with letters left (`kak`, `kaky`: at most 2 kana read before
+/// On a focus change and on Enter, a trailing `n` becomes ん and other
+/// unfinished letters are flushed as typed.
+/// On Enter a short run with letters left (`kak`, `kaky`: at most 2 kana read before
 /// the first leftover letter) is an English word and flushes whole as typed.
 #[test]
 fn unfinished_romaji_is_flushed_not_lost() {
@@ -69,7 +69,7 @@ fn unfinished_romaji_is_flushed_not_lost() {
     }
 }
 
-/// sekkai M001 E8, N8: whatever the flushes cut through (っ from a doubled consonant,
+/// Whatever the flushes cut through (っ from a doubled consonant,
 /// ん from `n` + consonant), the flushed reading plus the rest equals the typed reading.
 #[test]
 fn flushed_plus_rest_equals_typed() {

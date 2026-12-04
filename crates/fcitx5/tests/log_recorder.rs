@@ -1,5 +1,5 @@
-//! The recorder of one input context (sekkai M008 SC1, SC2, SC3): the machine's events
-//! as records, written through a `sekkai_log::Writer` on a temporary directory.
+//! The recorder of one input context: the machine's events
+//! as records, written through a `fluentim_log::Writer` on a temporary directory.
 //!
 //! - E5・E19 (criterion SC1): events are written in the order given, with the
 //!   Interface contract's mapping; a focus out or click with an empty preedit writes
@@ -11,7 +11,7 @@
 //!   （`CapabilityChangedEvent`）、記録の可否をその時点で引き直す。記録しない側に変わったら、
 //!   そのコンテキストでまだ書いていない分（流す前の打鍵など）は捨てる。記録する側に変わった
 //!   後の事象だけを書く」.
-//! - E12 (held-out, user ruling, INTENT): 「英語として流した語（M007）は、既定で文字数だけを
+//! - E12 (held-out, user ruling, INTENT): 「英語として流した語は、既定で文字数だけを
 //!   残し、表記も打鍵も残さない。そのため打鍵はそのコンテキストで流すまで手元に貯め、流した
 //!   文節と一緒に書く。`log_english = on` で表記と打鍵を残す」.
 //!
@@ -22,8 +22,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use sekkai_input::{BoundaryCause, FlushPiece, FlushTrigger, InputConfig, InputMachine, Key, LogEvent};
-use sekkai_log::{Cause, EditAction, Event, Record, Trigger, Writer, file_name_for, parse_line};
+use fluentim_input::{BoundaryCause, FlushPiece, FlushTrigger, InputConfig, InputMachine, Key, LogEvent};
+use fluentim_log::{Cause, EditAction, Event, Record, Trigger, Writer, file_name_for, parse_line};
 use sweet_fcitx5::LogSettings;
 use sweet_fcitx5::logging::{CAP_PASSWORD, ContextInfo, Recorder, next_ctx};
 
@@ -37,7 +37,7 @@ impl TempLog {
     fn new(name: &str) -> TempLog {
         static N: AtomicU32 = AtomicU32::new(0);
         let p = std::env::temp_dir().join(format!(
-            "sekkai-log-recorder-{}-{}-{name}",
+            "fluentim-log-recorder-{}-{}-{name}",
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         ));
@@ -47,7 +47,7 @@ impl TempLog {
 
     /// The log directory the writer creates.
     fn dir(&self) -> PathBuf {
-        self.0.join("sekkai").join("log")
+        self.0.join("fluentim").join("log")
     }
 
     fn writer(&self) -> Writer {
@@ -534,7 +534,7 @@ fn n5_a_failing_writer_never_panics() {
     // A log directory that cannot be created (its parent is a file).
     let t = TempLog::new("fail");
     std::fs::create_dir_all(&t.0).unwrap();
-    std::fs::write(t.0.join("sekkai"), b"").unwrap();
+    std::fs::write(t.0.join("fluentim"), b"").unwrap();
     let mut w = t.writer();
     let mut r = recording(31, &mut w);
     r.record(every_event(), Cause::Focus, false, false, &mut w, T);

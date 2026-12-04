@@ -49,6 +49,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
+name = "fluentim-input"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "fluentim-rule",
+ "sweet-engine",
+]
+
+[[package]]
+name = "fluentim-log"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fluentim-rule"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "sweet-engine",
+ "sweet-zenz",
+]
+
+[[package]]
 name = "fst"
 version = "0.4.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -149,34 +177,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
-name = "sekkai-input"
-version = "0.8.6"
-dependencies = [
- "anyhow",
- "sekkai-rule",
- "sweet-engine",
-]
-
-[[package]]
-name = "sekkai-log"
-version = "0.8.6"
-dependencies = [
- "libc",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "sekkai-rule"
-version = "0.8.6"
-dependencies = [
- "anyhow",
- "serde",
- "sweet-engine",
- "sweet-zenz",
-]
-
-[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -221,7 +221,7 @@ dependencies = [
 
 [[package]]
 name = "sweet-cli"
-version = "0.8.6"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "regex",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "sweet-dictc"
-version = "0.8.6"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "sweet-engine",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "sweet-engine"
-version = "0.8.6"
+version = "0.1.0"
 dependencies = [
  "fst",
  "memmap2",
@@ -250,18 +250,18 @@ dependencies = [
 
 [[package]]
 name = "sweet-fcitx5"
-version = "0.8.6"
+version = "0.1.0"
 dependencies = [
  "anyhow",
- "sekkai-input",
- "sekkai-log",
- "sekkai-rule",
+ "fluentim-input",
+ "fluentim-log",
+ "fluentim-rule",
  "sweet-engine",
 ]
 
 [[package]]
 name = "sweet-zenz"
-version = "0.8.6"
+version = "0.1.0"
 dependencies = [
  "memmap2",
  "rayon",

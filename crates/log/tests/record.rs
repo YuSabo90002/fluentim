@@ -1,7 +1,7 @@
-//! sekkai M008 SC1・E2 (held-out): one record per line, round trip through the
+//! One record per line, round trip through the
 //! same types, keys and values as in the interface contract, no normalization.
 
-use sekkai_log::{
+use fluentim_log::{
     Cause, EditAction, Event, FORMAT_VERSION, ParseError, Record, Trigger, parse_line, to_line,
 };
 

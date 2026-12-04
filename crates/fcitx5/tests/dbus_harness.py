@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""End-to-end check of the sekkai fcitx5 addon through fcitx5's D-Bus frontend.
+"""End-to-end check of the fluentim fcitx5 addon through fcitx5's D-Bus frontend.
 
 Run it with `crates/fcitx5/tests/run-dbus-harness.sh <out>`, which starts a
-private fcitx5 on its own D-Bus session with only sekkai enabled, so the
+private fcitx5 on its own D-Bus session with only fluentim enabled, so the
 desktop's input method is not touched.
 
     dbus_harness.py <package dir> <fcitx5 log>
 
 Judgments are asynchronous, so after every keystroke the harness waits until
 the preedit stops changing before it looks. Only behaviour that does not
-depend on the model's output is a pass/fail check (sekkai M001 SC3, SC4, SC5,
-E4, E7, E8); how often a long sentence flushes on its own is printed as a
-finding.
+depend on the model's output is a pass/fail check; how often a long sentence
+flushes on its own is printed as a finding.
 
-The candidate window (sekkai M006 SC6) is observed through the
+The candidate window is observed through the
 `UpdateClientSideUI` signal of the input context: the private fcitx5 runs
 without classicui and the context asks for a client side input panel, so the
 candidates, the selected one and the aux line come to the harness. Every
@@ -22,23 +21,22 @@ on the target of candidate mode only) and for marks; the result is one check
 at the end. What the candidates are depends on the model and is printed as a
 finding (counts only).
 
-The config.txt scenes (sekkai M005 SC4, E6, E7, E8) write
-`$XDG_CONFIG_HOME/sekkai/config.txt` of the private fcitx5 (a temporary
+The config.txt scenes write
+`$XDG_CONFIG_HOME/fluentim/config.txt` of the private fcitx5 (a temporary
 directory set by run-dbus-harness.sh) and move its mtime forward explicitly
 after every write, so the mtime resolution never hides a change. They compare
 runs of the same keystrokes, each started from a fresh focus (an empty commit
 log), so the only difference between two runs is the setting.
 
-sekkai M006 adds the edit mode (BackSpace after a sentence that ends with a
+The edit mode scenes (BackSpace after a sentence that ends with a
 period), the forced commits (Ctrl+K in normal input, Home, End, Tab and Escape
-with a preedit), the comma setting (`comma = period|attach`, sekkai M006 E8)
-and a long sentence held up to its period (`stable_k = 50`, E11). Their
+with a preedit), the comma setting (`comma = period|attach`)
+and a long sentence held up to its period (`stable_k = 50`, E11) follow. Their
 pass/fail checks look at what is eaten, committed, where the caret is and
 which span is romaji, never at the model's words; the format check above covers
-them too. These checks do not replace the walkthrough by hand of each path
-(sekkai M006 N6).
+them too. These checks do not replace the walkthrough by hand of each path.
 
-sekkai M007 adds the English-Japanese scenes (SC2, SC3, E2, E5, N4): an
+The English-Japanese scenes follow: an
 English word and Space after Japanese (`kyouha` then `test`, and `kyouhatest`
 in one run), a word with capitals (`GitHub`), an English word right before a
 period and Enter, and a word readable both ways (`made`) held after Space until
@@ -46,11 +44,10 @@ the right context and Enter flush it. Their pass/fail checks look only at the
 text committed around the word, the U+0020 after it, the preedit being empty
 or kept, and the typed letters surviving as letters or kana; whether `made`
 flushes as letters or kana depends on the model and is printed as a finding.
-They support, and do not replace, the walkthrough by hand recorded per path
-(sekkai M007 N5).
+They support, and do not replace, the walkthrough by hand recorded per path.
 
-sekkai M008 adds the input log scenes (SC1, SC2, SC3, E5〜E12, E19, E20). The log
-directory is `$XDG_STATE_HOME/sekkai/log` with the temporary XDG_STATE_HOME set by
+The input log scenes come last. The log
+directory is `$XDG_STATE_HOME/fluentim/log` with the temporary XDG_STATE_HOME set by
 run-dbus-harness.sh (never the author's). The scenes record with the harness's
 application, focus out with an empty preedit, keep nothing for password,
 sensitive, terminal and disabled fields, excluded and unknown applications,
@@ -123,7 +120,7 @@ else:
 
 im = dbus.Interface(bus.get_object("org.fcitx.Fcitx5", "/org/freedesktop/portal/inputmethod"),
                     "org.fcitx.Fcitx.InputMethod1")
-path, _uuid = im.CreateInputContext([("program", "sekkai-harness")])
+path, _uuid = im.CreateInputContext([("program", "fluentim-harness")])
 ic = dbus.Interface(bus.get_object("org.fcitx.Fcitx5", path), "org.fcitx.Fcitx.InputContext1")
 controller = dbus.Interface(bus.get_object("org.fcitx.Fcitx5", "/controller"), "org.fcitx.Fcitx.Controller1")
 
@@ -140,7 +137,7 @@ highlight_pending = [False]
 client_side_ui_count = [0]
 # Every preedit update in order: (empty, caret, highlighted span indexes). The
 # first update of candidate mode is followed by an empty update and the same
-# preedit again (sekkai M006 SC2), seen here as that order.
+# preedit again, seen here as that order.
 preedit_log = []
 
 
@@ -252,9 +249,31 @@ def preedit_is_clean(p):
 
 ic.SetCapability(dbus.UInt64(PREEDIT | FORMATTED_PREEDIT | CLIENT_SIDE_INPUT_PANEL))
 ic.FocusIn()
-controller.SetCurrentIM("sekkai")
+controller.SetCurrentIM("fluentim")
 pump(0.5)
-check("current input method", str(controller.CurrentInputMethod()), "sekkai")
+check("current input method", str(controller.CurrentInputMethod()), "fluentim")
+FORMER = "sek" + "kai"  # former product name
+im_names = {str(entry[0]) for entry in controller.AvailableInputMethods()}
+check("input method list: fluentim, not the former name",
+      ("fluentim" in im_names, FORMER in im_names), (True, False))
+
+# A config.txt with non-default values in the folder of the former name
+# (placed by run-dbus-harness.sh) is never read, written, moved or deleted.
+FORMER_CONFIG = os.path.join(os.environ["XDG_CONFIG_HOME"], FORMER, "config.txt")
+FORMER_TEXT = "hold = 1\nstable_k = 5\nthreshold_nats = 9.0\nlog = off\n"
+FORMER_MTIME = 1000000000
+
+
+def former_config_state():
+    """The former-name config.txt as (text, mtime), or None when it is gone."""
+    try:
+        with open(FORMER_CONFIG, encoding="utf-8") as f:
+            return f.read(), int(os.stat(FORMER_CONFIG).st_mtime)
+    except FileNotFoundError:
+        return None
+
+
+check("former-name config.txt in place before typing", former_config_state(), (FORMER_TEXT, FORMER_MTIME))
 
 # Warm up: the addon loads the model on first use.
 key("a")
@@ -265,39 +284,40 @@ clear()
 def log_lines():
     """The addon's lines in the fcitx5 log so far."""
     with open(LOG, encoding="utf-8", errors="replace") as f:
-        return [line for line in f.read().splitlines() if line.startswith("sekkai:")]
+        return [line for line in f.read().splitlines() if line.startswith("fluentim:")]
 
 
-# (1) sekkai M001 SC3: the model is read from the installed addon's output.
-want_line = f"sekkai: zenz model loaded from {PKG}/share/sekkai/zenz-v3.1-xsmall"
+# (1) The model is read from the installed addon's output.
+want_line = f"fluentim: zenz model loaded from {PKG}/share/fluentim/zenz-v3.1-xsmall"
 with open(LOG, encoding="utf-8", errors="replace") as f:
     log = f.read()
 loaded = [line for line in log.splitlines() if want_line in line]
 check("model loaded from the addon output", bool(loaded) and all(
     (line.split(want_line, 1)[1][:1] in ("", " ")) for line in loaded), True)
 for line in log.splitlines():
-    if line.startswith("sekkai:"):
+    if line.startswith("fluentim:"):
         print(f"     log: {line}")
 
-# (1b) sekkai M005 E7: with no config.txt the first key reads the measured
-# defaults and logs them on one line.
-DEFAULT_LINE = ("sekkai: config: threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, "
+# (1b) With no config.txt the first key reads the measured
+# defaults and logs them on one line, although a config.txt with other values
+# lies in the folder of the former name.
+DEFAULT_LINE = ("fluentim: config: threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, "
                 "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, "
                 "zenz_model = xsmall")
-# sekkai M008: the input log keys follow, the exclusion list last.
+# The input log keys follow, the exclusion list last.
 LOG_DEFAULTS = ", log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
-config_seen = [l for l in log_lines() if l.startswith("sekkai: config")]
+config_seen = [l for l in log_lines() if l.startswith("fluentim: config")]
 check("no config.txt: one line of the defaults",
       len(config_seen) == 1 and config_seen[0].startswith(DEFAULT_LINE + LOG_DEFAULTS)
       and all(f",{name}," in config_seen[0] or config_seen[0].endswith(f",{name}") for name in ("kitty", "keepassxc")),
       True)
 
-# (2) sekkai M001 E7: with no preedit, Space, Return and BackSpace go to the app.
+# (2) With no preedit, Space, Return and BackSpace go to the app.
 for name in ("space", "Return", "BackSpace"):
     check(f"empty preedit: {name} not eaten", key(name), False)
 check("empty preedit: nothing committed", state["commit"], "")
 
-# (3) sekkai M001 E4: a short sentence flushes nothing, has no marks, and
+# (3) A short sentence flushes nothing, has no marks, and
 # letters only as the unresolved romaji at the end.
 clear()
 clean = True
@@ -327,7 +347,7 @@ check("Return with preedit: commit arrives", state["commit"] != "", True)
 check("Return with preedit: not eaten", eaten, False)
 check("Return with preedit: preedit cleared", state["preedit"], "")
 
-# (6) sekkai M001 E8: focus out flushes unresolved romaji by the last rule.
+# (6) Focus out flushes unresolved romaji by the last rule.
 for typed, want in (("n", "ん"), ("k", "k")):
     clear()
     key(typed)
@@ -349,7 +369,7 @@ pump(0.3)
 print(f"     finding: long sentence flushed {len(natural)} time(s) before Enter: {natural!r}")
 print(f"     finding: committed in total {state['commit']!r}")
 
-# --- candidate window (sekkai M006 SC6) --------------------------------------
+# --- candidate window --------------------------------------
 
 E1_KEYS = (("j", CTRL), ("Henkan", 0), ("k", CTRL), ("Escape", 0), ("Left", 0), ("Right", 0), ("Up", 0),
            ("Down", 0), ("Home", 0), ("End", 0), ("Tab", 0))
@@ -366,7 +386,7 @@ def highlighted(spans):
     return [i for i, (_, f) in enumerate(spans) if f & HIGHLIGHT]
 
 
-# (11) sekkai M006 E1: with no preedit the table's keys go to the app.
+# (11) With no preedit the table's keys go to the app.
 fresh_focus()
 for name, mods in E1_KEYS:
     check(f"empty preedit: {'Ctrl+' if mods else ''}{name} not eaten", key(name, mods), False)
@@ -393,7 +413,7 @@ print(f"     finding: Ctrl+J: {len(state['candidates'])} candidate(s) on the pag
 key("j", CTRL)
 check("Ctrl+J in candidate mode: the selection moves", state["candidate_index"], 1)
 
-# (14) sekkai M006 E4: Escape goes back to the preedit before Ctrl+J and the
+# (14) Escape goes back to the preedit before Ctrl+J and the
 # window closes.
 check("Escape in candidate mode: eaten", key("Escape"), True)
 check("Escape: the preedit as before Ctrl+J", state["preedit"], before)
@@ -418,7 +438,7 @@ check("Enter in candidate mode: commit arrives", state["commit"] != "", True)
 check("Enter in candidate mode: preedit cleared", state["preedit"], "")
 check("Enter in candidate mode: candidates gone", state["candidates"], [])
 
-# (17) sekkai M006 E4: Left with a preedit commits everything and goes to the app.
+# (17) Left with a preedit commits everything and goes to the app.
 fresh_focus()
 type_text(SENTENCE)
 check("Left with a preedit: not eaten", key("Left"), False)
@@ -453,7 +473,7 @@ for n, keys in enumerate(CYCLE_SENTENCES):
         break
 check("candidate cycle: two or more ranges in auxDown for one sentence", ranges_found, True)
 
-# --- edit mode and forced commits (sekkai M006 SC1, SC7) ----------------------
+# --- edit mode and forced commits ----------------------
 
 ASCII_TAIL = re.compile(r"[\x21-\x7e]+$")
 PERIOD_SENTENCE = SENTENCE + "."
@@ -529,7 +549,7 @@ check("edit: Left eaten until the start, then passed on", lefts[-1] is False and
 check("edit: left past the start commits everything", state["commit"] != "" and state["preedit"] == "", True)
 print(f"     finding: edit: {len(lefts) - 1} Left key(s) eaten before the start")
 
-# (23) sekkai M006 E9: Ctrl+K in normal input commits the first segment and the
+# (23) Ctrl+K in normal input commits the first segment and the
 # rest stays in the preedit.
 fresh_focus()
 type_text(SENTENCE)
@@ -541,7 +561,7 @@ print(f"     finding: Ctrl+K: committed {len(state['commit'])} character(s), "
       f"{len(state['preedit'])} left in the preedit")
 flush_with_return()
 
-# (24) sekkai M006 E4, E12: Home, End, Tab and Escape with a preedit commit
+# (24) Home, End, Tab and Escape with a preedit commit
 # everything and go to the app.
 for name in ("Home", "End", "Tab", "Escape"):
     fresh_focus()
@@ -549,7 +569,7 @@ for name in ("Home", "End", "Tab", "Escape"):
     check(f"{name} with a preedit: not eaten", key(name), False)
     check(f"{name} with a preedit: everything committed", state["commit"] != "" and state["preedit"] == "", True)
 
-# (27) sekkai M006 SC2: the first update of candidate mode is shown again after
+# (27) The first update of candidate mode is shown again after
 # an empty preedit, with the caret at the start of the highlighted head. A
 # text-input-v3 client (GTK 4) sends its cursor rectangle only when the preedit
 # text changes, and then the rectangle of the preedit laid out before; the
@@ -613,7 +633,7 @@ for name, enter in (("Ctrl+K", lambda: key("k", CTRL)), ("Down", lambda: key("Do
         print(f"     finding: {name}: no next segment after the head was committed")
     flush_with_return()
 
-# --- English words (sekkai M007 SC2, SC3) ------------------------------------
+# --- English words ------------------------------------
 
 LETTERS = re.compile(r"[A-Za-z]")
 
@@ -627,7 +647,7 @@ def type_cased(keys):
     return eaten
 
 
-# (28) sekkai M007 SC2, E2, E4: an English word and Space after Japanese flush
+# (28) An English word and Space after Japanese flush
 # the Japanese on its left first, then the word and one U+0020; nothing is left
 # in the preedit. Typed after a pause (`kyouha`, then `test`) and in one run
 # without a space (`kyouhatest`).
@@ -646,7 +666,7 @@ for name, parts in (("kyouha, then test", ("kyouha", "test")), ("kyouhatest", ("
     print(f"     finding: English + Space ({name}): committed {total!r} in {len(state['commits'])} commit(s)")
     flush_with_return()
 
-# (29) sekkai M007 E5: the word flushes in the case it was typed in.
+# (29) The word flushes in the case it was typed in.
 fresh_focus()
 check("English + Space (GitHub): every letter eaten", type_cased("GitHub"), True)
 check("English + Space (GitHub): Space eaten", key("space"), True)
@@ -654,7 +674,7 @@ check("English + Space (GitHub): the commit ends with 'GitHub '", state["commit"
 check("English + Space (GitHub): the preedit is empty", state["preedit"], "")
 flush_with_return()
 
-# (30) sekkai M007 E2: an English word right before a period flushes without a
+# (30) An English word right before a period flushes without a
 # space when the period flushes; Enter flushes a trailing English word without a
 # space and goes to the app.
 fresh_focus()
@@ -672,7 +692,7 @@ check("English before Enter: the commit ends with 'test' (no space)",
       state["commit"].endswith("test") and LETTERS.search(state["commit"][:-len("test")]) is None, True)
 check("English before Enter: the preedit is empty", state["preedit"], "")
 
-# (31) sekkai M007 SC3, E2, E6, N4: a word readable both ways stays held after
+# (31) A word readable both ways stays held after
 # Space (full-width space in the preedit, nothing committed); the right context
 # and Enter flush everything, the typed letters kept as letters or as kana.
 BOTH = "made"
@@ -695,7 +715,7 @@ check("both ways: the typed letters kept as the spelling or as kana",
       total.startswith(BOTH + " ") or (LETTERS.search(total) is None and "\u3000" in total), True)
 print(f"     finding: both ways: flushed as {'the spelling' if total.startswith(BOTH) else 'kana'}: {total!r}")
 
-# (32) sekkai M007 E7: Ctrl+J on a word readable both ways lists its spelling as
+# (32) Ctrl+J on a word readable both ways lists its spelling as
 # typed among the candidates.
 fresh_focus()
 type_cased("Made")
@@ -705,9 +725,9 @@ print(f"     finding: both ways: Ctrl+J: {len(state['candidates'])} candidate(s)
 key("Escape")
 flush_with_return()
 
-# --- config.txt (sekkai M005 SC4) ---------------------------------------------
+# --- config.txt ---------------------------------------------
 
-CONFIG = os.path.join(os.environ["XDG_CONFIG_HOME"], "sekkai", "config.txt")
+CONFIG = os.path.join(os.environ["XDG_CONFIG_HOME"], "fluentim", "config.txt")
 os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
 stamp = [time.time() - 100000]
 
@@ -725,7 +745,7 @@ def new_lines(mark):
 
 
 def config_lines(lines):
-    return [l for l in lines if l.startswith("sekkai: config:")]
+    return [l for l in lines if l.startswith("fluentim: config:")]
 
 
 def run_long():
@@ -749,7 +769,7 @@ def later(a, b):
     return b is not None and (a is None or a > b)
 
 
-# (7) sekkai M005 SC4: the same keystrokes flush earlier with `hold = 1`, and
+# (7) The same keystrokes flush earlier with `hold = 1`, and
 # later again with a large `stable_k`.
 first_default, eaten, total = run_long()
 print(f"     finding: defaults: first flush at key {first_default}, committed {total!r}")
@@ -770,7 +790,7 @@ check("stable_k = 50: read again on the next key",
 check("stable_k = 50: flushes later than with stable_k = 1", later(first_k, first_hold1), True)
 check("stable_k = 50: every key eaten, text committed", eaten and total != "", True)
 
-# (8) sekkai M005 E6: an unknown key and an invalid value log one line each,
+# (8) An unknown key and an invalid value log one line each,
 # the invalid key falls back to its default, and the IME keeps working.
 fresh_focus()
 write_config("# E6\nfoo = 1\nhold = 9\nstable_k = 2\n")
@@ -789,7 +809,7 @@ key("Return", wait=False)
 pump(0.3)
 check("E6: Return commits what was typed", state["commit"] != "", True)
 
-# (9) sekkai M005 E8: rewriting config.txt while the preedit is not empty
+# (9) Rewriting config.txt while the preedit is not empty
 # neither flushes nor clears it; the next key reads the file and goes on.
 fresh_focus()
 write_config("hold = 3\nstable_k = 50\n")
@@ -816,7 +836,7 @@ key("Return", wait=False)
 pump(0.3)
 check("E8: everything typed is committed", state["commit"].startswith(before_commit) and state["commit"] != "", True)
 
-# (25) sekkai M006 E8: `comma = period` flushes up to the comma on the next
+# (25) `comma = period` flushes up to the comma on the next
 # key; `comma = attach` does not; an invalid value logs one line and falls
 # back to attach.
 COMMA_KEYS = "kyouha,"
@@ -855,7 +875,7 @@ check("comma = both: back to attach", [("comma = attach," in l) for l in config_
 check("comma = both: the key eaten", eaten, True)
 flush_with_return()
 
-# (26) sekkai M006 E11, SC7: with `stable_k = 50` nothing flushes on its own,
+# (26) With `stable_k = 50` nothing flushes on its own,
 # and a long sentence held up to its period stays shown whole while it grows.
 write_config("stable_k = 50\n")
 fresh_focus()
@@ -873,12 +893,12 @@ flush_with_return()
 check("long sentence: Return commits the whole preedit shown", state["commit"] == held, True)
 print(f"     finding: long sentence: {len(held)} character(s), {nbytes(held)} byte(s) held up to the period")
 
-# (10) sekkai M005 SC4: `zenz_model = small` loads small from the addon's
+# (10) `zenz_model = small` loads small from the addon's
 # output off the main loop; keys typed meanwhile are not lost.
 fresh_focus()
 write_config("zenz_model = small\n")
 mark = len(log_lines())
-small_line = f"sekkai: zenz model small loaded from {PKG}/share/sekkai/zenz-v3.1-small"
+small_line = f"fluentim: zenz model small loaded from {PKG}/share/fluentim/zenz-v3.1-small"
 eaten = True
 # Typed without waiting, so the keys arrive while small is loading.
 for ch in "kyouhaame":
@@ -903,10 +923,10 @@ check("small: everything typed is committed, no romaji left",
 print(f"     finding: small loaded {'before' if typed_before else 'after'} the 9 quick keys; "
       f"committed {state['commit']!r}")
 
-# --- input log (sekkai M008 SC1, SC2, SC3) --------------------------------------
+# --- input log --------------------------------------
 
 STATE = os.environ["XDG_STATE_HOME"]
-LOGDIR = os.path.join(STATE, "sekkai", "log")
+LOGDIR = os.path.join(STATE, "fluentim", "log")
 PASSWORD = 1 << 3
 TERMINAL = 1 << 32
 SENSITIVE = 1 << 36
@@ -917,8 +937,8 @@ KANJI = 0xFF21
 
 check("log: the log directory is under the temporary XDG_STATE_HOME",
       os.path.realpath(LOGDIR).startswith(os.path.realpath(STATE) + os.sep)
-      and os.environ.get("SEKKAI_HARNESS_TMP", "") != "" and os.path.realpath(STATE).startswith(
-          os.path.realpath(os.environ["SEKKAI_HARNESS_TMP"]) + os.sep), True)
+      and os.environ.get("FLUENTIM_HARNESS_TMP", "") != "" and os.path.realpath(STATE).startswith(
+          os.path.realpath(os.environ["FLUENTIM_HARNESS_TMP"]) + os.sep), True)
 
 
 def log_files():
@@ -1011,8 +1031,8 @@ pump(0.2)
 
 
 def other_context(program, caps):
-    """A new input context of `program` with sekkai current. Returns the
-    context, its commits and whether sekkai is the current input method."""
+    """A new input context of `program` with fluentim current. Returns the
+    context, its commits and whether fluentim is the current input method."""
     args = [("program", program)] if program is not None else []
     p, _u = im.CreateInputContext(args)
     o = dbus.Interface(bus.get_object("org.fcitx.Fcitx5", p), "org.fcitx.Fcitx.InputContext1")
@@ -1023,9 +1043,9 @@ def other_context(program, caps):
     o.SetSupportedCapability(dbus.UInt64(caps | BASE_CAPS))
     o.SetCapability(dbus.UInt64(caps))
     o.FocusIn()
-    controller.SetCurrentIM("sekkai")
+    controller.SetCurrentIM("fluentim")
     pump(0.3)
-    return o, commits, str(controller.CurrentInputMethod()) == "sekkai"
+    return o, commits, str(controller.CurrentInputMethod()) == "fluentim"
 
 
 def type_in(o, keys):
@@ -1053,7 +1073,7 @@ def unrecorded(name, program, caps):
     if grown:
         added = log_records()
         print(f"     finding: log: {name}: last kinds {[(r['kind'], r.get('cause'), r.get('trigger')) for r in added[-6:]]}")
-    print(f"     finding: log: {name}: sekkai current {current}, keys eaten {eaten}, {len(commits)} commit(s)")
+    print(f"     finding: log: {name}: fluentim current {current}, keys eaten {eaten}, {len(commits)} commit(s)")
     return o
 
 
@@ -1063,10 +1083,10 @@ def unrecorded(name, program, caps):
 ic.FocusOut()
 pump(0.3)
 for name, program, caps in (
-    ("Password only", "sekkai-harness", BASE_CAPS | PASSWORD),
-    ("Sensitive only", "sekkai-harness", BASE_CAPS | SENSITIVE),
-    ("Terminal", "sekkai-harness", BASE_CAPS | TERMINAL),
-    ("Disable", "sekkai-harness", BASE_CAPS | DISABLE),
+    ("Password only", "fluentim-harness", BASE_CAPS | PASSWORD),
+    ("Sensitive only", "fluentim-harness", BASE_CAPS | SENSITIVE),
+    ("Terminal", "fluentim-harness", BASE_CAPS | TERMINAL),
+    ("Disable", "fluentim-harness", BASE_CAPS | DISABLE),
     ("kitty", "kitty", BASE_CAPS),
     ("/usr/bin/Alacritty", "/usr/bin/Alacritty", BASE_CAPS),
 ):
@@ -1077,7 +1097,7 @@ unknown = unrecorded("empty application name", None, BASE_CAPS)
 write_config("zenz_model = small\nlog_unknown_apps = on\n")
 mark = len(log_records())
 unknown.FocusIn()
-controller.SetCurrentIM("sekkai")
+controller.SetCurrentIM("fluentim")
 pump(0.3)
 type_in(unknown, "kyouhaame")
 unknown.ProcessKeyEvent(dbus.UInt32(KEYSYMS["Return"]), dbus.UInt32(0), dbus.UInt32(0), False, dbus.UInt32(0))
@@ -1090,7 +1110,7 @@ unknown.FocusOut()
 unknown.DestroyIC()
 write_config("zenz_model = small\n")
 ic.FocusIn()
-controller.SetCurrentIM("sekkai")
+controller.SetCurrentIM("fluentim")
 pump(0.3)
 
 # (L4) E9, N3: the field becomes a password field while typing; nothing is
@@ -1107,7 +1127,7 @@ pump(0.3)
 check("log: password while typing: nothing recorded", log_records()[mark:], [])
 type_text("ga")
 held = state["preedit"]
-print(f"     finding: log: password field: sekkai {'kept' if held else 'had no'} preedit when the flag was removed")
+print(f"     finding: log: password field: fluentim {'kept' if held else 'had no'} preedit when the flag was removed")
 ic.SetCapability(dbus.UInt64(BASE_CAPS))
 pump(0.2)
 clear()
@@ -1195,7 +1215,13 @@ if settle_times:
     print(f"     finding: keystroke -> last preedit update over {len(s)} keys: "
           f"median {statistics.median(s) * 1000:.0f} ms, p95 {p95 * 1000:.0f} ms (includes D-Bus)")
 
-# sekkai M006 E14: every preedit update of every scene above.
+# The former-name config.txt is still there, unchanged, after every scene.
+check("former-name config.txt unchanged", former_config_state(), (FORMER_TEXT, FORMER_MTIME))
+check("former-name config folder holds only config.txt",
+      sorted(os.listdir(os.path.dirname(FORMER_CONFIG))), ["config.txt"])
+check("no former-name state folder", os.path.exists(os.path.join(STATE, FORMER)), False)
+
+# Every preedit update of every scene above.
 check("every preedit update: only underline and the leading highlight, no marks", format_violations, [])
 
 print("ALL PASSED" if failures == 0 else f"{failures} FAILED")

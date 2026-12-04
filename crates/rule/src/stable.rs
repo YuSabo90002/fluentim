@@ -1,8 +1,7 @@
-//! Boundary stability K (`stable:K`, sekkai M005 SC2, E2): an engine segment to the
+//! Boundary stability K (`stable:K`): an engine segment to the
 //! right of a flush candidate counts as an input segment once its boundaries have
 //! survived `K - 1` reflected judgments in a row. Which judgments count (the IME: each
-//! reflected judgment; tacitype: each keystroke that extends the reading) is the
-//! caller's choice.
+//! reflected judgment) is the caller's choice.
 
 use std::num::NonZeroU32;
 

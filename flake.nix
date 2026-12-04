@@ -1,5 +1,5 @@
 {
-  description = "sekkai: implicit-commit Japanese input method (fcitx5 addon on Linux), derived from Sweet IME";
+  description = "fluentim: implicit-commit Japanese input method (fcitx5 addon on Linux), derived from Sweet IME";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193";
 
@@ -14,17 +14,17 @@
     in
     {
       packages = forAllSystems (pkgs: rec {
-        sekkai = pkgs.callPackage ./nix/package.nix { };
-        default = sekkai;
+        fluentim = pkgs.callPackage ./nix/package.nix { };
+        default = fluentim;
       });
 
       overlays.default = final: _prev: {
-        sekkai = final.callPackage ./nix/package.nix { };
+        fluentim = final.callPackage ./nix/package.nix { };
       };
 
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.sekkai ];
+          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.fluentim ];
           packages = [
             pkgs.rust-analyzer
             pkgs.clippy

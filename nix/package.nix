@@ -33,9 +33,8 @@ let
     notcore_lex = "sha256-FgctdavmoEiUeqy87P4atlogCWWp8d23zqs2Y0j6IfI=";
   };
 
-  # zenz v3.1 models (Hugging Face format), each pinned to a revision. The
-  # SHA-256 values match tacitype's scripts/fetch-assets.sh
-  # (ZENZ_XSMALL_SHA256, ZENZ_SMALL_SHA256). xsmall is the default; small can
+  # zenz v3.1 models (Hugging Face format), each pinned to a revision and its
+  # SHA-256 values. xsmall is the default; small can
   # be selected at run time.
   zenzModel = { size, rev, hashes }: let
     repo = "Miwa-Keita/zenz-v3.1-${size}";
@@ -76,11 +75,11 @@ let
     };
   };
   installZenz = m: lib.concatStrings (lib.mapAttrsToList (name: file: ''
-    install -Dm644 ${file} "$out/share/sekkai/${m.dir}/${name}"
+    install -Dm644 ${file} "$out/share/fluentim/${m.dir}/${name}"
   '') m.files);
 in
 stdenv.mkDerivation (finalAttrs: {
-  pname = "sekkai";
+  pname = "fluentim";
   version = "0.1.0";
 
   src = lib.fileset.toSource {
@@ -110,7 +109,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   cmakeDir = "../crates/fcitx5";
   cmakeFlags = [
-    (lib.cmakeFeature "SEKKAI_DATADIR" "${placeholder "out"}/share/sekkai")
+    (lib.cmakeFeature "FLUENTIM_DATADIR" "${placeholder "out"}/share/fluentim")
   ];
 
   # One cargo target directory for the addon (built by CMake) and the tools.
@@ -129,31 +128,31 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   postInstall = ''
-    install -Dm644 system.dict "$out/share/sekkai/system.dict"
+    install -Dm644 system.dict "$out/share/fluentim/system.dict"
     ${installZenz zenzXsmall}
     ${installZenz zenzSmall}
-    install -Dm644 ../LICENSE "$out/share/sekkai/licenses/sweet-ime.txt"
-    install -Dm644 ../assets/licenses/english-words.txt "$out/share/sekkai/licenses/english-words.txt"
-    install -Dm644 ../assets/licenses/sudachidict.txt "$out/share/sekkai/licenses/sudachidict.txt"
-    install -Dm644 ${mozc}/src/data/dictionary_oss/README.txt "$out/share/sekkai/licenses/dictionary-oss.txt"
-    install -Dm644 ${zenzXsmall.license} "$out/share/sekkai/licenses/zenz.txt"
-    install -Dm644 ${zenzSmall.license} "$out/share/sekkai/licenses/zenz-small.txt"
+    install -Dm644 ../LICENSE "$out/share/fluentim/licenses/sweet-ime.txt"
+    install -Dm644 ../assets/licenses/english-words.txt "$out/share/fluentim/licenses/english-words.txt"
+    install -Dm644 ../assets/licenses/sudachidict.txt "$out/share/fluentim/licenses/sudachidict.txt"
+    install -Dm644 ${mozc}/src/data/dictionary_oss/README.txt "$out/share/fluentim/licenses/dictionary-oss.txt"
+    install -Dm644 ${zenzXsmall.license} "$out/share/fluentim/licenses/zenz.txt"
+    install -Dm644 ${zenzSmall.license} "$out/share/fluentim/licenses/zenz-small.txt"
   '';
 
   # The addon is only ever loaded into a running fcitx5, which has already
   # loaded libFcitx5Core and libFcitx5Utils, so the module does not need its
   # own RUNPATH entry for fcitx5. Dropping that reference keeps fcitx5's
-  # closure (systemd and the network tools it pulls in) out of sekkai's
+  # closure (systemd and the network tools it pulls in) out of fluentim's
   # runtime closure.
   postFixup = ''
-    so="$out/lib/fcitx5/sekkai.so"
+    so="$out/lib/fcitx5/fluentim.so"
     rpath="$(patchelf --print-rpath "$so" | tr ':' '\n' | grep -vF '${fcitx5}' | paste -sd: -)"
     patchelf --set-rpath "$rpath" "$so"
     remove-references-to -t ${fcitx5} "$so"
   '';
 
   meta = {
-    description = "sekkai: an implicit-commit Japanese input method (fcitx5 addon), derived from Sweet IME";
+    description = "fluentim: an implicit-commit Japanese input method (fcitx5 addon), derived from Sweet IME";
     license = lib.licenses.mit;
     platforms = lib.platforms.linux;
   };

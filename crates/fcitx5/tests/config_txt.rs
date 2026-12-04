@@ -1,15 +1,15 @@
-//! `config.txt` parsing (sekkai M005 SC4, E6 held-out, E7).
+//! `config.txt` parsing (E6 held-out, E7).
 //!
 //! E6 (user ruling, INTENT): 「config.txt の扱いは次のとおり。どの場合も IME は落ちず、
 //! 打鍵を失わない。知らない key は無視して、fcitx5 のログに 1 行出す。値が不正な key は、
 //! その key だけ既定値に戻し、ログに 1 行出す」. E7: no file or an empty file runs with
 //! the measured defaults.
 //!
-//! sekkai M006 E8 (held-out, user ruling, INTENT): 「読点の設定は comma = attach|period、
-//! 既定 attach。…値が不正なら既定に戻し、fcitx5 のログに 1 行出す（M005 E6 と同じ）」:
+//! 「読点の設定は comma = attach|period、
+//! 既定 attach。…値が不正なら既定に戻し、fcitx5 のログに 1 行出す」:
 //! the config.txt side of the `comma` key.
 //!
-//! sekkai M008 SC2, E7 (criterion SC2): the input log keys `log`, `log_xim`,
+//! The input log keys `log`, `log_xim`,
 //! `log_unknown_apps`, `log_english` take `on`/`off` and `true`/`false` (user ruling
 //! 「両方を受け付ける」), an invalid value falls back to the default with one warning,
 //! and `log_exclude` adds comma-separated names to the default exclusion list; the
@@ -17,13 +17,12 @@
 
 use std::num::NonZeroU32;
 
-use sekkai_input::{Comma, InputConfig, Punct};
+use fluentim_input::{Comma, InputConfig, Punct};
 use sweet_fcitx5::config::DEFAULT_LOG_EXCLUDE;
 use sweet_fcitx5::{LogSettings, Settings, ZenzModel, parse_config};
 
-/// The line T006 recorded in tacitype's docs/public-corpus.md, section
-/// 「数え方の比較（M005）」 (Interface contract 「sekkai の既定の記録」).
-const RECORDED_DEFAULT: &str = "- sekkai の既定: `stable_k = 1`・`hold = 3`（E5 の (1)）";
+/// The recorded measured defaults (counting `eng`).
+const RECORDED_DEFAULT: &str = "- 既定: `stable_k = 1`・`hold = 3`（数え方 eng）";
 
 /// `stable_k` and `hold` read back from [`RECORDED_DEFAULT`].
 fn recorded() -> (u32, usize) {
@@ -80,7 +79,7 @@ fn e7_defaults_are_the_measured_values() {
     assert_eq!(d.input.comma, Comma::Attach);
     assert_eq!(d.zenz_model, ZenzModel::Xsmall);
     // The state machine's own default stays as T004 fixed it.
-    assert_eq!(InputConfig::default().rule, sekkai_rule::RuleConfig::default());
+    assert_eq!(InputConfig::default().rule, fluentim_rule::RuleConfig::default());
 }
 
 #[test]
@@ -195,12 +194,12 @@ fn summary_names_every_key_and_value() {
 }
 
 /// The line of the defaults in effect (the D-Bus check's `DEFAULT_LINE` without the
-/// `sekkai: config: ` prefix).
+/// `fluentim: config: ` prefix).
 const DEFAULT_SUMMARY: &str = "threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, \
 reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, \
 zenz_model = xsmall";
 
-/// The input log keys of the default summary, after [`DEFAULT_SUMMARY`] (sekkai M008).
+/// The input log keys of the default summary, after [`DEFAULT_SUMMARY`].
 fn default_log_summary() -> String {
     format!(
         "log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}",
@@ -284,7 +283,7 @@ fn e6_any_bytes_never_panic() {
         let text = String::from_utf8_lossy(&bytes);
         let (s, w) = parse_config(&text);
         assert!(w.iter().all(|w| !w.contains('\n') && w.starts_with("config.txt:")));
-        assert!((1..=sekkai_rule::HOLD_MAX).contains(&s.input.rule.hold));
+        assert!((1..=fluentim_rule::HOLD_MAX).contains(&s.input.rule.hold));
         assert!(s.input.rule.threshold_nats.is_finite() && s.input.rule.threshold_nats >= 0.0);
     }
     // Invalid UTF-8 read lossily, a very long key and a huge number.
@@ -301,7 +300,7 @@ fn e6_any_bytes_never_panic() {
     }
 }
 
-// --- the input log keys (sekkai M008 SC2, E7, E10〜E12) ----------------------------
+// --- the input log keys ----------------------------
 
 const LOG_FLAGS: [&str; 4] = ["log", "log_xim", "log_unknown_apps", "log_english"];
 

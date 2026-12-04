@@ -1,7 +1,7 @@
-//! Punctuation attached to the preceding segment (sekkai M005 SC7, E9, E10), with mock
+//! Punctuation attached to the preceding segment, with mock
 //! segments and no assets.
 
-use sekkai_rule::{Attached, Counting, PUNCT, SegmentView, attach_punct, is_punct, right_counts};
+use fluentim_rule::{Attached, Counting, PUNCT, SegmentView, attach_punct, is_punct, right_counts};
 
 /// A segment with surface equal to reading.
 fn seg(start: usize, reading: &str) -> SegmentView {
@@ -173,7 +173,7 @@ fn receiving_segment_keeps_its_values() {
     input[0].homophone_gap = 0.5;
     input[0].unknown = true;
     input[0].unconstrained_differs = Some(true);
-    input[0].candidates = vec![sekkai_rule::SpanCandidate { start: 0, end: 12, surface: "京は".to_string() }];
+    input[0].candidates = vec![fluentim_rule::SpanCandidate { start: 0, end: 12, surface: "京は".to_string() }];
     input[1].margin = 99.0;
     input[1].agree = true;
     input[1].unknown = false;

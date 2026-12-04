@@ -1,11 +1,11 @@
 [package]
-name = "sekkai-log"
+name = "fluentim-log"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-name = "sekkai_log"
+name = "fluentim_log"
 path = "src/lib.rs"
 
 [dependencies]

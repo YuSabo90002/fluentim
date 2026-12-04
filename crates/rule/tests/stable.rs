@@ -1,8 +1,8 @@
-//! Boundary stability K (sekkai M005 SC7, E2).
+//! Boundary stability K.
 
 use std::num::NonZeroU32;
 
-use sekkai_rule::{Bound, Counting, bound, carry_survival, right_counts, stable_counts};
+use fluentim_rule::{Bound, Counting, bound, carry_survival, right_counts, stable_counts};
 
 fn k(v: u32) -> NonZeroU32 {
     NonZeroU32::new(v).unwrap()

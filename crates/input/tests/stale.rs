@@ -2,8 +2,8 @@
 
 mod support;
 
-use sekkai_input::Key;
-use sekkai_rule::Judge;
+use fluentim_input::Key;
+use fluentim_rule::Judge;
 use support::*;
 
 fn words() -> Mock {

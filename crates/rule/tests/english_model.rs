@@ -1,13 +1,13 @@
-//! `Judge::judge_spelled` (sekkai M007 E6). The asset-free test fixes the default
-//! implementation; the ignored tests need `SEKKAI_DICT` (a system dictionary) and
-//! `SEKKAI_ZENZ` (a zenz model directory or `.swz`) and print one `finding:` line per
+//! `Judge::judge_spelled`. The asset-free test fixes the default
+//! implementation; the ignored tests need `FLUENTIM_DICT` (a system dictionary) and
+//! `FLUENTIM_ZENZ` (a zenz model directory or `.swz`) and print one `finding:` line per
 //! scene for the words readable both as English and as romaji (made, kite, hello). The
 //! sentences are made-up neutral ones.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use sekkai_rule::{Engine, EngineOptions, Judge, Request, Response, SegmentView, SpanCandidate};
+use fluentim_rule::{Engine, EngineOptions, Judge, Request, Response, SegmentView, SpanCandidate};
 
 fn span(start: usize, end: usize, surface: &str) -> SpanCandidate {
     SpanCandidate { start, end, surface: surface.to_string() }
@@ -66,8 +66,8 @@ fn default_judge_spelled_is_judge() {
 }
 
 fn engine() -> Engine {
-    let dict = PathBuf::from(std::env::var("SEKKAI_DICT").expect("SEKKAI_DICT"));
-    let model = PathBuf::from(std::env::var("SEKKAI_ZENZ").expect("SEKKAI_ZENZ"));
+    let dict = PathBuf::from(std::env::var("FLUENTIM_DICT").expect("FLUENTIM_DICT"));
+    let model = PathBuf::from(std::env::var("FLUENTIM_ZENZ").expect("FLUENTIM_ZENZ"));
     Engine::load(&dict, &model, EngineOptions::default()).expect("load")
 }
 

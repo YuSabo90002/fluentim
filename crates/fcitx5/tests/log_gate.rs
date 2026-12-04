@@ -1,4 +1,4 @@
-//! Whether an input context is recorded (sekkai M008 SC3, E8 held-out, E10, E11).
+//! Whether an input context is recorded (E8 held-out, E10, E11).
 //!
 //! E8 (user ruling, INTENT): 「欄の種類は fcitx5 の capability flags で見る。`Password`・
 //! `Sensitive` のどちらか 1 つ（`testAny`。`test(PasswordOrSensitive)` は両方が立つときしか

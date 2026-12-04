@@ -1,4 +1,4 @@
-//! sekkai M006 E7 (held-out): 「選び直しは、その入力中だけ使う。候補表示中に別の候補を選んで
+//! 「選び直しは、その入力中だけ使う。候補表示中に別の候補を選んで
 //! 承認した文節は、`reselected` の保留理由として今の preedit の中でだけ使う。流した時点で
 //! 忘れ、ファイルにもログにも残さない。`reselected = false` のときは使わない」.
 //!
@@ -9,8 +9,8 @@
 
 mod support;
 
-use sekkai_input::{InputConfig, InputMachine, Key, Mode, Punct};
-use sekkai_rule::Conditions;
+use fluentim_input::{InputConfig, InputMachine, Key, Mode, Punct};
+use fluentim_rule::Conditions;
 use support::*;
 
 /// Every segment clears the threshold; かき is 柿 with 牡蠣 as the other surface.

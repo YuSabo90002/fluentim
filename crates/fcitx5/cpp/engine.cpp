@@ -1,4 +1,4 @@
-// sekkai input method engine for fcitx5 (derived from Sweet IME).
+// fluentim input method engine for fcitx5 (derived from Sweet IME).
 //
 // A thin frontend: key events go to the Rust input machine (sweet_ime.h),
 // and the resulting commit text and preedit are shown through fcitx5's input
@@ -6,7 +6,7 @@
 // EventDispatcher::schedule -> applyLive -> sweet_apply_live -> updateUI.
 // The document's surrounding text is neither read nor rewritten.
 //
-// Input log (sekkai M008): the context's application name, frontend name and
+// Input log: the context's application name, frontend name and
 // capability flags go to Rust on creation, activation, before every key event
 // and when the capabilities change (InputContextCapabilityChanged), and focus
 // out / reset are reported even with an empty preedit. Rust decides whether
@@ -39,7 +39,7 @@
 
 namespace {
 
-FCITX_DEFINE_LOG_CATEGORY(sweet_log, "sekkai");
+FCITX_DEFINE_LOG_CATEGORY(sweet_log, "fluentim");
 #define SWEET_DEBUG() FCITX_LOGC(sweet_log, Debug)
 #define SWEET_WARN() FCITX_LOGC(sweet_log, Warn)
 
@@ -100,11 +100,11 @@ public:
         : instance_(instance),
           factory_([this](fcitx::InputContext &ic) { return new SweetState(this, ic); }) {
         if (!sweet_init()) {
-            SWEET_WARN() << "system.dict or the zenz model not found; sekkai will pass keys through";
+            SWEET_WARN() << "system.dict or the zenz model not found; fluentim will pass keys through";
         }
-        instance_->inputContextManager().registerProperty("sekkaiState", &factory_);
+        instance_->inputContextManager().registerProperty("fluentimState", &factory_);
         dispatcher_.attach(&instance_->eventLoop());
-        // sekkai M008 E9: a field that changes its kind decides recording again.
+        // A field that changes its kind decides recording again.
         capabilityWatcher_ = instance_->watchEvent(
             fcitx::EventType::InputContextCapabilityChanged, fcitx::EventWatcherPhase::Default,
             [this](fcitx::Event &event) {
@@ -115,7 +115,7 @@ public:
                 }
                 sendInfo(state(ic)->ctx(), *ic, e.newFlags());
             });
-        // The context's info as soon as it is created (sekkai M008 SC3).
+        // The context's info as soon as it is created.
         createdWatcher_ = instance_->watchEvent(
             fcitx::EventType::InputContextCreated, fcitx::EventWatcherPhase::Default, [this](fcitx::Event &event) {
                 auto *ic = static_cast<fcitx::InputContextEvent &>(event).inputContext();
@@ -177,7 +177,7 @@ public:
     void deactivate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
         // Focus moved away or another input method was chosen: keep the
         // text, as Windows does. Without a preedit only the boundary is
-        // recorded (sekkai M008 E5); nothing is committed. The flags are sent
+        // recorded; nothing is committed. The flags are sent
         // first: a switch caused by a new kind of field is decided with them.
         auto *ic = event.inputContext();
         auto *ctx = state(ic)->ctx();
@@ -277,10 +277,10 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
         }
         // Every span is underlined; the state is shown by the characters
         // (decided: kanji and kana, held: hiragana), never by marks. The
-        // target of candidate mode is also highlighted (sekkai M006 SC6, E14).
+        // target of candidate mode is also highlighted.
         // DontCommit: on focus out fcitx5 must not commit the shown preedit
-        // itself; deactivate() flushes it through the machine (sekkai M001
-        // E8: unresolved romaji resolves by the last rule, nothing twice).
+        // itself; deactivate() flushes it through the machine (unresolved
+        // romaji resolves by the last rule, nothing twice).
         fcitx::TextFormatFlags fmt = fcitx::TextFormatFlag::Underline;
         fmt |= fcitx::TextFormatFlag::DontCommit;
         if (attr == SWEET_SPAN_FOCUSED) {
@@ -295,9 +295,8 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
         panel.setPreedit(text);
     }
 
-    // Candidate mode: fcitx5's own candidate window (no window of sekkai's,
-    // sekkai M006 N3), vertical, without labels (digits are typed as text,
-    // sekkai M006 E6). The page holding the selected candidate is shown, so
+    // Candidate mode: fcitx5's own candidate window (no window of fluentim's), vertical, without
+    // labels (digits are typed as text). The page holding the selected candidate is shown, so
     // the selection is always visible. The range goes to the aux line as is.
     const uint32_t n = sweet_candidate_count(ctx);
     const int cursor = sweet_candidate_cursor(ctx);
@@ -329,7 +328,7 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
     }
 }
 
-// sekkai M006 SC2, SC6: fcitx5's candidate window goes under the highlighted
+// fcitx5's candidate window goes under the highlighted
 // head only if the application reports the caret at the head. A
 // text-input-v3 client of GTK (gtkimcontextwayland.c of GTK 4.22 and 3.24)
 // sends its cursor rectangle only on a `done` whose preedit text differs from
@@ -341,7 +340,7 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
 // client has laid out the caret at the head, the shown preedit is sent once
 // empty and once again as it is: the empty one is a change of text, so the
 // client sends the rectangle of the caret at the head. The text, the caret,
-// the formats and the candidates stay those of the state (sekkai M006 E14).
+// the formats and the candidates stay those of the state.
 constexpr uint64_t kReanchorDelayUsec = 100 * 1000;
 
 void SweetEngine::scheduleReanchor(fcitx::InputContext *ic) {

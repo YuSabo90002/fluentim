@@ -1,9 +1,9 @@
 [Addon]
-Name=sekkai
-Name[ja]=sekkai
+Name=fluentim
+Name[ja]=fluentim
 Category=InputMethod
 Version=@PROJECT_VERSION@
-Library=sekkai
+Library=fluentim
 Type=SharedLibrary
 OnDemand=True
 Configurable=False

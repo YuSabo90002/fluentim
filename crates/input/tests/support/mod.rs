@@ -1,19 +1,19 @@
-//! Mock judge and drivers shared by the sekkai-input tests (no dictionary, no model).
+//! Mock judge and drivers shared by the fluentim-input tests (no dictionary, no model).
 #![allow(dead_code)]
 
 use std::time::Duration;
 
 use std::num::NonZeroU32;
 
-use sekkai_input::{Comma, InputConfig, InputMachine, Key, Mode, Preedit, Punct, SpanKind};
-use sekkai_rule::{FixedSpan, Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
+use fluentim_input::{Comma, InputConfig, InputMachine, Key, Mode, Preedit, Punct, SpanKind};
+use fluentim_rule::{FixedSpan, Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
 
 /// Margin of a word that clears the default threshold (3.0).
 pub const SURE: f64 = 5.0;
 /// Margin of a word below the default threshold.
 pub const UNSURE: f64 = 1.0;
 
-/// A `sekkai_rule::Judge` that cuts the reading with a fixed word list (longest match,
+/// A `fluentim_rule::Judge` that cuts the reading with a fixed word list (longest match,
 /// left to right). A position no word matches becomes a one-character segment whose
 /// surface is its reading and whose margin is `fallback_margin`.
 pub struct Mock {
@@ -25,7 +25,7 @@ pub struct Mock {
     pub requests: Vec<(String, String)>,
     /// `Request.fixed` of each request, in order.
     pub fixed: Vec<Vec<FixedSpan>>,
-    /// The `spellings` of each `judge_spelled` call, in order (sekkai M007 E6).
+    /// The `spellings` of each `judge_spelled` call, in order.
     pub spelled: Vec<Vec<SpanCandidate>>,
     /// Spellings (as typed) the judgment ranks first: the segment of the spelling's range
     /// gets it as its surface. Others are listed right after the surface.
@@ -107,7 +107,7 @@ impl Mock {
     /// One segment with its candidates: the top first, then every alternative that
     /// starts in `[start, end)` (only those of exactly this range when `exact`, as the
     /// engine does with a fixed boundary), position by position.
-    /// [`Mock::segments_fixed`] with English spellings (sekkai M007 E6): the segments
+    /// [`Mock::segments_fixed`] with English spellings: the segments
     /// are cut as without them; each spelling is a candidate (after the surface) of every
     /// segment its range overlaps. A segment that is exactly a spelling's range takes
     /// [`Mock::spell_margin`] when set, and the spelling as its surface (the kana surface
@@ -299,7 +299,7 @@ pub fn parts(p: &Preedit) -> Vec<(String, SpanKind)> {
 }
 
 /// Spans cover the text left to right without gaps, and no marker characters are in
-/// the text (sekkai M006 E14: the text is the spans' surfaces joined, the kinds are
+/// the text (the text is the spans' surfaces joined, the kinds are
 /// Decided, Pending, Romaji and Selected only). With a `Selected` span there is exactly
 /// one and the caret is at its start. Without one the caret is at the end, or (edit
 /// mode) inside or at an edge of the edited segment's `Romaji` span; there are at most
@@ -365,7 +365,7 @@ pub fn assert_mode_well_formed(m: &InputMachine) {
 }
 
 /// Types `keys` with [`type_collect`] and returns everything flushed, joined, and the
-/// preedit text left (sekkai M007 N4: together they are what was typed).
+/// preedit text left (together they are what was typed).
 pub fn type_joined(m: &mut InputMachine, j: &mut Mock, keys: &str) -> (String, String) {
     (type_collect(m, j, keys).concat(), m.preedit().text)
 }

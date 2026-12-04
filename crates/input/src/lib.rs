@@ -1,4 +1,4 @@
-//! sekkai-input: the minimal implicit-commit state machine of sekkai M001.
+//! fluentim-input: the implicit-commit state machine.
 //!
 //! The machine keeps the typed keystrokes as the source of truth and computes the
 //! reading and the preedit from them (design memo "操作体系"). It never calls the
@@ -6,65 +6,65 @@
 //! (the fcitx5 worker thread, or a mock judge in tests) returns the result through
 //! [`InputMachine::apply_judgment`]. A result for an older reading is dropped.
 //!
-//! Flushing (sekkai M001 SC4, SC6, N3) happens only in these places:
+//! Flushing happens only in these places:
 //!
 //! - a judgment: the leading segments that meet the decision conditions
-//!   ([`sekkai_rule::hold_reasons`]) and have `hold` input segments to their right,
-//!   counted with [`Counting::Eng`] ([`sekkai_rule::flush_count`]); not while a period
+//!   ([`fluentim_rule::hold_reasons`]) and have `hold` input segments to their right,
+//!   counted with [`Counting::Eng`] ([`fluentim_rule::flush_count`]); not while a period
 //!   is in the reading;
 //! - the keystroke (Char or Space) after a period-class character: everything up to
 //!   the period;
 //! - Enter, the moving keys, [`InputMachine::commit_all`] and [`InputMachine::reset`]:
 //!   everything;
 //! - Ctrl+K: the first segment (in candidate mode the selected candidate, also Down);
-//! - the preedit limit (sekkai M006 E11): while the preedit is longer than
+//! - the preedit limit: while the preedit is longer than
 //!   [`PREEDIT_MAX_BYTES`], the leftmost segment (its judged surface, or hiragana where
 //!   nothing is judged) flushes.
 //!
 //! No other trigger (segment count, time, keystroke count, a preedit length under the
 //! limit) flushes: a long sentence held up to its period is shown whole.
-//! This crate does no file, network or process I/O (sekkai M001 N4).
+//! This crate does no file, network or process I/O.
 //!
-//! # Punctuation (sekkai M005 SC7, E9, E10)
+//! # Punctuation
 //!
 //! With [`Punct::Attach`] (the default), each reflected judgment re-attaches the
-//! punctuation of [`sekkai_rule::PUNCT`] to the preceding segment
-//! ([`sekkai_rule::attach_punct`]) before the decision conditions, the display, the
+//! punctuation of [`fluentim_rule::PUNCT`] to the preceding segment
+//! ([`fluentim_rule::attach_punct`]) before the decision conditions, the display, the
 //! counting and the flush: a comma flushes with the segment before it and never counts
 //! as an input segment to the right. Punctuation with no preceding segment in the
 //! preedit (the segment before it already flushed) flushes at once: on the keystroke
 //! when the reading is punctuation only, otherwise at the first reflected judgment.
-//! After a period the next keystroke first flushes up to the period as before (sekkai
-//! M001 SC6); a punctuation keystroke then has no preceding segment and flushes too
+//! After a period the next keystroke first flushes up to the period as before; a punctuation
+//! keystroke then has no preceding segment and flushes too
 //! (「！？」: 「！」 with the text before it, then 「？」 at once). With
-//! [`Punct::Count`] the engine segments are used as they are (M004).
+//! [`Punct::Count`] the engine segments are used as they are.
 //!
-//! # Comma (sekkai M006 E8)
+//! # Comma
 //!
 //! [`InputConfig::comma`] = [`Comma::Attach`] (the default) handles 「、」「，」 as
 //! above. With [`Comma::Period`] they are period-class characters: everything up to the
-//! last one is decided and flushes on the next keystroke (sekkai M001 SC6). This holds
+//! last one is decided and flushes on the next keystroke. This holds
 //! with [`Punct::Count`] too (`comma = period` wins).
 //!
-//! # Boundary stability K (sekkai M005 SC4)
+//! # Boundary stability K
 //!
 //! [`InputConfig::stable_k`] = 1 counts [`Counting::Eng`]. With K > 1 an engine segment
 //! right of a flush candidate (the rightmost excluded) counts as an input segment once
-//! its boundaries ([`sekkai_rule::bound`], in coordinates that flushing does not move)
-//! survived K - 1 reflected judgments in a row ([`sekkai_rule::carry_survival`],
-//! [`sekkai_rule::stable_counts`]). Only a judgment that [`InputMachine::apply_judgment`]
+//! its boundaries ([`fluentim_rule::bound`], in coordinates that flushing does not move)
+//! survived K - 1 reflected judgments in a row ([`fluentim_rule::carry_survival`],
+//! [`fluentim_rule::stable_counts`]). Only a judgment that [`InputMachine::apply_judgment`]
 //! reflects (returns true) counts; a stale result or one that does not cover the
 //! reading does not. The re-judgment requested without a keystroke after a flush counts
 //! when it is reflected. [`InputMachine::set_config`] keeps the counts.
 //!
-//! This differs from tacitype's `stable:K`, which counts one judgment per keystroke
-//! that extends the reading, in two directions (evidence-pitfalls): the IME counts
+//! This differs from counting one judgment per keystroke that extends the reading,
+//! in two directions: the IME counts
 //! more judgments (the re-judgment after a flush, a judgment after BackSpace, a
 //! re-request after a configuration change), and fewer (keystrokes whose judgment was
 //! superseded before it came back, and keystrokes that do not change the reading, are
 //! not counted). The same K is therefore not exactly the same rule in both.
 //!
-//! # Candidate mode and forced commits (sekkai M006 SC1, SC8)
+//! # Candidate mode and forced commits
 //!
 //! [`Key::Convert`] (Ctrl+J, the conversion key) opens [`Mode::Candidate`] on the first
 //! segment of the preedit. The candidate list ([`InputMachine::candidates`]) comes from
@@ -95,12 +95,12 @@
 //! judgment keep it.
 //!
 //! A segment approved with a candidate other than the judged one would put its reading
-//! in the `reselected` set of [`sekkai_rule::hold_reasons`] while it is in the preedit
+//! in the `reselected` set of [`fluentim_rule::hold_reasons`] while it is in the preedit
 //! and be forgotten when it flushes (E7). Every approval flushes at once (E6, INTENT
 //! Corrections C4 and C5), so no approved segment is ever in the preedit and the set is
 //! always empty: nothing is kept in memory, written or carried over.
 //!
-//! # Edit mode (sekkai M006 SC1, SC7, E4, E5)
+//! # Edit mode
 //!
 //! BackSpace when the preedit ends with a decided span (no unresolved romaji after it)
 //! opens [`Mode::Edit`] on the last segment, and BackSpace in candidate mode opens it on
@@ -137,7 +137,7 @@
 //! the kana of its keystrokes. When the preedit would pass the limit in edit mode, the
 //! edit ends first.
 //!
-//! # English words (sekkai M007 SC1, E1 to E5, E9)
+//! # English words (E1 to E5, E9)
 //!
 //! A letter run is the keystrokes (ASCII letters, with digits and `-` between them)
 //! that run to the end from the start of the preedit, a Space, a punctuation key or the
@@ -153,17 +153,17 @@
 //! - An English word right before a period-class character flushes as typed, without a
 //!   space, when the period flushes; Enter flushes a trailing English word as typed and
 //!   passes Return on. [`InputMachine::commit_all`], [`InputMachine::reset`] and the
-//!   moving keys flush as before (sekkai M001 E8).
+//!   moving keys flush as before.
 //! - Space in candidate mode flushes the selected candidate, then acts as in normal
 //!   input; Space in edit mode is unchanged.
 //!
 //! The flushed English text (and its space) goes into the commit log like any other.
 //!
-//! # Words readable both ways (sekkai M007 E6 to E8, E14)
+//! # Words readable both ways
 //!
 //! [`JudgeTicket::spellings`] carries the English segment of every letter run (the run
 //! being typed too, up to its unresolved romaji) with its spelling as typed; the caller
-//! judges with [`sekkai_rule::Judge::judge_spelled`]. The spellings follow the
+//! judges with [`fluentim_rule::Judge::judge_spelled`]. The spellings follow the
 //! keystrokes and the decided segments; when they change without the reading changing
 //! (the case of an edited word) the generation is bumped and the reading judged again.
 //!
@@ -174,11 +174,11 @@
 //! - A segment that flushes as its spelling takes the full-width space right after it
 //!   as U+0020 (INTENT Corrections C4); flushed as kana, the space stays full width.
 //! - Ctrl+J on a first segment that starts an English segment lists the spelling as
-//!   typed (added when the judgment left it out) next to the M006 list; a spelling of a
+//!   typed (added when the judgment left it out) next to the usual list; a spelling of a
 //!   word still being typed stands for its unresolved romaji and flushes it too.
 //! - Ending edit mode classifies the edited reading again; that alone flushes nothing.
 //!
-//! # Log events (sekkai M008 SC1, E5, E19)
+//! # Log events
 //!
 //! The machine also collects what happened as [`LogEvent`]s, in order, for
 //! [`InputMachine::take_log_events`]: each flush as pieces with their keystrokes and
@@ -197,8 +197,8 @@ pub use log::{BoundaryCause, FlushPiece, FlushTrigger, LogEvent};
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-pub use sekkai_rule::Punct;
-use sekkai_rule::{
+pub use fluentim_rule::Punct;
+use fluentim_rule::{
     Bound, Counting, FixedSpan, Request, Response, RuleConfig, SegmentView, SpanCandidate, attach_punct, bound,
     carry_survival, flush_count, hold_reasons, is_period, is_punct, right_counts, stable_counts,
 };
@@ -208,7 +208,7 @@ use sweet_engine::romaji::Composer;
 /// sweet-zenz's prompt uses for a space.
 pub const SPACE: char = '\u{3000}';
 
-/// Longest preedit text in bytes (sekkai M006 E11); see the module notes.
+/// Longest preedit text in bytes; see the module notes.
 pub const PREEDIT_MAX_BYTES: usize = 4000;
 
 /// Longest left context kept from the commit log, in characters (sweet-zenz cuts it to
@@ -283,13 +283,13 @@ pub struct JudgeTicket {
     /// the new end of the target, in edit mode the other segments and the edited range.
     /// Empty in normal input.
     pub fixed: Vec<FixedSpan>,
-    /// The English segments of `reading` (sekkai M007 E2, E6, INTENT Corrections C4):
+    /// The English segments of `reading`:
     /// one per word that [`english_word`] finds at the end of a letter run
     /// ([`WordClass::English`] or [`WordClass::Both`]), the run being typed included.
     /// `start` and `end` are byte positions of `reading` (character boundaries,
     /// ascending, not overlapping); `surface` is the spelling as typed (its case kept).
     /// Empty without such a word. Not part of [`JudgeTicket::request`]: the caller
-    /// passes it to [`sekkai_rule::Judge::judge_spelled`].
+    /// passes it to [`fluentim_rule::Judge::judge_spelled`].
     pub spellings: Vec<SpanCandidate>,
 }
 
@@ -306,8 +306,8 @@ impl JudgeTicket {
     }
 }
 
-/// How 「、」「，」 are handled (sekkai M006 E8). `Attach` (default): as
-/// [`InputConfig::punct`] says (M005). `Period`: like a period, everything up to it is
+/// How 「、」「，」 are handled. `Attach` (default): as
+/// [`InputConfig::punct`] says. `Period`: like a period, everything up to it is
 /// decided and flushes on the next keystroke; this wins over [`Punct::Count`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Comma {
@@ -326,13 +326,13 @@ pub fn parse_comma(s: &str) -> Result<Comma, String> {
 }
 
 /// True when `c` ends a sentence like a period: a period-class character, and with
-/// [`Comma::Period`] also 「、」「，」 (sekkai M006 E8). Everything up to the last such
+/// [`Comma::Period`] also 「、」「，」. Everything up to the last such
 /// character in the reading is decided and flushes on the next keystroke.
 pub fn is_period_like(c: char, comma: Comma) -> bool {
     is_period(c) || (comma == Comma::Period && matches!(c, '、' | '，'))
 }
 
-/// Configuration of the state machine (sekkai M005 E8, sekkai M006 E8).
+/// Configuration of the state machine.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InputConfig {
     pub rule: RuleConfig,
@@ -371,7 +371,7 @@ struct Item {
     end: usize,
     surface: String,
     /// The surface also stands for the unresolved romaji at the end (the spelling of an
-    /// English word still being typed, sekkai M007 E7): it flushes with the item.
+    /// English word still being typed): it flushes with the item.
     rest: bool,
 }
 
@@ -383,8 +383,7 @@ struct Saved {
 }
 
 /// What Escape restores in edit mode (E4): the state right before BackSpace,
-/// including the candidate mode BackSpace was pressed in (sekkai M006 E4, INTENT
-/// Corrections C4).
+/// including the candidate mode BackSpace was pressed in.
 #[derive(Clone, Debug)]
 struct EditSaved {
     head: String,
@@ -453,10 +452,10 @@ pub struct InputMachine {
     log: String,
     /// Flushed text not yet taken by `take_commit`.
     out: String,
-    /// The English segments of the current reading with their class (sekkai M007 E2),
+    /// The English segments of the current reading with their class,
     /// recomputed whenever the keystrokes or the judged segments change.
     spellings: Vec<(SpanCandidate, WordClass)>,
-    /// Log events not yet taken by `take_log_events` (sekkai M008 SC1).
+    /// Log events not yet taken by `take_log_events`.
     events: Vec<LogEvent>,
 }
 
@@ -573,7 +572,7 @@ impl InputMachine {
         std::mem::take(&mut self.events)
     }
 
-    /// Handles one key. True: sekkai eats the key; false: the application gets it. In
+    /// Handles one key. True: fluentim eats the key; false: the application gets it. In
     /// both cases flushed text is taken with [`InputMachine::take_commit`] (the caller
     /// sends it before passing the key on).
     pub fn handle(&mut self, key: Key) -> bool {
@@ -597,7 +596,7 @@ impl InputMachine {
                 true
             }
             Key::Space => {
-                // sekkai M007 E2, E4: an English word and a half-width space flush.
+                // An English word and a half-width space flush.
                 if !self.english_space(FlushTrigger::EnglishSpace) {
                     self.type_key(SPACE);
                 }
@@ -605,7 +604,7 @@ impl InputMachine {
             }
             Key::Enter => {
                 if self.is_active() {
-                    // sekkai M007 E2: an English word before the period flushes as typed.
+                    // An English word before the period flushes as typed.
                     if let Some(end) = self.period_end()
                         && self.period_english(end).is_some()
                     {
@@ -613,17 +612,17 @@ impl InputMachine {
                     }
                     self.flush_all(true, FlushTrigger::Enter);
                 }
-                // sekkai M008 E5: the boundary is recorded with an empty preedit too.
+                // The boundary is recorded with an empty preedit too.
                 self.events.push(LogEvent::Boundary(BoundaryCause::Enter));
                 false
             }
             Key::Backspace => {
                 if !self.is_active() {
-                    // sekkai M008 E19: only the count; nothing of what it removes.
+                    // Only the count; nothing of what it removes.
                     self.events.push(LogEvent::PassBackspace);
                     return false;
                 }
-                // sekkai M006 SC1: a decided segment at the end goes back to romaji.
+                // A decided segment at the end goes back to romaji.
                 if self.preedit().spans.last().map(|s| s.2) == Some(SpanKind::Decided) {
                     let len = self.reading.len();
                     let (a, b) = match self.segs.last() {
@@ -653,7 +652,7 @@ impl InputMachine {
                 if !self.is_active() {
                     return false;
                 }
-                // sekkai M006 E9: the first segment flushes at once as its judged surface;
+                // The first segment flushes at once as its judged surface;
                 // with no judgment back yet the key is eaten and nothing flushes.
                 if let Some(s) = self.segs.first()
                     && s.start == 0
@@ -663,7 +662,7 @@ impl InputMachine {
                 }
                 true
             }
-            // sekkai M006 E4, E12: a moving key flushes everything, clears the commit
+            // A moving key flushes everything, clears the commit
             // log (also with an empty preedit) and goes to the application.
             Key::Left | Key::Right | Key::Up | Key::Down | Key::Move | Key::Escape => {
                 self.commit_moving();
@@ -674,14 +673,14 @@ impl InputMachine {
 
     /// A character or Space ([`SPACE`]) typed at the end of the preedit.
     fn type_key(&mut self, c: char) {
-        // sekkai M001 SC6: the keystroke after a period flushes up to the period; the
+        // The keystroke after a period flushes up to the period; the
         // keystroke itself starts the new preedit.
         if let Some(end) = self.period_end() {
             self.flush_period(end, FlushTrigger::Period);
         }
         self.keys.push(c);
         self.refresh();
-        // sekkai M005 E9: punctuation with no preceding segment flushes at once.
+        // Punctuation with no preceding segment flushes at once.
         if self.cfg.punct == Punct::Attach && self.reading.chars().all(is_punct) && !self.reading.is_empty() {
             let end = self.reading.len();
             self.flush_prefix(end, FlushTrigger::Punct);
@@ -714,9 +713,9 @@ impl InputMachine {
                 self.restore();
                 true
             }
-            // sekkai M006 SC1: the selected candidate's range goes back to romaji.
+            // The selected candidate's range goes back to romaji.
             Key::Backspace => {
-                // sekkai M006 E4 (INTENT Corrections C4): the candidate mode is kept so
+                // The candidate mode is kept so
                 // that Escape in edit mode returns to it.
                 if let Some(c) = self.cand.take() {
                     let end = c.items[c.cursor].end;
@@ -739,13 +738,13 @@ impl InputMachine {
             }
             Key::Char(c) if !c.is_ascii_graphic() => false,
             Key::Char(_) | Key::Space => {
-                // sekkai M006 E6 (INTENT Corrections C4): the selected candidate flushes as
+                // The selected candidate flushes as
                 // with Ctrl+K, then the key goes to the end of the rest as in normal input.
-                // sekkai M006 E12: this flush keeps the commit log.
+                // This flush keeps the commit log.
                 self.flush_selected(FlushTrigger::Candidate);
                 match key {
                     Key::Char(c) => self.type_key(c),
-                    // sekkai M007 E2: then Space as in normal input.
+                    // Then Space as in normal input.
                     _ => {
                         if !self.english_space(FlushTrigger::EnglishSpace) {
                             self.type_key(SPACE);
@@ -832,7 +831,7 @@ impl InputMachine {
         self.cfg
     }
 
-    /// Replaces the configuration (sekkai M005 E8). The preedit, the flushed text not
+    /// Replaces the configuration. The preedit, the flushed text not
     /// yet taken, the commit log and the survival counts are kept and nothing flushes.
     /// A different value bumps the generation, so a judgment still running with the old
     /// configuration is dropped by [`InputMachine::apply_judgment`] and
@@ -875,7 +874,7 @@ impl InputMachine {
             }
             None => {
                 self.render(&mut text, &mut spans, from, self.reading.len());
-                // sekkai M007 E7: a spelling that stands for the unresolved romaji shows it.
+                // A spelling that stands for the unresolved romaji shows it.
                 if !rest {
                     push_span(&mut text, &mut spans, pending.pending(), SpanKind::Romaji);
                 }
@@ -905,7 +904,7 @@ impl InputMachine {
             if s.decided || s.end <= forced {
                 push_span(text, spans, &s.surface, SpanKind::Decided);
             } else if self.is_both_word(s) {
-                // sekkai M007 E6, E14: a held word readable both ways shows the judged
+                // A held word readable both ways shows the judged
                 // surface (the spelling or kana), and may change until it flushes.
                 push_span(text, spans, &s.surface, SpanKind::Pending);
             } else {
@@ -933,7 +932,7 @@ impl InputMachine {
 
     /// The flush of [`InputMachine::commit_all`], without its boundary event.
     fn commit_with(&mut self, trigger: FlushTrigger) {
-        // sekkai M006: the edited segment flushes as the kana of its keystrokes.
+        // The edited segment flushes as the kana of its keystrokes.
         if let Some(e) = self.edit.take() {
             self.events.push(LogEvent::EditEnd);
             self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
@@ -946,7 +945,7 @@ impl InputMachine {
         self.log.clear();
     }
 
-    /// Same as [`InputMachine::commit_all`]: nothing typed is dropped (sekkai M001 N8).
+    /// Same as [`InputMachine::commit_all`]: nothing typed is dropped.
     pub fn reset(&mut self) {
         self.commit_all();
     }
@@ -981,7 +980,7 @@ impl InputMachine {
         if !covers(&self.reading, resp) {
             return false;
         }
-        // sekkai M005 SC7: punctuation goes to the preceding segment before anything else
+        // Punctuation goes to the preceding segment before anything else
         // looks at the segments.
         let (lead, segments): (usize, Vec<SegmentView>) = match self.cfg.punct {
             Punct::Attach => {
@@ -992,7 +991,7 @@ impl InputMachine {
         };
         let judged = Response { segments, ..resp.clone() };
         let none = BTreeSet::new();
-        // sekkai M006 E7: readings approved with another candidate, while in the preedit.
+        // Readings approved with another candidate, while in the preedit.
         // An approval flushes the segment at once (E6, INTENT Corrections C4, C5), so the
         // set is always empty.
         let reselected = BTreeSet::new();
@@ -1016,7 +1015,7 @@ impl InputMachine {
                     .collect(),
             })
             .collect();
-        // sekkai M006: a judgment reflected in candidate mode flushes nothing; it only
+        // A judgment reflected in candidate mode flushes nothing; it only
         // builds the list when the list is still the range as hiragana.
         if self.cand.is_some() {
             self.segs = segs;
@@ -1038,7 +1037,7 @@ impl InputMachine {
             }
             return true;
         }
-        // sekkai M006: a judgment reflected in edit mode flushes nothing either; the
+        // A judgment reflected in edit mode flushes nothing either; the
         // segments it keeps (same range and surface) keep their display.
         if self.edit.is_some() {
             self.segs = segs
@@ -1057,7 +1056,7 @@ impl InputMachine {
             self.enforce_limit();
             return true;
         }
-        // sekkai M005 SC4: survival of each segment's boundaries over reflected judgments.
+        // Survival of each segment's boundaries over reflected judgments.
         let bounds: Vec<Bound> = judged
             .segments
             .iter()
@@ -1069,7 +1068,7 @@ impl InputMachine {
         self.judged = Some(self.generation);
         self.respell(false);
         // With a period in the reading, everything up to it is already decided and flushes
-        // on the next keystroke (sekkai M001 SC6, E4), so the rule flushes nothing now.
+        // on the next keystroke, so the rule flushes nothing now.
         let n = self.segs.len();
         let k = if self.period_end().is_some() {
             0
@@ -1081,7 +1080,7 @@ impl InputMachine {
             };
             flush_count(&met, &right_done, self.cfg.rule.hold)
         };
-        // sekkai M005 E9: punctuation at the head of the reading has no preceding segment
+        // Punctuation at the head of the reading has no preceding segment
         // in the preedit and flushes without waiting for the next segment.
         if lead > 0 {
             self.flush_prefix(lead, FlushTrigger::Punct);
@@ -1106,7 +1105,7 @@ impl InputMachine {
     /// the same range, (with `other_ends`) the candidates ending elsewhere, and the range
     /// as hiragana. Range and surface pairs are unique.
     ///
-    /// sekkai M007 E7: when an English segment starts at the head, its spelling as typed
+    /// When an English segment starts at the head, its spelling as typed
     /// is in the list even if the judgment left it out: after the other surfaces of the
     /// same range, or (with `other_ends`) after the candidates ending elsewhere together
     /// with its range as hiragana.
@@ -1147,8 +1146,8 @@ impl InputMachine {
         items
     }
 
-    /// The English segment that starts at the head of the reading and its candidate
-    /// (sekkai M007 E7): the spelling as typed. When the word runs on into the unresolved
+    /// The English segment that starts at the head of the reading and its candidate:
+    /// the spelling as typed. When the word runs on into the unresolved
     /// romaji at the end, the candidate is the whole word and flushes that romaji too.
     fn head_spelling(&self) -> Option<(SpanCandidate, Item)> {
         let (sp, _) = self.spellings.first().filter(|(s, _)| s.start == 0 && self.reading.is_char_boundary(s.end))?;
@@ -1180,7 +1179,7 @@ impl InputMachine {
             first => {
                 let end = first.map_or(self.reading.len(), |s| s.start);
                 let mut items = vec![self.kana_item(end)];
-                // sekkai M007 E7: the spelling of an English segment at the head.
+                // The spelling of an English segment at the head.
                 if let Some((_, it)) = self.head_spelling().filter(|(sp, _)| sp.end == end) {
                     items.push(it);
                 }
@@ -1198,7 +1197,7 @@ impl InputMachine {
         self.cand = Some(self.target(saved));
     }
 
-    /// sekkai M006 E2: cycling wraps at both ends.
+    /// Cycling wraps at both ends.
     fn step(&mut self, delta: isize) {
         if let Some(c) = self.cand.as_mut() {
             let n = c.items.len() as isize;
@@ -1206,7 +1205,7 @@ impl InputMachine {
         }
     }
 
-    /// sekkai M006 E3: shrink or grow the range by one character, then rebuild the list
+    /// Shrink or grow the range by one character, then rebuild the list
     /// from a judgment with the new end fixed.
     fn resize(&mut self, grow: bool) {
         let Some(c) = self.cand.as_ref() else { return };
@@ -1231,7 +1230,7 @@ impl InputMachine {
         self.generation += 1;
     }
 
-    /// sekkai M006 E4: back to the preedit as it was right before Convert.
+    /// Back to the preedit as it was right before Convert.
     fn restore(&mut self) {
         if let Some(c) = self.cand.take() {
             self.segs = c.saved.segs;
@@ -1247,10 +1246,10 @@ impl InputMachine {
         let Some(c) = self.cand.take() else { return };
         let it = &c.items[c.cursor];
         let spelled = self.is_spelling(0, it.end, &it.surface);
-        // sekkai M007 E2 (INTENT Corrections C4): a spelling takes the full-width space
+        // A spelling takes the full-width space
         // right after it as U+0020.
         if it.rest {
-            // sekkai M007 E7: the whole word as typed; its unresolved romaji goes with it.
+            // The whole word as typed; its unresolved romaji goes with it.
             let unit = Unit { english: true, seg: true, ..Unit::new(0, it.end, &it.surface, &it.surface) };
             let pieces = self.pieces(vec![unit], self.keys.len(), trigger);
             self.emit(&it.surface);
@@ -1277,7 +1276,7 @@ impl InputMachine {
         }
     }
 
-    /// sekkai M008 SC1: a `Reselect` event when the selected candidate is not item 0.
+    /// A `Reselect` event when the selected candidate is not item 0.
     fn note_reselect(&mut self) {
         let Some(c) = self.cand.as_ref() else { return };
         if c.cursor == 0 {
@@ -1523,7 +1522,7 @@ impl InputMachine {
             return true;
         }
         if e.ks == 0 {
-            // sekkai M008: a moving key, so one `Boundary(Move)`.
+            // A moving key, so one `Boundary(Move)`.
             self.commit_moving();
             return false;
         }
@@ -1557,12 +1556,12 @@ impl InputMachine {
                 self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
             }
             self.generation += 1;
-            // sekkai M007 E8: the edited reading is classified again; nothing flushes.
+            // The edited reading is classified again; nothing flushes.
             self.respell(true);
         }
     }
 
-    /// sekkai M006 E4: Escape in edit mode: the state right before BackSpace, the
+    /// Escape in edit mode: the state right before BackSpace, the
     /// keystrokes added and removed in edit mode dropped. Opened from candidate mode,
     /// back to that candidate mode with the same selected candidate, list and range
     /// (INTENT Corrections C4); its own Escape then returns to the preedit before
@@ -1615,7 +1614,7 @@ impl InputMachine {
         out
     }
 
-    /// sekkai M006 E11: flush from the left while the preedit is over the limit.
+    /// Flush from the left while the preedit is over the limit.
     fn enforce_limit(&mut self) {
         if self.cand.is_some() {
             return;
@@ -1652,7 +1651,7 @@ impl InputMachine {
     }
 
     /// Byte end of the last character in the reading that [`is_period_like`] accepts
-    /// under the current [`InputConfig::comma`] (sekkai M006 E8).
+    /// under the current [`InputConfig::comma`].
     fn period_end(&self) -> Option<usize> {
         let comma = self.cfg.comma;
         self.reading.char_indices().rev().find(|&(_, c)| is_period_like(c, comma)).map(|(i, c)| i + c.len_utf8())
@@ -1690,8 +1689,8 @@ impl InputMachine {
 
     /// Flushes everything (Enter, focus change): in candidate mode the selected
     /// candidate, then the segments and the rest; unresolved romaji resolves by the last
-    /// table rule (`n` -> ん) and leftover letters stay as typed (sekkai M001 E8). With
-    /// `english` (Enter) a trailing English word flushes as typed (sekkai M007 E2).
+    /// table rule (`n` -> ん) and leftover letters stay as typed. With
+    /// `english` (Enter) a trailing English word flushes as typed.
     fn flush_all(&mut self, english: bool, trigger: FlushTrigger) {
         self.note_reselect();
         let mut c = compose(&self.keys);
@@ -1699,7 +1698,7 @@ impl InputMachine {
         let full = format!("{}{}", self.head, c.kana());
         let mut units = Vec::new();
         let (covered, half) = match &self.cand {
-            // sekkai M007 E7: the spelling of a word still being typed takes its romaji.
+            // The spelling of a word still being typed takes its romaji.
             Some(c) if c.items[c.cursor].rest => {
                 let it = &c.items[c.cursor];
                 units.push(Unit { english: true, seg: true, ..Unit::new(0, full.len(), &it.surface, &it.surface) });
@@ -1738,8 +1737,7 @@ impl InputMachine {
 
     /// Flushes the reading `[0, end)`: judged segments inside it as their surface, the
     /// rest as hiragana. When it ends with an English segment flushed as its spelling,
-    /// the full-width space right after it flushes too, as U+0020 (sekkai M007 E2,
-    /// INTENT Corrections C4).
+    /// the full-width space right after it flushes too, as U+0020.
     fn flush_prefix(&mut self, end: usize, trigger: FlushTrigger) {
         let end = match self.segs.iter().find(|s| s.end == end) {
             Some(s) if self.is_spelling(s.start, s.end, &s.surface) && self.reading[end..].starts_with(SPACE) => {
@@ -1759,9 +1757,9 @@ impl InputMachine {
     /// The text of `reading[from, to)` (`reading` starts with the current reading) as
     /// units appended to `units`: the judged segments inside it as their surface, the
     /// rest as hiragana. A full-width space right after a segment that flushes as its
-    /// English spelling (or at `half`) becomes U+0020 (sekkai M007 E2, INTENT Corrections
-    /// C4); after kana it stays. That U+0020 (and its reading) goes with the unit before
-    /// it, so the English word's piece holds its space (sekkai M008); the joined text is
+    /// English spelling (or at `half`) becomes U+0020; after kana it stays. That U+0020 (and its
+    /// reading) goes with the unit before
+    /// it, so the English word's piece holds its space; the joined text is
     /// the same.
     fn text_units(&self, reading: &str, from: usize, to: usize, mut half: Option<usize>, units: &mut Vec<Unit>) {
         let mut covered = from;
@@ -1787,7 +1785,7 @@ impl InputMachine {
         push_unit(units, half, Unit::new(covered, to, gap, gap));
     }
 
-    /// Groups the units of one flush into log pieces (sekkai M008 SC1): a piece ends
+    /// Groups the units of one flush into log pieces: a piece ends
     /// after a judged segment, before and after an English word, where the keystrokes
     /// have a clean cut at that reading position; elsewhere the units stay together.
     /// `ke` is the keystroke position where the flushed keystrokes end.
@@ -1863,7 +1861,7 @@ impl InputMachine {
         }
     }
 
-    /// Records the pieces of one flush (sekkai M008 SC1).
+    /// Records the pieces of one flush.
     fn record(&mut self, pieces: Vec<FlushPiece>) {
         self.events.extend(pieces.into_iter().map(LogEvent::Flush));
     }
@@ -1873,17 +1871,17 @@ impl InputMachine {
         self.spellings.iter().any(|(s, _)| s.start == start && s.end == end && s.surface == surface)
     }
 
-    /// True when the judged segment is exactly a word readable both ways (sekkai M007 E6).
+    /// True when the judged segment is exactly a word readable both ways.
     fn is_both_word(&self, s: &Seg) -> bool {
         self.spellings.iter().any(|(sp, c)| *c == WordClass::Both && sp.start == s.start && sp.end == s.end)
     }
 
-    /// The English segments of the current reading (sekkai M007 E2): the last English
+    /// The English segments of the current reading: the last English
     /// word of every letter run, as its reading range and its keystrokes as typed. The
-    /// classes come from the lowercase spelling only (sekkai M007 N3).
+    /// classes come from the lowercase spelling only.
     ///
     /// Only the keystrokes whose kana is in the reading count: unfinished romaji at the
-    /// end is not judged (sekkai M001 E6), so it changes neither the spellings nor the
+    /// end is not judged, so it changes neither the spellings nor the
     /// generation; the run being typed counts up to it.
     fn compute_spellings(&self) -> Vec<(SpanCandidate, WordClass)> {
         let run = |c: char| c.is_ascii_alphanumeric() || c == '-';
@@ -1919,11 +1917,11 @@ impl InputMachine {
     }
 
     /// The last English segment of the letter run that ends at the keystroke position
-    /// `ke` (sekkai M007 E2), as (keystroke start, reading start, class). The run starts
+    /// `ke`, as (keystroke start, reading start, class). The run starts
     /// at the start of the keystrokes, after a Space or a punctuation key (any key that
     /// is not a letter, a digit or `-`) or at the end of a segment decided by a judgment,
     /// and begins
-    /// with a letter. The class comes from the lowercase spelling only (sekkai M007 N3).
+    /// with a letter. The class comes from the lowercase spelling only.
     fn english_tail(&self, ke: usize) -> Option<(usize, usize, WordClass)> {
         let keys = self.keys.get(..ke)?;
         let mut start = keys
@@ -1947,7 +1945,7 @@ impl InputMachine {
         }
     }
 
-    /// Space after an English word (sekkai M007 E2, E4): everything left of it flushes,
+    /// Space after an English word: everything left of it flushes,
     /// then the word as typed and U+0020; nothing stays. False (and no change) when the
     /// preedit does not end with an English word.
     fn english_space(&mut self, trigger: FlushTrigger) -> bool {
@@ -1988,8 +1986,8 @@ impl InputMachine {
         }
     }
 
-    /// The flush up to a period (sekkai M001 SC6): an English word right before the
-    /// period flushes as typed, without a space (sekkai M007 E2).
+    /// The flush up to a period: an English word right before the
+    /// period flushes as typed, without a space.
     fn flush_period(&mut self, end: usize, trigger: FlushTrigger) {
         let Some((ks, ke, rs)) = self.period_english(end) else {
             self.flush_prefix(end, trigger);
@@ -2027,7 +2025,7 @@ impl InputMachine {
     }
 
     /// Removes the reading `[0, end)` from the keystrokes so that the flushed reading
-    /// plus the remaining reading equals the typed reading (sekkai M001 N8).
+    /// plus the remaining reading equals the typed reading.
     ///
     /// The keystrokes are cut after the shortest prefix whose kana is exactly the
     /// flushed reading; its unresolved romaji carries over (`kitt|e`: きっ is flushed,

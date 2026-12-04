@@ -1,15 +1,15 @@
-//! sekkai M001 SC6, E7: the M001 keys one by one.
+//! The basic keys one by one.
 
 mod support;
 
-use sekkai_input::{Key, SPACE, SpanKind};
+use fluentim_input::{Key, SPACE, SpanKind};
 use support::*;
 
 fn words() -> Mock {
     Mock::new(&[("ねこ", "猫", SURE), ("が", "が", SURE), ("いる", "居る", UNSURE)])
 }
 
-/// sekkai M001 SC6: a character goes to the end of the preedit; romaji becomes kana and
+/// A character goes to the end of the preedit; romaji becomes kana and
 /// an unfinished romaji tail stays as letters at the end.
 #[test]
 fn char_goes_to_the_end() {
@@ -29,7 +29,7 @@ fn char_goes_to_the_end() {
     assert_eq!(m.take_commit(), "");
 }
 
-/// sekkai M001 SC6: Space in a non-empty preedit adds one space at its end and flushes
+/// Space in a non-empty preedit adds one space at its end and flushes
 /// nothing.
 #[test]
 fn space_adds_one_space() {
@@ -45,7 +45,7 @@ fn space_adds_one_space() {
     assert_eq!(m.take_commit(), "");
 }
 
-/// sekkai M001 SC6: Enter flushes the whole preedit left to right and passes Return to
+/// Enter flushes the whole preedit left to right and passes Return to
 /// the application (which inserts the newline).
 #[test]
 fn enter_flushes_everything() {
@@ -62,7 +62,7 @@ fn enter_flushes_everything() {
     assert_eq!(m.take_commit(), "");
 }
 
-/// sekkai M001 SC6: commit_all (focus change) flushes everything and empties the
+/// commit_all (focus change) flushes everything and empties the
 /// commit log (the left context).
 #[test]
 fn commit_all_flushes_and_clears_the_log() {
@@ -81,7 +81,7 @@ fn commit_all_flushes_and_clears_the_log() {
     assert_eq!(m.judge_ticket().unwrap().left_context, "");
 }
 
-/// sekkai M001 SC6: BackSpace in a non-empty preedit removes only the last keystroke
+/// BackSpace in a non-empty preedit removes only the last keystroke
 /// (one romaji letter) and never touches flushed text.
 #[test]
 fn backspace_removes_the_last_keystroke() {
@@ -110,7 +110,7 @@ fn backspace_removes_the_last_keystroke() {
     assert_eq!(m.take_commit(), "");
 }
 
-/// sekkai M001 E7: with an empty preedit, BackSpace, Enter and Space go to the
+/// With an empty preedit, BackSpace, Enter and Space go to the
 /// application untouched and nothing is flushed.
 #[test]
 fn empty_preedit_passes_keys_through() {

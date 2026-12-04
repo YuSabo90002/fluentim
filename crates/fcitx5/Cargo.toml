@@ -3,17 +3,17 @@ name = "sweet-fcitx5"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "C ABI over the sekkai implicit-commit input machine for the fcitx5 addon"
+description = "C ABI over the fluentim implicit-commit input machine for the fcitx5 addon"
 
 [lib]
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 sweet-engine = { path = "../engine" }
-sekkai-rule = { path = "../rule" }
-sekkai-input = { path = "../input" }
-sekkai-log = { path = "../log" }
+fluentim-rule = { path = "../rule" }
+fluentim-input = { path = "../input" }
+fluentim-log = { path = "../log" }
 
 [dev-dependencies]
-# Only to name `anyhow::Result` in the mock `sekkai_rule::Judge` of the worker tests.
+# Only to name `anyhow::Result` in the mock `fluentim_rule::Judge` of the worker tests.
 anyhow.workspace = true

@@ -2,7 +2,7 @@
 
 use std::ffi::{CStr, c_char, c_void};
 
-use sekkai_log::Cause;
+use fluentim_log::Cause;
 
 use super::{Notify, NotifyFn, SweetContext, logging::ContextInfo, worker};
 
@@ -116,7 +116,7 @@ pub unsafe extern "C" fn sweet_reset(p: *mut SweetContext) {
 
 /// The input context's application name (`InputContext::program()`, empty when
 /// unknown), frontend name (`frontendName()`) and capability flags: whether its
-/// events are recorded in the input log is decided again (sekkai M008 SC3).
+/// events are recorded in the input log is decided again.
 /// Called when the context is created, on activation, before every key event and
 /// when its capabilities change.
 ///
@@ -143,7 +143,7 @@ pub unsafe extern "C" fn sweet_context_set_info(
 
 /// Focus left the context (`deactivate`), called with or without a preedit: a
 /// preedit is committed as `sweet_commit_all` does; without one only the
-/// boundary is recorded (sekkai M008 E5). Returns whether anything was
+/// boundary is recorded. Returns whether anything was
 /// committed (the frontend then reads the snapshot).
 ///
 /// # Safety
@@ -188,7 +188,7 @@ pub unsafe extern "C" fn sweet_set_open(p: *mut SweetContext, open: bool) {
 }
 
 /// Kept for the C ABI and ignored: the left context is the machine's own
-/// commit log, never the document's text (sekkai M001, SYNTHESIS "左の文脈").
+/// commit log, never the document's text.
 ///
 /// # Safety
 /// `p` is a live context; `text` is NUL-terminated or null.
@@ -284,7 +284,7 @@ pub unsafe extern "C" fn sweet_candidate_cursor(p: *mut SweetContext) -> i32 {
 }
 
 /// Reading of the selected candidate's range (hiragana, no marks), shown as
-/// is through `setAuxDown`; empty without candidates (sekkai M006 SC6).
+/// is through `setAuxDown`; empty without candidates.
 ///
 /// # Safety
 /// `p` is a live context.

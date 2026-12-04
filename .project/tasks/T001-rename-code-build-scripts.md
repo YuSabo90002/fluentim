@@ -3,9 +3,9 @@ id: T001
 title: sekkai を fluentim に改名する（コード・ビルド・スクリプト）
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 4534f72fdc69f28dc2cb275437ee5f6b90bd4778
 worktree: null
 task_branch: null
 files:
@@ -146,3 +146,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-04 — created by orchestrator (quick lane)
+- 2026-12-04 — build_T001 (coder): renamed sekkai → fluentim across the declared files: addon/IM conf files (renamed to fluentim-addon.conf.in / fluentim.conf; Name/Library/Addon), fluentim.so, CMake project fluentim-fcitx5 0.1.0 and FLUENTIM_DATADIR (CMake, option_env!, package.nix), flake package/overlay `fluentim` (default = fluentim), devShell inputsFrom, descriptions, pname, share/fluentim, XDG folder constants, stderr prefix `fluentim:`, env vars SEKKAI_* → FLUENTIM_* (DICT, ZENZ, TEST_PKG, HARNESS_TMP; SWEET_* unchanged), crates fluentim-rule/-input/-log and every use; workspace version 0.1.0; Cargo.lock regenerated offline (only workspace names/versions changed). Dropped or reworded every sekkai M00N / bare M00N / tacitype citation (rule crate provenance header, check-privacy.sh header, asset-hash comments, RECORDED_DEFAULT text without changing its values, test fn defaults_match_tacitype → defaults_match_measured_values; test count unchanged). paths_sekkai.rs → paths_fluentim.rs, its single test extended (config_dir/data_dir/config_file under fluentim, never under the former-name folder; former name built with concat!). Harness: SetCurrentIM/current-IM `fluentim`; new checks that AvailableInputMethods contains fluentim and not the former name, and that a non-default former-name config.txt placed by run-dbus-harness.sh (fixed content, mtime 1000000000) is ignored (default config line check) and unchanged, its folder holds only config.txt, and no former-name state folder exists. run-dbus-harness.sh leaves out inherited XDG_DATA_DIRS / FCITX_ADDON_DIRS entries that hold the former product's conf/.so (the host ~/.nix-profile has sekkai installed and leaked into the IM list on the first run). check-nix-output.sh also fails on any installed path containing the former name.
+- 2026-12-04 — build_T001 Verify (dispatch_driver verify, not evidence): first run fail (IM list contained the former name from ~/.nix-profile/share); after the harness fix: pass — check-nix-output ok, cargo test 313 passed / 0 failed / 4 ignored, fluentim-log paths ok, harness ALL PASSED, check-privacy すべて ok, check-provenance ok, git grep empty.
+- 2026-12-04 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+  ok   no former-name state folder: False
+  ok   every preedit update: only underline and the leading highlight, no marks: []
+  ALL PASSED
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t001-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```

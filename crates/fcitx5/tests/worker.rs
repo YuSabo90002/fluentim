@@ -1,14 +1,14 @@
-//! sekkai M001 SC4: judgments run on the worker thread and come back to the
-//! input machine (no dictionary, no model: a mock judge). sekkai M005 SC4:
-//! the judge is replaced without blocking the caller or the judgments.
+//! Judgments run on the worker thread and come back to the
+//! input machine (no dictionary, no model: a mock judge).
+//! The judge is replaced without blocking the caller or the judgments.
 
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use sekkai_input::{InputMachine, JudgeTicket, Key, SpanKind};
-use sekkai_rule::{Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
+use fluentim_input::{InputMachine, JudgeTicket, Key, SpanKind};
+use fluentim_rule::{Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
 use sweet_fcitx5::worker::JudgeWorker;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -224,7 +224,7 @@ fn a_failed_judgment_is_dropped_and_input_goes_on() {
     assert_eq!(m.take_commit(), "かなん");
 }
 
-/// sekkai M007 SC2/SC3: the worker judges with `judge_spelled`, and the
+/// The worker judges with `judge_spelled`, and the
 /// ticket's English spellings reach the judge unchanged.
 #[test]
 fn the_ticket_spellings_reach_the_judge_through_judge_spelled() {
@@ -428,18 +428,18 @@ fn zenz_model_names() {
     let _: fn(ZenzModel) = sweet_fcitx5::select_model;
 }
 
-/// Finding only (not part of Verify): with `SEKKAI_TEST_PKG=<nix out>`, loads
+/// Finding only (not part of Verify): with `FLUENTIM_TEST_PKG=<nix out>`, loads
 /// the installed small model with the installed dictionary and prints the
 /// load time.
 #[test]
 fn small_model_loads_from_the_package_when_given() {
-    let Ok(pkg) = std::env::var("SEKKAI_TEST_PKG") else { return };
-    let share = std::path::Path::new(&pkg).join("share/sekkai");
+    let Ok(pkg) = std::env::var("FLUENTIM_TEST_PKG") else { return };
+    let share = std::path::Path::new(&pkg).join("share/fluentim");
     let start = Instant::now();
-    let engine = sekkai_rule::Engine::load(
+    let engine = fluentim_rule::Engine::load(
         &share.join("system.dict"),
         &share.join("zenz-v3.1-small"),
-        sekkai_rule::EngineOptions::default(),
+        fluentim_rule::EngineOptions::default(),
     );
     assert!(engine.is_ok(), "small loads");
     eprintln!("finding: zenz-v3.1-small loaded in {} ms", start.elapsed().as_millis());

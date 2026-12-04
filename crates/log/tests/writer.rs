@@ -1,4 +1,4 @@
-//! sekkai M008 SC1・E1・E3・E4 (held-out): daily files by local date, 0700/0600
+//! Daily files by local date, 0700/0600
 //! creation, refusing open permissions with one warning, whole-line appends.
 //!
 //! Every test runs under temporary directories (outside any repository) and
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sekkai_log::{
+use fluentim_log::{
     Event, FORMAT_VERSION, Record, Trigger, WriteError, Writer, file_name_for, parse_line,
 };
 
@@ -32,13 +32,13 @@ impl Tmp {
             .unwrap()
             .as_nanos();
         let p = std::env::temp_dir().join(format!(
-            "sekkai-log-writer-{}-{}-{nanos}",
+            "fluentim-log-writer-{}-{}-{nanos}",
             std::process::id(),
             SEQ.fetch_add(1, Ordering::SeqCst)
         ));
         std::fs::DirBuilder::new().mode(0o700).create(&p).unwrap();
         assert!(
-            !sekkai_log::inside_git_repo(&p),
+            !fluentim_log::inside_git_repo(&p),
             "temp dir must be outside git"
         );
         Tmp(p)
@@ -155,12 +155,12 @@ fn creates_missing_directories_0700_and_file_0600() {
     let _g = lock();
     set_tz("UTC");
     let tmp = Tmp::new();
-    let dir = tmp.0.join("state").join("sekkai").join("log");
+    let dir = tmp.0.join("state").join("fluentim").join("log");
     let mut w = Writer::at(dir.clone());
     assert_eq!(w.dir(), Some(dir.as_path()));
     w.append(&flush(BEFORE)).unwrap();
     assert_eq!(mode(&tmp.0.join("state")), 0o700);
-    assert_eq!(mode(&tmp.0.join("state/sekkai")), 0o700);
+    assert_eq!(mode(&tmp.0.join("state/fluentim")), 0o700);
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&dir.join("2026-11-30.jsonl")), 0o600);
     // Appending again keeps the modes and adds the line.
@@ -172,7 +172,7 @@ fn creates_missing_directories_0700_and_file_0600() {
 fn assert_warning_has_no_content(w: &Writer) {
     assert_eq!(w.warnings().len(), 1);
     let msg = &w.warnings()[0];
-    assert!(msg.starts_with("sekkai: 入力ログ:"), "{msg}");
+    assert!(msg.starts_with("fluentim: 入力ログ:"), "{msg}");
     assert!(!msg.contains(SURFACE));
     assert!(!msg.contains(KEYS));
     assert!(!msg.contains('\n'));

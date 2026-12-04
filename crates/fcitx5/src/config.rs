@@ -1,25 +1,24 @@
-//! The settings file `$XDG_CONFIG_HOME/sekkai/config.txt` (sekkai M005 SC4).
+//! The settings file `$XDG_CONFIG_HOME/fluentim/config.txt`.
 //!
 //! One `key = value` per line; `#` starts a comment that runs to the end of
 //! the line; blank lines are skipped. The first `=` splits the key from the
 //! value and both are trimmed. When a key appears twice, the later line wins.
 //!
 //! [`parse_config`] is a pure function from the file's text to the settings
-//! and the warnings; it reads no file (the addon reads the file, sekkai M005
-//! N4). An unknown key is ignored with one warning, and a key whose value is
+//! and the warnings; it reads no file (the addon reads the file).
+//! An unknown key is ignored with one warning, and a key whose value is
 //! invalid falls back to its default with one warning while the other keys
-//! keep their values (sekkai M005 E6). An empty text gives
+//! keep their values. An empty text gives
 //! [`Settings::default`] (E7). Warnings name the line number and the key and
 //! never contain typed text.
 //!
-//! The defaults of `stable_k` and `hold` are the ones measured in tacitype
-//! (`docs/public-corpus.md`, section 「数え方の比較（M005）」:
-//! 「sekkai の既定: `stable_k = 1`・`hold = 3`（E5 の (1)）」). The others are
+//! The defaults of `stable_k` and `hold` are measured values (`stable_k = 1`,
+//! `hold = 3`, counting `eng`). The others are
 //! threshold 3.0, strong 1.39, all hold conditions on, `punct = attach`,
-//! `comma = attach` (sekkai M006 E8) and `zenz_model = xsmall`. `sekkai_rule::RuleConfig::default()` is left as is;
+//! `comma = attach` and `zenz_model = xsmall`. `fluentim_rule::RuleConfig::default()` is left as is;
 //! the defaults live in this layer.
 //!
-//! sekkai M008 adds the input log keys (SC2, E7, E10〜E12): `log` (default `on`),
+//! The input log keys are `log` (default `on`),
 //! `log_xim`, `log_unknown_apps`, `log_english` (default `off`) and `log_exclude`
 //! (application names added to [`DEFAULT_LOG_EXCLUDE`]; the defaults cannot be
 //! removed). The four flags accept `on`/`off` and `true`/`false` and are shown as
@@ -27,14 +26,14 @@
 
 use std::num::NonZeroU32;
 
-use sekkai_input::{Comma, InputConfig, Punct, parse_comma};
-use sekkai_rule::{Conditions, RuleConfig, check_hold, check_nats, parse_punct, parse_stable_k};
+use fluentim_input::{Comma, InputConfig, Punct, parse_comma};
+use fluentim_rule::{Conditions, RuleConfig, check_hold, check_nats, parse_punct, parse_stable_k};
 
 use crate::ZenzModel;
 
-/// The `stable_k` default measured in tacitype (E5 (1): counting `eng`).
+/// The measured `stable_k` default (counting `eng`).
 pub const DEFAULT_STABLE_K: NonZeroU32 = NonZeroU32::MIN;
-/// The `hold` default measured in tacitype (E5 (1)).
+/// The measured `hold` default.
 pub const DEFAULT_HOLD: usize = 3;
 
 /// The keys of `config.txt`, in the order of the summary line.
@@ -57,7 +56,7 @@ pub const KEYS: &[&str] = &[
     "log_exclude",
 ];
 
-/// Applications never logged (sekkai M008 E11): terminals and password managers.
+/// Applications never logged: terminals and password managers.
 /// Compared case-insensitively with the part of `InputContext::program()` after
 /// its last `/`. `log_exclude` adds to these; it cannot remove them.
 pub const DEFAULT_LOG_EXCLUDE: &[&str] = &[
@@ -107,7 +106,7 @@ pub const DEFAULT_LOG_EXCLUDE: &[&str] = &[
     "proton-pass",
 ];
 
-/// The input log settings of `config.txt` (sekkai M008).
+/// The input log settings of `config.txt`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogSettings {
     /// `log`: record at all.
@@ -239,7 +238,7 @@ impl Settings {
             "hold" => {
                 r.hold = value
                     .parse::<usize>()
-                    .map_err(|_| format!("1 以上 {} 以下の整数でなければなりません（{value:?}）", sekkai_rule::HOLD_MAX))
+                    .map_err(|_| format!("1 以上 {} 以下の整数でなければなりません（{value:?}）", fluentim_rule::HOLD_MAX))
                     .and_then(check_hold)?
             }
             "homophones" => r.conditions.homophones = flag(value)?,
@@ -299,7 +298,7 @@ fn on_off(v: bool) -> String {
     if v { "on" } else { "off" }.to_string()
 }
 
-/// A flag of the input log keys: `on`/`off` and `true`/`false` (sekkai M008 E7).
+/// A flag of the input log keys: `on`/`off` and `true`/`false`.
 fn on_off_flag(v: &str) -> Result<bool, String> {
     match v {
         "on" | "true" => Ok(true),

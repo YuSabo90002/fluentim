@@ -1,10 +1,10 @@
-//! sekkai M005 SC4: boundary stability K counts reflected judgments (`apply_judgment`
+//! Boundary stability K counts reflected judgments (`apply_judgment`
 //! returned true) in coordinates that flushing does not move.
 
 mod support;
 
-use sekkai_input::{InputConfig, Punct};
-use sekkai_rule::{Judge, RuleConfig};
+use fluentim_input::{InputConfig, Punct};
+use fluentim_rule::{Judge, RuleConfig};
 use support::*;
 
 fn words() -> Mock {

@@ -1,8 +1,8 @@
-//! sekkai M001 SC4, E4, N3: display by character kind, and the left-to-right flush.
+//! Display by character kind, and the left-to-right flush.
 
 mod support;
 
-use sekkai_input::SpanKind::{Decided, Pending, Romaji};
+use fluentim_input::SpanKind::{Decided, Pending, Romaji};
 use support::*;
 
 fn words() -> Mock {
@@ -17,11 +17,11 @@ fn words() -> Mock {
     ])
 }
 
-fn owned(v: &[(&str, sekkai_input::SpanKind)]) -> Vec<(String, sekkai_input::SpanKind)> {
+fn owned(v: &[(&str, fluentim_input::SpanKind)]) -> Vec<(String, fluentim_input::SpanKind)> {
     v.iter().map(|&(s, k)| (s.to_string(), k)).collect()
 }
 
-/// sekkai M001 SC4: decided segments show kanji-kana, held ones hiragana, the romaji
+/// Decided segments show kanji-kana, held ones hiragana, the romaji
 /// tail letters; no marker characters; the spans cover the text without gaps.
 #[test]
 fn display_by_character_kind() {
@@ -40,7 +40,7 @@ fn display_by_character_kind() {
     assert_well_formed(&p);
 }
 
-/// sekkai M001 SC4, E4: a segment that meets the conditions flushes once three input
+/// A segment that meets the conditions flushes once three input
 /// segments (the rightmost excluded) are to its right; flushes go left to right.
 #[test]
 fn flushes_left_to_right_with_three_to_the_right() {
@@ -68,7 +68,7 @@ fn flushes_left_to_right_with_three_to_the_right() {
     assert_eq!(m.preedit().text, "猫が好きです");
 }
 
-/// sekkai M001 N3: a leading segment that does not meet the conditions never flushes,
+/// A leading segment that does not meet the conditions never flushes,
 /// however many segments are to its right, and nothing to its right flushes either.
 #[test]
 fn a_held_leading_segment_blocks_everything() {
