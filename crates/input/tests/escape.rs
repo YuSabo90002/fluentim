@@ -178,7 +178,7 @@ fn edit_mode_keeps_held_segments_and_romaji() {
     let mut j = Mock::new(&[("かき", "柿", SURE), ("を", "を", UNSURE)]);
     type_settled(&mut m, &mut j, "kakiwo");
     let before = m.preedit();
-    assert_eq!(before.text, "柿を");
+    assert_eq!(before.text, "柿〔を〕");
     // を is held: BackSpace removes a keystroke there, so go to the decided 柿 through
     // candidate mode.
     m.handle(Key::Convert);

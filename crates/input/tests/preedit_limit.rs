@@ -18,7 +18,7 @@ fn the_limit_is_4000_bytes() {
 }
 
 /// At every point of a long keystroke sequence the preedit is at most 4000 bytes, and
-/// what flushed followed by the preedit is everything typed; judged after every
+/// what flushed followed by the preedit (without its 〔〕) is everything typed; judged after every
 /// keystroke.
 #[test]
 fn long_input_judged_stays_under_the_limit_and_loses_nothing() {
@@ -40,7 +40,7 @@ fn long_input_judged_stays_under_the_limit_and_loses_nothing() {
             assert!(p.text.len() <= PREEDIT_MAX_BYTES, "{} bytes after {i}", p.text.len());
             let typed = "か".repeat(if c == 'a' { i } else { i - 1 });
             let tail = if c == 'k' { "k" } else { "" };
-            assert_eq!(format!("{out}{}", p.text), format!("{typed}{tail}"));
+            assert_eq!(format!("{out}{}", unbracketed(&p.text)), format!("{typed}{tail}"));
         }
     }
     assert!(flushed_any);
@@ -58,7 +58,7 @@ fn long_input_unjudged_stays_under_the_limit_and_loses_nothing() {
         out.push_str(&m.take_commit());
         let p = m.preedit();
         assert!(p.text.len() <= PREEDIT_MAX_BYTES);
-        assert_eq!(format!("{out}{}", p.text), "か".repeat(i));
+        assert_eq!(format!("{out}{}", unbracketed(&p.text)), "か".repeat(i));
     }
     assert!(!out.is_empty());
     m.commit_all();

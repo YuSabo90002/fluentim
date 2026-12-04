@@ -1,0 +1,56 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "c2e48fee38a012c5e430dfee8f3d1a907a9cbf1e",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M003",
+        "candidates": [
+          {
+            "base": "dc6fc2382baddde13f23c056d29a0d5e79e6a669",
+            "commit": "e83092eb905950e7637a45050061d386b6f08232",
+            "valid": true
+          }
+        ],
+        "head": "c2e48fee38a012c5e430dfee8f3d1a907a9cbf1e",
+        "subject": "T001: preedit \u306e\u4fdd\u7559\u4e2d\u3068\u672a\u5224\u5b9a\u306e\u90e8\u5206\u3092\u78ba\u5b9a\u6642\u306e\u8868\u8a18\u3067\u51fa\u3057\u3001\u3014\u3015\u3067\u56f2\u3046\uff08\u72b6\u614b\u6a5f\u68b0\u30fb\u30c6\u30b9\u30c8\u30fbD-Bus \u306e\u78ba\u8a8d\uff09"
+      },
+      "landed_commit": "e83092eb905950e7637a45050061d386b6f08232",
+      "reasons": [],
+      "task": {
+        "base": "dc6fc2382baddde13f23c056d29a0d5e79e6a669",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-pending-display-brackets.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M003",
+        "candidates": [
+          {
+            "base": "5804c7ed84ac942bf6961307d3f24b6ecdf8d54b",
+            "commit": "831101775f09faeb96cb4f443e9b5e7cd66e3b94",
+            "valid": true
+          }
+        ],
+        "head": "c2e48fee38a012c5e430dfee8f3d1a907a9cbf1e",
+        "subject": "T002: README \u3068\u624b\u9806\u66f8\u306b\u3001\u4fdd\u7559\u4e2d\u3068\u672a\u5224\u5b9a\u306e\u90e8\u5206\u3092\u3014\u3015\u3067\u56f2\u3063\u3066\u78ba\u5b9a\u6642\u306e\u8868\u8a18\u3067\u51fa\u3059\u8868\u793a\u3092\u66f8\u304f"
+      },
+      "landed_commit": "831101775f09faeb96cb4f443e9b5e7cd66e3b94",
+      "reasons": [],
+      "task": {
+        "base": "5804c7ed84ac942bf6961307d3f24b6ecdf8d54b",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-docs-pending-display.md"
+      }
+    }
+  ]
+}

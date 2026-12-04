@@ -135,7 +135,7 @@ fn judgment_from_the_worker_updates_the_preedit_and_flushes_by_the_rule() {
     let w = JudgeWorker::new(SlowMock::new(&words()));
     let mut m = InputMachine::new(RuleConfig::default());
     type_keys(&mut m, "kyouhaii");
-    assert_eq!(m.preedit().text, "きょうはいい", "before the judgment: hiragana");
+    assert_eq!(m.preedit().text, "〔きょうはいい〕", "before the judgment: hiragana in 〔〕");
     settle(&w, &mut m);
     let p = m.preedit();
     assert_eq!(p.text, "今日は良い", "after the judgment: decided surfaces");
@@ -164,7 +164,7 @@ fn a_result_for_an_older_reading_is_dropped() {
     let (t, r) = rx.recv_timeout(TIMEOUT).expect("judgment notified");
     assert_eq!(t.reading, "きょうは");
     assert!(!m.apply_judgment(&t, &r), "stale result must be dropped");
-    assert_eq!(m.preedit().text, "きょうはいい");
+    assert_eq!(m.preedit().text, "〔きょうはいい〕");
     assert!(m.judge_ticket().is_some(), "the current reading still needs a judgment");
     settle(&w, &mut m);
     assert_eq!(m.preedit().text, "今日は良い");
@@ -219,7 +219,7 @@ fn a_failed_judgment_is_dropped_and_input_goes_on() {
     submit(&w, &m, &tx);
     assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
     type_keys(&mut m, "n");
-    assert_eq!(m.preedit().text, "かなn");
+    assert_eq!(m.preedit().text, "〔かな〕n");
     m.commit_all();
     assert_eq!(m.take_commit(), "かなん");
 }

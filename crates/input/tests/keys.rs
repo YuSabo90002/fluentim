@@ -15,17 +15,17 @@ fn words() -> Mock {
 fn char_goes_to_the_end() {
     let mut m = machine();
     assert_eq!(type_keys(&mut m, "ka"), [true, true]);
-    assert_eq!(m.preedit().text, "か");
+    assert_eq!(m.preedit().text, "〔か〕");
     assert!(m.is_active());
     type_keys(&mut m, "k");
     let p = m.preedit();
-    assert_eq!(p.text, "かk");
+    assert_eq!(p.text, "〔か〕k");
     assert_eq!(parts(&p).last().unwrap(), &("k".to_string(), SpanKind::Romaji));
     assert_well_formed(&p);
     type_keys(&mut m, "y");
-    assert_eq!(m.preedit().text, "かky");
+    assert_eq!(m.preedit().text, "〔か〕ky");
     type_keys(&mut m, "o");
-    assert_eq!(m.preedit().text, "かきょ");
+    assert_eq!(m.preedit().text, "〔かきょ〕");
     assert_eq!(m.take_commit(), "");
 }
 
@@ -40,7 +40,7 @@ fn space_adds_one_space() {
     assert!(m.handle(Key::Space));
     settle(&mut m, &mut j);
     let p = m.preedit();
-    assert_eq!(p.text, format!("{before}{SPACE}"));
+    assert_eq!(p.text, format!("{before}〔{SPACE}〕"));
     assert_well_formed(&p);
     assert_eq!(m.take_commit(), "");
 }
@@ -52,7 +52,7 @@ fn enter_flushes_everything() {
     let mut m = machine();
     let mut j = words();
     type_settled(&mut m, &mut j, "nekogairu");
-    assert_eq!(m.preedit().text, "猫がいる");
+    assert_eq!(m.preedit().text, "猫が〔居る〕");
     assert!(!m.handle(Key::Enter));
     assert_eq!(m.take_commit(), "猫が居る");
     assert_eq!(m.preedit().text, "");
@@ -88,7 +88,7 @@ fn backspace_removes_the_last_keystroke() {
     let mut m = machine();
     type_keys(&mut m, "kak");
     assert!(m.handle(Key::Backspace));
-    assert_eq!(m.preedit().text, "か");
+    assert_eq!(m.preedit().text, "〔か〕");
     assert!(m.handle(Key::Backspace));
     // The `a` keystroke went; the `k` before it is back to romaji.
     assert_eq!(m.preedit().text, "k");

@@ -71,8 +71,8 @@ fn held_word_shows_the_top_and_flushes_as_judged() {
             let out = type_collect(&mut m, &mut j, &format!("{word} de"));
             assert!(out.is_empty(), "{word} {spell}: {out:?}");
             let p = m.preedit();
-            assert_eq!(parts(&p)[0], (top.to_string(), SpanKind::Pending), "{word} {spell}");
-            assert_eq!(p.text, format!("{top}{SPACE}で"), "{word} {spell}");
+            assert_eq!(parts(&p)[0], (format!("〔{top}"), SpanKind::Pending), "{word} {spell}");
+            assert_eq!(p.text, format!("〔{top}{SPACE}で〕"), "{word} {spell}");
             assert_well_formed(&p);
 
             // The right context makes the judgment sure: the word flushes as judged.
@@ -83,7 +83,7 @@ fn held_word_shows_the_top_and_flushes_as_judged() {
                 assert_eq!(m.preedit().text, "です", "{word}");
             } else {
                 assert_eq!(out, vec![kanji.to_string()], "{word}");
-                assert_eq!(m.preedit().text, format!("{SPACE}です"), "{word}");
+                assert_eq!(m.preedit().text, format!("〔{SPACE}〕です"), "{word}");
                 assert!(!m.handle(Key::Enter));
                 assert_eq!(m.take_commit(), format!("{SPACE}です"), "{word}");
             }
@@ -98,15 +98,15 @@ fn display_follows_the_judgment_until_the_flush() {
     let mut m = held1();
     let mut j = Mock::new(&[("まで", "迄", UNSURE), ("です", "です", SURE)]);
     type_collect(&mut m, &mut j, "made");
-    assert_eq!(parts(&m.preedit()), vec![("迄".to_string(), SpanKind::Pending)]);
+    assert_eq!(parts(&m.preedit()), vec![("〔迄〕".to_string(), SpanKind::Pending)]);
 
     j.spell_first = vec!["made".to_string()];
     assert!(type_collect(&mut m, &mut j, " ").is_empty());
-    assert_eq!(parts(&m.preedit())[0], ("made".to_string(), SpanKind::Pending));
+    assert_eq!(parts(&m.preedit())[0], ("〔made".to_string(), SpanKind::Pending));
 
     j.spell_first.clear();
     assert!(type_collect(&mut m, &mut j, "de").is_empty());
-    assert_eq!(parts(&m.preedit())[0], ("迄".to_string(), SpanKind::Pending));
+    assert_eq!(parts(&m.preedit())[0], ("〔迄".to_string(), SpanKind::Pending));
 
     j.spell_first = vec!["made".to_string()];
     j.spell_margin = Some(SURE);
@@ -167,8 +167,8 @@ fn held_word_is_not_lost() {
 }
 
 /// The real model can cut a word readable both ways together with the right
-/// context: a held segment wider than the word shows hiragana as before, flushes
-/// as its judged surface, and Ctrl+J still lists the spelling with its own range;
+/// context: a held segment wider than the word shows its judged surface inside 〔…〕,
+/// flushes as that surface, and Ctrl+J still lists the spelling with its own range;
 /// nothing typed is lost.
 #[test]
 fn both_word_inside_a_wider_segment() {
@@ -177,7 +177,7 @@ fn both_word_inside_a_wider_segment() {
     let mut j = Mock::new(&[(wide.as_str(), "来て　出", UNSURE)]);
     type_settled(&mut m, &mut j, "kite de");
     assert_eq!(j.spelled.last(), Some(&vec![span(0, 6, "kite")]));
-    assert_eq!(parts(&m.preedit()), vec![(wide.clone(), SpanKind::Pending)]);
+    assert_eq!(parts(&m.preedit()), vec![("〔来て　出〕".to_string(), SpanKind::Pending)]);
     assert!(m.handle(Key::Convert));
     let list = m.candidates().unwrap().items;
     assert_eq!(list[0], "来て　出");

@@ -19,7 +19,7 @@ fn period_decides_and_the_next_char_flushes() {
         let mut j = unsure();
         type_settled(&mut m, &mut j, "nekogairu");
         let p = m.preedit();
-        assert_eq!(p.text, "ねこがいる");
+        assert_eq!(p.text, "〔猫が居る〕");
         assert!(parts(&p).iter().all(|(_, k)| *k == SpanKind::Pending), "{p:?}");
 
         type_settled(&mut m, &mut j, &key.to_string());
@@ -34,7 +34,7 @@ fn period_decides_and_the_next_char_flushes() {
         assert_eq!(m.take_commit(), format!("猫が居る{mark}"), "{key}");
         assert_eq!(m.preedit().text, "k");
         type_settled(&mut m, &mut j, "a");
-        assert_eq!(m.preedit().text, "か");
+        assert_eq!(m.preedit().text, "〔か〕");
         assert_eq!(m.take_commit(), "");
         assert_eq!(j.requests.last().unwrap().0, format!("猫が居る{mark}"));
     }
@@ -47,7 +47,7 @@ fn space_after_period_flushes_too() {
     type_settled(&mut m, &mut j, "neko.");
     assert!(m.handle(Key::Space));
     assert_eq!(m.take_commit(), "猫。");
-    assert_eq!(m.preedit().text, fluentim_input::SPACE.to_string());
+    assert_eq!(m.preedit().text, format!("〔{}〕", fluentim_input::SPACE));
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn period_forcing_covers_only_up_to_the_period() {
     type_settled(&mut m, &mut j, "neko");
     assert_eq!(m.take_commit(), "猫が。");
     let p = m.preedit();
-    assert_eq!(p.text, "ねこ");
+    assert_eq!(p.text, "〔猫〕");
     assert!(parts(&p).iter().all(|(_, k)| *k == SpanKind::Pending), "{p:?}");
 }
 
@@ -93,16 +93,16 @@ fn backspace_after_period_edits_the_last_segment() {
 
     // BackSpace in edit mode removes the period keystroke; nothing is forced any more.
     assert!(m.handle(Key::Backspace));
-    assert_eq!(m.preedit().text, "ねこがiru");
+    assert_eq!(m.preedit().text, "〔猫が〕iru");
     assert!(m.handle(Key::Enter));
     assert_eq!(m.mode(), Mode::Normal);
     assert_eq!(m.take_commit(), "");
     assert!(m.judge_ticket().is_some());
     settle(&mut m, &mut j);
     let p = m.preedit();
-    assert_eq!(p.text, "ねこがいる");
+    assert_eq!(p.text, "〔猫が居る〕");
     assert!(parts(&p).iter().all(|(_, k)| *k == SpanKind::Pending), "{p:?}");
     type_settled(&mut m, &mut j, "k");
     assert_eq!(m.take_commit(), "", "no period left to flush");
-    assert_eq!(m.preedit().text, "ねこがいるk");
+    assert_eq!(m.preedit().text, "〔猫が居る〕k");
 }

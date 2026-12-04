@@ -40,7 +40,7 @@ fn approved_then_same_reading(reselected: bool, pick: usize) -> (InputMachine, M
     type_keys(&mut m, "kakiwota");
     assert_eq!(m.mode(), Mode::Normal);
     let flushed = m.take_commit();
-    assert_eq!(m.preedit().text, "かきをた");
+    assert_eq!(m.preedit().text, "〔かきをた〕");
     (m, j, flushed)
 }
 

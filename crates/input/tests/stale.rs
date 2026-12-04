@@ -22,7 +22,7 @@ fn old_result_is_dropped() {
     let before = m.preedit();
     assert!(!m.apply_judgment(&old, &old_resp));
     assert_eq!(m.preedit(), before);
-    assert_eq!(m.preedit().text, "ねこが");
+    assert_eq!(m.preedit().text, "〔ねこが〕");
     assert_eq!(m.take_commit(), "");
 
     let cur = m.judge_ticket().unwrap();
@@ -50,7 +50,7 @@ fn old_result_does_not_flush() {
     m.handle(Key::Backspace);
     assert!(!m.apply_judgment(&old, &old_resp));
     assert_eq!(m.take_commit(), "");
-    assert_eq!(m.preedit().text, "ねこがすきです");
+    assert_eq!(m.preedit().text, "〔ねこがすきです〕");
 
     // The same reading typed again is a new generation: the old ticket stays stale.
     type_keys(&mut m, "yo");

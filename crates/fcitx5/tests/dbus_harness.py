@@ -21,6 +21,11 @@ on the target of candidate mode only) and for marks; the result is one check
 at the end. What the candidates are depends on the model and is printed as a
 finding (counts only).
 
+The pending display scene (labels `pending display:`) types sentences until the
+model holds a segment, checks that the preedit shows its judged surface inside
+〔 〕 and that Enter commits exactly the preedit without the pairs; 〔 〕 are not
+marks for the format check, every other mark still is.
+
 The config.txt scenes write
 `$XDG_CONFIG_HOME/fluentim/config.txt` of the private fcitx5 (a temporary
 directory set by run-dbus-harness.sh) and move its mtime forward explicitly
@@ -102,7 +107,16 @@ KEYSYMS = {
 }
 
 # Marks a preedit must never contain (the state is shown by the characters).
-MARKS = set("▽▼▲△■□◆◇●○*|[]【】《》〔〕_^")
+# 〔 〕 are not marks: the preedit wraps held and not yet judged parts in them.
+MARKS = set("▽▼▲△■□◆◇●○*|[]【】《》_^")
+PENDING_OPEN, PENDING_CLOSE = "\u3014", "\u3015"
+OTHER_MARKS = "▽▼▲△■□◆◇●○*|[]【】《》_^"
+
+
+def marks_in(text):
+    """The marks in a preedit text, as the format check sees them."""
+    return sorted(MARKS & set(text))
+
 
 # A settled preedit is quiet for this long.
 QUIET = 0.6
@@ -161,8 +175,8 @@ def on_preedit(spans, cursor):
     highlights = sum(1 for v in visible if v & HIGHLIGHT)
     if highlights > 1:
         format_violations.append(f"{highlights} highlighted spans")
-    if MARKS & set(text):
-        format_violations.append(f"marks in the preedit: {sorted(MARKS & set(text))}")
+    if marks_in(text):
+        format_violations.append(f"marks in the preedit: {marks_in(text)}")
     highlight_pending[0] = highlights > 0
     preedit_log.append((text == "", int(cursor), [i for i, v in enumerate(visible) if v & HIGHLIGHT]))
 
@@ -368,6 +382,54 @@ key("Return", wait=False)
 pump(0.3)
 print(f"     finding: long sentence flushed {len(natural)} time(s) before Enter: {natural!r}")
 print(f"     finding: committed in total {state['commit']!r}")
+
+# --- pending display ------------------------------------------
+# (P1) Held segments and the not yet judged reading are shown as they would be
+# committed now, each run inside one 〔 〕 pair; Enter commits exactly the
+# preedit without the pairs. Which segments the model holds depends on the model:
+# the first sentence whose settled preedit has a pair holding a judged surface
+# (a character that is not hiragana) is the scene; the sentences tried are
+# printed as findings.
+PENDING_RUN = re.compile("\u3014([^\u3014\u3015]*)\u3015")
+HIRAGANA = re.compile(r"[\u3041-\u309f\u30fc\u3000]")
+
+
+def unbracketed(text):
+    return text.replace(PENDING_OPEN, "").replace(PENDING_CLOSE, "")
+
+
+PENDING_SENTENCES = ("kikanwokakuninsuru", "kouseiwotanomu", "kyouhaamegafuru", "kanjiwokaku",
+                     "kisyagakisyadekisyasita", "hasinohasiwoaruku", LONG)
+pending_scene = None
+for sentence in PENDING_SENTENCES:
+    fresh_focus()
+    eaten = True
+    for ch in sentence:
+        eaten = key(ch) and eaten
+    shown = state["preedit"]
+    surfaced = [r for r in PENDING_RUN.findall(shown) if any(not HIRAGANA.match(c) for c in r)]
+    print(f"     finding: pending display: {sentence!r} shown {shown!r}")
+    if eaten and surfaced and re.search(r"[A-Za-z]", shown) is None:
+        pending_scene = (sentence, shown, list(state["formats"]))
+        break
+    key("Return", wait=False)
+    pump(0.3)
+check("pending display: a held segment shown as its judged surface inside 〔 〕", pending_scene is not None, True)
+if pending_scene is not None:
+    sentence, shown, formats = pending_scene
+    check("pending display: the pairs are balanced and not nested",
+          re.fullmatch("[^\u3014\u3015]*(\u3014[^\u3014\u3015]+\u3015[^\u3014\u3015]*)+", shown) is not None, True)
+    check("pending display: underlined, no highlight",
+          all(f & UNDERLINE and not f & HIGHLIGHT for f in formats), True)
+    state["commit"], state["commits"] = "", []
+    check("pending display: Enter not eaten", key("Return"), False)
+    check("pending display: Enter commits the preedit without the 〔 〕 pairs", state["commit"], unbracketed(shown))
+    check("pending display: no 〔 〕 committed",
+          PENDING_OPEN in state["commit"] or PENDING_CLOSE in state["commit"], False)
+    check("pending display: the preedit cleared", state["preedit"], "")
+check("pending display: the format check accepts 〔 〕 and still rejects every other mark",
+      (marks_in("\u3014今日\u3015は"), [m for m in OTHER_MARKS if marks_in(f"\u3014{m}\u3015") != [m]]), ([], []))
+clear()
 
 # --- candidate window --------------------------------------
 
@@ -700,7 +762,7 @@ RIGHT = "ikimasu"
 fresh_focus()
 check("both ways: every letter eaten", type_cased(BOTH), True)
 check("both ways: Space eaten", key("space"), True)
-held = state["preedit"]
+held = unbracketed(state["preedit"])
 check("both ways: nothing committed at Space", state["commit"], "")
 check("both ways: held in the preedit with the full-width space", held.endswith("\u3000") and held != "\u3000", True)
 check("both ways: held as the spelling or as kana",
