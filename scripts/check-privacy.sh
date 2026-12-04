@@ -14,6 +14,8 @@
 #      （自分のパッチを未コミットで持つ task Verify 用。既定は厳しい形）。
 #   2. index — 追跡ファイル（`git ls-files`）:
 #      - *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log がない（辞書もモデルもない。E2）。
+#        例外はパイプラインが追跡する検証台帳 .project/build/verify-ledger.jsonl の 1 本だけ
+#        （パス全体の完全一致。ほかの .project/ の下や別の場所の *.jsonl は落ちる）。
 #      - *.tsv は scripts/privacy-tsv-allowlist.tsv に名指しした同梱データと、2 つの許可リスト
 #        自身だけ。名指しの行が追跡されていなければ（古い行）それも落ちる。
 #      - 範囲外のクレートと通信の部分のパスに追跡ファイルが 0 件: crates/{tsf,tsf-shim,macos,
@@ -128,6 +130,9 @@ fail=0
 bad() { printf 'check-privacy: NG %s\n' "$*" >&2; fail=1; }
 ok() { printf 'check-privacy: ok %s\n' "$*" >&2; }
 
+# 検査 2 の辞書・モデル・ログの規則の例外: パイプラインが追跡する検証台帳。パス全体の完全一致だけ。
+readonly INDEX_DATA_EXEMPT=".project/build/verify-ledger.jsonl"
+
 # 辞書・モデル・ログの拡張子。
 is_data_file() {
   case "$1" in
@@ -230,13 +235,14 @@ if want index; then
   mapfile -d '' -t tracked_all < <(git ls-files -z)
   data_hits=()
   for path in "${tracked_all[@]}"; do
+    [ "$path" = "$INDEX_DATA_EXEMPT" ] && continue
     if is_data_file "$path"; then data_hits+=("$path"); fi
   done
   if [ "${#data_hits[@]}" -gt 0 ]; then
     bad "index: git ls-files に辞書・モデル・ログのファイルがあります:"
     printf '  %s\n' "${data_hits[@]}" >&2
   else
-    ok "index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない"
+    ok "index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 $INDEX_DATA_EXEMPT の 1 本だけ）"
   fi
 
   if ! tsv_named="$(read_tsv_allowlist "$TSV_ALLOWLIST")"; then

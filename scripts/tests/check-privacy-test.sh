@@ -6,6 +6,9 @@
 # git init・git add -A・git commit した写しを作る。写しごとに違反を 1 つ入れてコミットし、
 # scripts/check-privacy.sh（既定の厳しい形）を走らせて、落ちるべきものは非 0 で該当の検査の
 # NG を出すこと、手を加えない写しとコメントの行にだけ語を足した写しは 0 になることを確かめる。
+# パイプラインの検証台帳 .project/build/verify-ledger.jsonl だけは追跡してよく（0 になる）、
+# ほかの .project/ の下・data/ の下の *.jsonl、台帳と同じ名前の *.log、別の場所の同じ名前の台帳は
+# NG index: で落ちることも確かめる。
 # 写しは終わったら trap で必ず消す。fluentim の作業ツリーそのものは変えない。
 #
 # devShell の中で、リポジトリのルートから実行する:
@@ -154,6 +157,17 @@ tsv_allowlist_wildcard() {
   printf 'crates/*.tsv\tすべての tsv を許す（書けないはず）\n' >> scripts/privacy-tsv-allowlist.tsv
   printf 'よみ\t表記\n' > crates/engine/src/unnamed.tsv
 }
+# パイプラインの検証台帳（ないときは 1 行の JSON で作る）と、許されないほかの *.jsonl・*.log。
+track_ledger() {
+  mkdir -p .project/build
+  [ -f .project/build/verify-ledger.jsonl ] || printf '{"task":"check-privacy-test"}\n' > .project/build/verify-ledger.jsonl
+  g add -f .project/build/verify-ledger.jsonl
+}
+add_project_jsonl() { track_ledger; printf '{}\n' > .project/other.jsonl; }
+add_project_build_jsonl() { track_ledger; printf '{}\n' > .project/build/other.jsonl; }
+add_data_jsonl() { track_ledger; mkdir -p data && printf '{}\n' > data/x.jsonl; }
+add_ledger_log() { track_ledger; printf 'log\n' > .project/build/verify-ledger.log; }
+add_nested_ledger() { track_ledger; mkdir -p nested/.project/build && printf '{}\n' > nested/.project/build/verify-ledger.jsonl; }
 
 run_case '手を加えない写し' pass '' untouched
 run_case 'コメントの行にだけ simeji を足す' pass '' add_comment_simeji
@@ -194,6 +208,12 @@ run_case '許可リストに * の行を足す' fail 'NG deps: 許可リスト' 
 run_case '許可リストにディレクトリの行を足す' fail 'NG deps: 許可リスト' allowlist_directory
 run_case '許可リストに理由の空の行を足す' fail 'NG deps: 許可リスト' allowlist_no_reason
 run_case 'tsv の許可リストに * の行を足す' fail 'NG index: 許可リスト' tsv_allowlist_wildcard
+run_case '.project/build/verify-ledger.jsonl を追跡する' pass '' track_ledger
+run_case '.project/other.jsonl を追跡に足す' fail 'NG index:' add_project_jsonl
+run_case '.project/build/other.jsonl を追跡に足す' fail 'NG index:' add_project_build_jsonl
+run_case 'data/x.jsonl を追跡に足す' fail 'NG index:' add_data_jsonl
+run_case '.project/build/verify-ledger.log を追跡に足す' fail 'NG index:' add_ledger_log
+run_case 'nested/.project/build/verify-ledger.jsonl を追跡に足す' fail 'NG index:' add_nested_ledger
 
 if [ "$failures" -ne 0 ]; then
   printf 'check-privacy-test: %d / %d 件が期待と違いました\n' "$failures" "$n" >&2
