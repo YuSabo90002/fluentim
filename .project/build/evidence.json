@@ -1,7 +1,7 @@
 {
   "canonical_project_dir": ".project",
   "command": "verify-landed",
-  "head": "0d500a713e83e1aede7d142fe0c70aec6d886c88",
+  "head": "9d7a59fa75f94429367f845c72c56dca9df75603",
   "project_dir": ".project",
   "tasks": [
     {
@@ -16,7 +16,7 @@
             "valid": true
           }
         ],
-        "head": "0d500a713e83e1aede7d142fe0c70aec6d886c88",
+        "head": "9d7a59fa75f94429367f845c72c56dca9df75603",
         "subject": "T001: sekkai \u3092 fluentim \u306b\u6539\u540d\u3059\u308b\uff08\u30b3\u30fc\u30c9\u30fb\u30d3\u30eb\u30c9\u30fb\u30b9\u30af\u30ea\u30d7\u30c8\uff09"
       },
       "landed_commit": "553c707e92d10f67847329279dcaaa4d204c0355",
@@ -40,7 +40,7 @@
             "valid": true
           }
         ],
-        "head": "0d500a713e83e1aede7d142fe0c70aec6d886c88",
+        "head": "9d7a59fa75f94429367f845c72c56dca9df75603",
         "subject": "T002: README\u30fb\u624b\u9806\u66f8\u30fbGitHub \u306e\u30c6\u30f3\u30d7\u30ec\u30fc\u30c8\u3092 fluentim \u7528\u306b\u66f8\u304d\u76f4\u3057\u3001sekkai \u3068 tacitype \u306e\u540d\u3092\u6d88\u3059"
       },
       "landed_commit": "ae7d73bdee45eb05d1e2ba57de6fb13d72e1dc96",
@@ -50,6 +50,30 @@
         "id": "T002",
         "status": "done",
         "task_file": ".project/tasks/T002-rewrite-docs-templates.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M001",
+        "candidates": [
+          {
+            "base": "7c4548dd17f5bbff8d97ff2181d8ca0e95d4c900",
+            "commit": "38f3c28a4b92a5c749b8dea5b5ddf1ea4dcd0fc1",
+            "valid": true
+          }
+        ],
+        "head": "9d7a59fa75f94429367f845c72c56dca9df75603",
+        "subject": "T003: check-privacy.sh \u3067\u8ffd\u8de1\u4e2d\u306e\u30d1\u30a4\u30d7\u30e9\u30a4\u30f3\u691c\u8a3c\u53f0\u5e33 1 \u672c\u3060\u3051\u3092\u8a31\u3057\u3001\u307b\u304b\u306e *.jsonl \u306a\u3069\u306f\u843d\u3068\u3057\u7d9a\u3051\u308b"
+      },
+      "landed_commit": "38f3c28a4b92a5c749b8dea5b5ddf1ea4dcd0fc1",
+      "reasons": [],
+      "task": {
+        "base": "7c4548dd17f5bbff8d97ff2181d8ca0e95d4c900",
+        "id": "T003",
+        "status": "done",
+        "task_file": ".project/tasks/T003-allow-verify-ledger-in-privacy-check.md"
       }
     }
   ]
