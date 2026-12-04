@@ -1,5 +1,5 @@
-//! Appending records to the daily files (sekkai M008 E1・E3・E4・E18). The only
-//! place in sekkai that creates or writes files.
+//! Appending records to the daily files. The only
+//! place in fluentim that creates or writes files.
 
 use std::fs::{DirBuilder, OpenOptions};
 use std::io::Write;
@@ -45,7 +45,7 @@ pub struct Writer {
 
 impl Writer {
     /// Writes under [`log_dir`] (nothing when it is `None`). The only
-    /// constructor sekkai's product code uses.
+    /// constructor fluentim's product code uses.
     pub fn at_default() -> Writer {
         Writer {
             dir: log_dir(),
@@ -84,7 +84,7 @@ impl Writer {
                 Some(d) => d.display().to_string(),
                 None => "(なし)".to_owned(),
             };
-            let line = format!("sekkai: 入力ログ: {place} に書きません: {}", e.reason());
+            let line = format!("fluentim: 入力ログ: {place} に書きません: {}", e.reason());
             eprintln!("{line}");
             self.warnings.push(line);
         }
@@ -136,7 +136,7 @@ fn append_to(dir: &Path, rec: &Record) -> Result<(), WriteError> {
         return Err(WriteError::Permissions);
     }
     // One O_APPEND write of the whole line, so lines from several writers never
-    // interleave (sekkai M008 E4).
+    // interleave.
     file.write_all(to_line(rec).as_bytes()).map_err(io)
 }
 
@@ -147,7 +147,7 @@ unsafe extern "C" {
 }
 
 /// `YYYY-MM-DD.jsonl` for the local-time date of `t_ms` (UTC milliseconds),
-/// following `TZ` (sekkai M008 E1).
+/// following `TZ`.
 pub fn file_name_for(t_ms: u64) -> String {
     let secs = (t_ms / 1000) as libc::time_t;
     tzset();

@@ -1,12 +1,12 @@
-//! sekkai M007 SC1, E2 to E5, E9, N4: an English word and Space flush the word as one
+//! An English word and Space flush the word as one
 //! segment with a half-width space, after everything left of it.
 
 mod support;
 
-use sekkai_input::{Key, Mode, SPACE, WordClass, english_word};
+use fluentim_input::{Key, Mode, SPACE, WordClass, english_word};
 use support::*;
 
-/// sekkai M007 E2 (held-out): the English segment of a letter run is its last English
+/// The English segment of a letter run is its last English
 /// word; the romaji-readable part before it stays Japanese, unless at most 2 kana are
 /// read before the first leftover letter (INTENT Corrections C5).
 #[test]
@@ -25,7 +25,7 @@ fn english_word_of_a_run() {
     assert_eq!(english_word("KyouhaTest"), Some((6, WordClass::English)));
 }
 
-/// sekkai M007 E2 (held-out), E4: an English word + Space at the start of the preedit
+/// An English word + Space at the start of the preedit
 /// flushes `<word> ` at once; nothing is left.
 #[test]
 fn word_at_the_start_flushes_with_a_space() {
@@ -40,7 +40,7 @@ fn word_at_the_start_flushes_with_a_space() {
     }
 }
 
-/// sekkai M007 E2 (held-out): after a full-width space, after punctuation and after a
+/// After a full-width space, after punctuation and after a
 /// decided segment the English word starts its own run.
 #[test]
 fn word_after_a_boundary_flushes_with_a_space() {
@@ -66,7 +66,7 @@ fn word_after_a_boundary_flushes_with_a_space() {
     assert!(!m.is_active());
 
     // After a decided segment (kept in the preedit with a large hold).
-    let mut m = machine_with(config(sekkai_input::Punct::Attach, 1, 10));
+    let mut m = machine_with(config(fluentim_input::Punct::Attach, 1, 10));
     let mut j = Mock::new(&[("きょうは", "今日は", SURE)]);
     type_settled(&mut m, &mut j, "kyouhatest");
     assert!(m.is_active());
@@ -75,14 +75,14 @@ fn word_after_a_boundary_flushes_with_a_space() {
     assert!(!m.is_active());
 
     // A short word after a decided segment is whole (INTENT Corrections C5).
-    let mut m = machine_with(config(sekkai_input::Punct::Attach, 1, 10));
+    let mut m = machine_with(config(fluentim_input::Punct::Attach, 1, 10));
     let mut j = Mock::new(&[("きょうは", "今日は", SURE)]);
     type_settled(&mut m, &mut j, "kyouhais");
     assert!(m.handle(Key::Space));
     assert_eq!(m.take_commit(), "今日はis ");
 }
 
-/// sekkai M007 E2 (held-out), E4, N4: an English word typed right after Japanese is only
+/// An English word typed right after Japanese is only
 /// the word; the Japanese before it flushes first as its judged surface, or as hiragana
 /// when nothing is judged yet, and nothing typed is lost.
 #[test]
@@ -115,7 +115,7 @@ fn word_after_japanese_without_a_space() {
     assert_eq!(rest, "");
 }
 
-/// sekkai M007 E4 (SC1): everything held left of the word (judged and held, and not
+/// Everything held left of the word (judged and held, and not
 /// judged) flushes before the word; nothing stays right of it.
 #[test]
 fn held_segments_left_of_the_word_flush_first() {
@@ -131,7 +131,7 @@ fn held_segments_left_of_the_word_flush_first() {
     assert!(!m.is_active());
 }
 
-/// sekkai M007 E5 (held-out), N3: the word flushes as typed; a capital does not make
+/// The word flushes as typed; a capital does not make
 /// romaji English.
 #[test]
 fn case_is_restored_and_not_used() {
@@ -150,7 +150,7 @@ fn case_is_restored_and_not_used() {
     }
 }
 
-/// sekkai M007 E3 (SC1): Space after Japanese and after a word readable both ways is
+/// Space after Japanese and after a word readable both ways is
 /// U+3000 in the preedit; Space with an empty preedit goes to the application.
 #[test]
 fn other_spaces_are_unchanged() {
@@ -173,7 +173,7 @@ fn other_spaces_are_unchanged() {
     }
 }
 
-/// sekkai M007 E2 (held-out): an English word right before a period flushes as typed
+/// An English word right before a period flushes as typed
 /// with the period, without a space; one right before Enter flushes as typed and Enter
 /// goes to the application.
 #[test]
@@ -197,14 +197,14 @@ fn period_and_enter_flush_the_word_without_a_space() {
         assert!(!m.is_active(), "{keys}");
     }
 
-    // commit_all flushes as before (sekkai M001 E8).
+    // commit_all flushes as before.
     let mut m = machine();
     type_keys(&mut m, "Test");
     m.commit_all();
     assert_eq!(m.take_commit(), "てst");
 }
 
-/// sekkai M007 E9 (SC1): the flushed word and its space go into the commit log.
+/// The flushed word and its space go into the commit log.
 #[test]
 fn flushed_word_is_left_context() {
     let mut m = machine();
@@ -216,7 +216,7 @@ fn flushed_word_is_left_context() {
     assert_eq!(t.reading, "か");
 }
 
-/// sekkai M007 E2: Space in candidate mode flushes the selected candidate, then acts
+/// Space in candidate mode flushes the selected candidate, then acts
 /// as in normal input.
 #[test]
 fn space_in_candidate_mode() {

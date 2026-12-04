@@ -1,5 +1,5 @@
 name: バグ報告
-description: 動作の不具合・クラッシュなどを報告する
+description: fluentim の動作の不具合・クラッシュなどを報告する
 title: "[Bug] "
 labels: ["bug"]
 body:
@@ -7,40 +7,43 @@ body:
     attributes:
       value: |
         報告ありがとうございます。先に、最新版でも再現するか、似た Issue が既に無いかを確認してください。
-        ※ パスワードや個人の入力履歴など、プライベートな内容は貼らないでください。
+        fluentim は Linux の fcitx5 の addon です。
+        ※ パスワードや個人の入力履歴、入力ログ（`~/.local/state/fluentim/log/`）の中身など、プライベートな内容は貼らないでください。
   - type: dropdown
-    id: platform
+    id: route
     attributes:
-      label: プラットフォーム
-      description: 当てはまるものをすべて選んでください。
+      label: 経路
+      description: アプリと fcitx5 のつながり方です。当てはまるものをすべて選んでください。
       multiple: true
       options:
-        - Windows
-        - Linux (fcitx5)
-        - Android
-        - macOS
+        - Wayland の text-input-v3（GTK4・Qt 6・Firefox など）
+        - Wayland の text-input-v1（Chromium など）
+        - IM モジュール（XWayland の GTK のアプリなど）
+        - XIM（xterm など）
+        - わからない
     validations:
       required: true
   - type: input
     id: os_version
     attributes:
-      label: OS のバージョン
-      placeholder: "例: Windows 11 24H2 / Ubuntu 24.04 + niri / Android 14 / macOS 15.2"
+      label: 環境の版
+      description: ディストリビューション・コンポジタ・fcitx5（`fcitx5 --version`）の版
+      placeholder: "例: NixOS 25.11 / Hyprland 0.5x / fcitx5 5.1.x"
     validations:
       required: true
   - type: input
     id: ime_version
     attributes:
-      label: Sweet IME のバージョン
-      description: Releases や設定アプリの「情報」で確認できます。
-      placeholder: "例: v0.5.0-alpha.2"
+      label: fluentim のバージョン
+      description: 版（Cargo.toml の version）か、作った commit（`git rev-parse HEAD`）
+      placeholder: "例: 0.1.0（commit 1234abc）"
     validations:
       required: true
   - type: input
     id: app
     attributes:
       label: 問題が起きたアプリ
-      placeholder: "例: VS Code / Google Chrome / ターミナル"
+      placeholder: "例: GNOME Text Editor / Firefox / mousepad"
     validations:
       required: false
   - type: textarea
@@ -64,13 +67,13 @@ body:
     id: actual
     attributes:
       label: 実際の動作
-      description: エラーメッセージやログがあればここに貼ってください（個人情報は除いてください）。
+      description: fcitx5 のログ（`fcitx5 -rd` の端末の `fluentim:` で始まる行）があればここに貼ってください（個人情報は除いてください）。
     validations:
       required: true
   - type: textarea
     id: context
     attributes:
       label: 補足
-      description: 設定の変更点、スクリーンショットなど、参考になる情報があれば。
+      description: config.txt（`~/.config/fluentim/config.txt`）で変えた key、スクリーンショットなど、参考になる情報があれば。
     validations:
       required: false

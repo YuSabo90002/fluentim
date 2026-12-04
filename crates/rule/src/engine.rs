@@ -46,7 +46,7 @@ pub struct Request<'a> {
     pub detect: bool,
     /// Where the reading is cut for the truncated judgment. `None`: each judged segment
     /// `i` is judged on the reading cut at the end of engine segment
-    /// `min(i + right_context, n - 1)` (M002). `Some(c)`: `right_context` is unused;
+    /// `min(i + right_context, n - 1)`. `Some(c)`: `right_context` is unused;
     /// judged segments ending at or before `c` take their surface, margin, agree and
     /// candidates from the judgment of `reading[..c]` (the full judgment when
     /// `c == reading.len()`), the others from the full judgment. `c` must satisfy
@@ -234,7 +234,7 @@ impl Engine {
         out
     }
 
-    /// Candidates with a spelling written into its span (sekkai M007 E6): the filtered
+    /// Candidates with a spelling written into its span: the filtered
     /// candidates holding the span as one segment get the spelling in that segment; for a
     /// spelling no candidate holds as one segment, the reading is converted with the
     /// span's two ends as extra boundaries and the span's segments become the spelling.

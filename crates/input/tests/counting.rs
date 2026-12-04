@@ -1,8 +1,8 @@
-//! sekkai M001 SC6, E5: counting `eng` leaves out the rightmost (still typed) segment.
+//! Counting `eng` leaves out the rightmost (still typed) segment.
 
 mod support;
 
-use sekkai_rule::{Counting, flush_count, right_counts};
+use fluentim_rule::{Counting, flush_count, right_counts};
 use support::*;
 
 fn words() -> Mock {
@@ -15,7 +15,7 @@ fn words() -> Mock {
     ])
 }
 
-/// sekkai M001 E5: four segments that all meet the conditions: `eng` counts 2 (= hold - 1)
+/// Four segments that all meet the conditions: `eng` counts 2 (= hold - 1)
 /// to the right of the first, so it stays; `engall` would count 3 and flush it.
 #[test]
 fn four_segments_do_not_flush() {
@@ -35,7 +35,7 @@ fn four_segments_do_not_flush() {
     assert_eq!(m.preedit().text, "今日は良い天気");
 }
 
-/// sekkai M001 E5: five segments: `eng` counts exactly 3 (= hold) to the right of the
+/// Five segments: `eng` counts exactly 3 (= hold) to the right of the
 /// first, so the first flushes, and only the first.
 #[test]
 fn five_segments_flush_the_first() {

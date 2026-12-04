@@ -1,10 +1,9 @@
-//! Core of the implicit-commit rule (sekkai M001 SC7), cut out of tacitype
-//! `src/sim/mod.rs` `judge_and_flush`: the decision conditions of one judgment
+//! Core of the implicit-commit rule: the decision conditions of one judgment
 //! ([`hold_reasons`]) and the left-to-right flush ([`flush_count`]).
 //!
 //! The number of input segments to the right of a segment ("right_done") is counted by
 //! the caller and passed in; this crate never counts it from gold boundaries. The IME
-//! passes [`Counting::Eng`] (sekkai M001 E5). Period-class forcing, the commit log and
+//! passes [`Counting::Eng`]. Period-class forcing, the commit log and
 //! the preedit state belong to the state machine, not here.
 
 use std::collections::BTreeSet;
@@ -21,7 +20,7 @@ pub fn is_period(c: char) -> bool {
     PERIODS.contains(&c)
 }
 
-/// Which hold conditions are on (tacitype `config/default.toml` `[conditions]`).
+/// Which hold conditions are on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Conditions {
     pub homophones: bool,
@@ -37,7 +36,7 @@ impl Default for Conditions {
     }
 }
 
-/// Rule parameters (tacitype `config/default.toml` `[decision]`).
+/// Rule parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RuleConfig {
     /// Confidence threshold on the segment margin (nats).
@@ -71,8 +70,7 @@ pub enum HoldReason {
 /// The hold reasons of each segment of `resp`, in segment order (same length as
 /// `resp.segments`). An empty list means the segment meets the decision conditions in
 /// this judgment. `reselected` and `instant` are looked up by segment reading; an
-/// `instant` reading skips the threshold and the homophone conditions. Same formulas
-/// as tacitype `judge_and_flush`.
+/// `instant` reading skips the threshold and the homophone conditions.
 pub fn hold_reasons(
     resp: &Response,
     cfg: &RuleConfig,
@@ -119,7 +117,7 @@ pub enum Counting {
 
 /// For each of `n_segments` engine segments, the number of input segments to its right.
 ///
-/// [`Counting::Eng`] (sekkai M001 E5, what the IME passes) does not count the rightmost
+/// [`Counting::Eng`] (what the IME passes) does not count the rightmost
 /// engine segment, which is still being typed: position `i` gets
 /// `n_segments.saturating_sub(i + 2)`. Counting the rightmost segment as input
 /// ([`Counting::EngAll`], `n_segments - 1 - i`) is one more everywhere but the
@@ -136,7 +134,7 @@ pub fn right_counts(n_segments: usize, counting: Counting) -> Vec<usize> {
 
 /// Number of leading segments that flush: from the left, while `ready[i]` and
 /// `right_done[i] >= hold`. Stops at the first segment that fails; nothing to its right
-/// flushes. `right_done` is counted by the caller (sekkai M001 SC7). With slices of
+/// flushes. `right_done` is counted by the caller. With slices of
 /// different lengths, only the shorter length is considered.
 pub fn flush_count(ready: &[bool], right_done: &[usize], hold: usize) -> usize {
     ready.iter().zip(right_done).take_while(|&(&ok, &r)| ok && r >= hold).count()

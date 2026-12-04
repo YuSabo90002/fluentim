@@ -1,10 +1,10 @@
-//! Value checks shared by tacitype and the sekkai config.txt (sekkai M005 E2, E6).
+//! Value checks of the config.txt settings.
 
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
 use serde::de::value::{Error as ValueError, StrDeserializer};
 
-use sekkai_rule::{HOLD_MAX, Punct, check_hold, check_nats, parse_punct, parse_stable_k};
+use fluentim_rule::{HOLD_MAX, Punct, check_hold, check_nats, parse_punct, parse_stable_k};
 
 #[test]
 fn hold_range() {

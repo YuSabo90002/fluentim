@@ -1,7 +1,7 @@
-//! The keysym table of sekkai M006 (T002 Interface contract "keysym の対応"):
+//! The keysym table:
 //! every row of the table maps to the key the input machine expects.
 
-use sekkai_input::Key;
+use fluentim_input::Key;
 use sweet_fcitx5::{Input, MOD_ALT, MOD_CTRL, MOD_SHIFT, translate};
 
 /// Both preedit states: the table's keys do not depend on it.

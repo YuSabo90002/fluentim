@@ -1,11 +1,11 @@
-//! sekkai M008 SC1, E5, E19: the state machine hands what happened to the log layer as
+//! The state machine hands what happened to the log layer as
 //! events in order (`take_log_events`): flushed pieces with their keystrokes and
 //! trigger, reselected candidates, edit mode, BackSpace passed on, and boundaries. It
 //! changes nothing else (what flushes, the preedit, the left context).
 
 mod support;
 
-use sekkai_input::{
+use fluentim_input::{
     BoundaryCause, FlushPiece, FlushTrigger, InputMachine, Key, LogEvent, Mode, PREEDIT_MAX_BYTES,
     Punct, SPACE,
 };

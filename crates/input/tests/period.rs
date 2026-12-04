@@ -1,10 +1,10 @@
-//! sekkai M001 SC6: a period-class character decides every segment up to it; the next
-//! keystroke flushes them; BackSpace right after the period edits the last segment
-//! (sekkai M006), and removing the period there undoes the forcing.
+//! A period-class character decides every segment up to it; the next
+//! keystroke flushes them; BackSpace right after the period edits the last segment,
+//! and removing the period there undoes the forcing.
 
 mod support;
 
-use sekkai_input::{Key, Mode, SpanKind};
+use fluentim_input::{Key, Mode, SpanKind};
 use support::*;
 
 /// Every word is below the threshold: nothing would be decided without the period.
@@ -47,7 +47,7 @@ fn space_after_period_flushes_too() {
     type_settled(&mut m, &mut j, "neko.");
     assert!(m.handle(Key::Space));
     assert_eq!(m.take_commit(), "猫。");
-    assert_eq!(m.preedit().text, sekkai_input::SPACE.to_string());
+    assert_eq!(m.preedit().text, fluentim_input::SPACE.to_string());
 }
 
 #[test]
@@ -68,7 +68,7 @@ fn period_forcing_covers_only_up_to_the_period() {
     assert!(parts(&p).iter().all(|(_, k)| *k == SpanKind::Pending), "{p:?}");
 }
 
-/// sekkai M006 SC1 (PLAN 「計画上の解釈」): after a period everything up to it is
+/// After a period everything up to it is
 /// decided, so BackSpace right after it opens edit mode on the last segment (the period
 /// with the segment it is attached to) and removes nothing. Removing the period there
 /// undoes the forcing.

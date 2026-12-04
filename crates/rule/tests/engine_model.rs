@@ -1,16 +1,16 @@
-//! Judges a short reading with real assets (sekkai M001 SC7). Needs `SEKKAI_DICT` (a
-//! system dictionary) and `SEKKAI_ZENZ` (a zenz model directory or `.swz`); run with
+//! Judges a short reading with real assets. Needs `FLUENTIM_DICT` (a
+//! system dictionary) and `FLUENTIM_ZENZ` (a zenz model directory or `.swz`); run with
 //! `cargo test -- --ignored`.
 
 use std::path::PathBuf;
 
-use sekkai_rule::{Engine, EngineOptions, Judge, Request};
+use fluentim_rule::{Engine, EngineOptions, Judge, Request};
 
 #[test]
 #[ignore = "needs assets"]
 fn segments_cover_the_reading() {
-    let dict = PathBuf::from(std::env::var("SEKKAI_DICT").expect("SEKKAI_DICT"));
-    let model = PathBuf::from(std::env::var("SEKKAI_ZENZ").expect("SEKKAI_ZENZ"));
+    let dict = PathBuf::from(std::env::var("FLUENTIM_DICT").expect("FLUENTIM_DICT"));
+    let model = PathBuf::from(std::env::var("FLUENTIM_ZENZ").expect("FLUENTIM_ZENZ"));
     let mut engine = Engine::load(&dict, &model, EngineOptions::default()).expect("load");
     let reading = "きょうはいいてんきです";
     let req = Request { left_context: "", reading, fixed: &[], right_context: 3, detect: false, cut: None };

@@ -1,8 +1,8 @@
 //! Asset-free checks of the conversion call layer's pure parts: margins, the tie rule,
 //! filtering and replacement of decided surfaces, truncation cuts, and the homophone gap.
 
-use sekkai_rule::FixedSpan;
-use sekkai_rule::logic::{
+use fluentim_rule::FixedSpan;
+use fluentim_rule::logic::{
     Cand, agree, check_cut, constrain, covers, cut_points, cut_points_at, decided_mask, fixed_layout, group_cuts, hiragana_cand,
     homophone_gap, insertions, margin, overlapping, pick_top, pick_top_cands, replace_decided, span,
     truncate_layout, union_dedup,
@@ -174,7 +174,7 @@ fn cuts_follow_right_context_and_group() {
 
 #[test]
 fn fixed_cut_splits_segments_at_c() {
-    // M003 T001: `Request::cut = Some(c)`.
+    // `Request::cut = Some(c)`.
     let segs = vec![span(0, 12, "a"), span(12, 24, "b"), span(24, 39, "c")];
     let judged = vec![true, true, true];
     // Segments ending at or before c take the cut; the others the full reading.

@@ -1,10 +1,10 @@
-//! sekkai M005 E8: replacing the configuration while the preedit is not empty takes
+//! Replacing the configuration while the preedit is not empty takes
 //! effect from the next judgment; the current preedit is neither flushed nor dropped.
 
 mod support;
 
-use sekkai_input::{InputConfig, Punct};
-use sekkai_rule::{Judge, RuleConfig};
+use fluentim_input::{InputConfig, Punct};
+use fluentim_rule::{Judge, RuleConfig};
 use support::*;
 
 fn words() -> Mock {

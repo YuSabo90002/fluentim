@@ -1,19 +1,18 @@
-//! sekkai's input log: record types, the log directory, and the writer
-//! (sekkai M008 SC1・SC5, E1・E2・E3・E4・E18).
+//! fluentim's input log: record types, the log directory, and the writer.
 //!
-//! - Location: `$XDG_STATE_HOME/sekkai/log/` (or `$HOME/.local/state/sekkai/log/`
+//! - Location: `$XDG_STATE_HOME/fluentim/log/` (or `$HOME/.local/state/fluentim/log/`
 //!   when `XDG_STATE_HOME` is unset, empty or relative), outside every git
-//!   repository; nothing is written when the resolved directory lies inside one
-//!   (sekkai M008 E18). See [`log_dir`] and [`inside_git_repo`].
+//!   repository; nothing is written when the resolved directory lies inside one.
+//!   See [`log_dir`] and [`inside_git_repo`].
 //! - Format: JSON Lines, one [`Record`] per line, one file per local-time day
-//!   of the event (`YYYY-MM-DD.jsonl`, sekkai M008 E1・E2). Directories are created
+//!   of the event (`YYYY-MM-DD.jsonl`). Directories are created
 //!   0700 and files 0600; an existing directory or file readable by group or
-//!   others is never written (sekkai M008 E3).
-//! - This crate is the only sekkai crate allowed to write files; the fcitx5,
-//!   input and rule crates keep their write ban (sekkai M008 Scope: in).
-//! - [`parse_line`] is the single read-back entry point. It exists for tacitype's
-//!   `import-log`; sekkai's fcitx5, input and rule crates never read the log
-//!   back (sekkai M008 N2, no history learning).
+//!   others is never written.
+//! - This crate is the only fluentim crate allowed to write files; the fcitx5,
+//!   input and rule crates keep their write ban.
+//! - [`parse_line`] is the single read-back entry point, for tools outside the
+//!   addon; fluentim's fcitx5, input and rule crates never read the log
+//!   back (no history learning).
 
 mod paths;
 mod writer;
@@ -167,7 +166,7 @@ impl std::error::Error for ParseError {
 }
 
 /// Reads one log line (a trailing `\n` or `\r\n` is optional). The only
-/// read-back entry point; used by tacitype, never by sekkai itself (sekkai M008 N2).
+/// read-back entry point; never used by fluentim itself.
 pub fn parse_line(line: &str) -> Result<Record, ParseError> {
     let line = line.strip_suffix('\n').unwrap_or(line);
     let line = line.strip_suffix('\r').unwrap_or(line);

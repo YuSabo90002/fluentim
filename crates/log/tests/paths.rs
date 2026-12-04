@@ -1,4 +1,4 @@
-//! sekkai M008 SC5・E18 (held-out): the log directory resolves like
+//! The log directory resolves like
 //! sweet-engine's `xdg_dir`, and nothing is written inside a git repository.
 //!
 //! The environment is process-wide (and `append` reads `TZ`), so every test
@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sekkai_log::{Event, FORMAT_VERSION, Record, WriteError, Writer, inside_git_repo, log_dir};
+use fluentim_log::{Event, FORMAT_VERSION, Record, WriteError, Writer, inside_git_repo, log_dir};
 
 static LOCK: Mutex<()> = Mutex::new(());
 static SEQ: AtomicUsize = AtomicUsize::new(0);
@@ -29,7 +29,7 @@ impl Tmp {
             .unwrap()
             .as_nanos();
         let p = std::env::temp_dir().join(format!(
-            "sekkai-log-paths-{}-{}-{nanos}",
+            "fluentim-log-paths-{}-{}-{nanos}",
             std::process::id(),
             SEQ.fetch_add(1, Ordering::SeqCst)
         ));
@@ -60,14 +60,14 @@ fn log_dir_follows_xdg_state_home_then_home() {
     let state = Tmp::new();
     let home_s = home.0.to_str().unwrap().to_owned();
     let state_s = state.0.to_str().unwrap().to_owned();
-    let fallback = home.0.join(".local/state/sekkai/log");
+    let fallback = home.0.join(".local/state/fluentim/log");
 
     // Absolute XDG_STATE_HOME wins.
     set("HOME", Some(&home_s));
     set("XDG_STATE_HOME", Some(&state_s));
-    assert_eq!(log_dir(), Some(state.0.join("sekkai/log")));
+    assert_eq!(log_dir(), Some(state.0.join("fluentim/log")));
     set("XDG_STATE_HOME", Some("/abs"));
-    assert_eq!(log_dir(), Some(PathBuf::from("/abs/sekkai/log")));
+    assert_eq!(log_dir(), Some(PathBuf::from("/abs/fluentim/log")));
 
     // Relative, empty or unset XDG_STATE_HOME falls back to HOME.
     set("XDG_STATE_HOME", Some("relative/state"));
@@ -80,7 +80,7 @@ fn log_dir_follows_xdg_state_home_then_home() {
     // XDG_STATE_HOME absolute without HOME still resolves.
     set("HOME", None);
     set("XDG_STATE_HOME", Some(&state_s));
-    assert_eq!(log_dir(), Some(state.0.join("sekkai/log")));
+    assert_eq!(log_dir(), Some(state.0.join("fluentim/log")));
 
     // Neither.
     set("XDG_STATE_HOME", None);
@@ -104,7 +104,7 @@ fn log_dir_follows_xdg_state_home_then_home() {
     assert_eq!(std::fs::read_dir(&state.0).unwrap().count(), 0);
     assert_eq!(
         Writer::at_default().dir(),
-        Some(state.0.join("sekkai/log").as_path())
+        Some(state.0.join("fluentim/log").as_path())
     );
 }
 
@@ -123,12 +123,12 @@ fn nothing_is_written_inside_a_git_repository() {
         .create(repo.join(".git"))
         .unwrap();
 
-    let dir = repo.join("state/sekkai/log");
+    let dir = repo.join("state/fluentim/log");
     // Answers from existing ancestors even though `dir` does not exist.
     assert!(!dir.exists());
     assert!(inside_git_repo(&dir));
     assert!(inside_git_repo(&repo));
-    assert!(!inside_git_repo(&tmp.0.join("elsewhere/sekkai/log")));
+    assert!(!inside_git_repo(&tmp.0.join("elsewhere/fluentim/log")));
 
     let mut w = Writer::at(dir.clone());
     let rec = Record {
@@ -180,7 +180,7 @@ fn a_git_file_also_counts_and_is_checked_on_every_append() {
 #[test]
 fn relative_paths_are_resolved_against_the_current_directory() {
     let _g = lock();
-    // The test process runs inside the sekkai checkout (a git work tree or a
+    // The test process runs inside the fluentim checkout (a git work tree or a
     // linked worktree with a `.git` file), so a relative path is inside one.
     let cwd = std::env::current_dir().unwrap();
     if cwd.ancestors().any(|d| d.join(".git").exists()) {

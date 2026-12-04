@@ -1,9 +1,9 @@
-//! sekkai M006 SC1, SC8, E1, E4, E9, E12: the new keys in normal input and the forced
+//! The new keys in normal input and the forced
 //! commits (design memo "強制的に決定・切り離す場面").
 
 mod support;
 
-use sekkai_input::{InputMachine, Key, Mode, Preedit, Punct};
+use fluentim_input::{InputMachine, Key, Mode, Preedit, Punct};
 use support::*;
 
 fn words() -> Mock {
@@ -30,7 +30,7 @@ fn with_log() -> (InputMachine, Mock) {
 }
 
 /// E1 (criterion SC1): with an empty preedit every key of the table goes to the
-/// application and sekkai does nothing.
+/// application and fluentim does nothing.
 #[test]
 fn e1_empty_preedit_passes_every_key() {
     let keys = [
@@ -93,7 +93,7 @@ fn convert_and_existing_keys() {
     assert_eq!(m.take_commit(), "");
     assert!(m.handle(Key::Escape));
     assert_eq!(m.mode(), Mode::Normal);
-    // Space, BackSpace of the reading and Enter as in M001.
+    // Space, BackSpace of the reading and Enter as before.
     assert!(m.handle(Key::Space));
     assert_eq!(m.preedit().text, "柿\u{3000}");
     assert!(m.handle(Key::Backspace));

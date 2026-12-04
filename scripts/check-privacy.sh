@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# sekkai の秘匿検査（sekkai M001 SC8・E10・E2、N1・N2、N11、M005 N4、M006 E13・N3、M007 SC4・E11・N1・N2、M008 SC5・N1・N2）。
+# fluentim の秘匿検査。
 # 打った内容や辞書・モデルが公開リポジトリと外部へ出ないこと、範囲外のクレートと通信の
 # 部分が残っていないこと、fcitx5 クレートと状態機械が禁止の部分を参照しないことを確かめる。
-# tacitype の scripts/check-privacy.sh の骨組み（5 検査）に倣うが、語の規則は sekkai 用に書いた。
 #
 # devShell の中で、リポジトリのルートから実行する（リポジトリを読むだけで、何も書かない）:
 #   nix develop -c bash scripts/check-privacy.sh
@@ -15,6 +14,8 @@
 #      （自分のパッチを未コミットで持つ task Verify 用。既定は厳しい形）。
 #   2. index — 追跡ファイル（`git ls-files`）:
 #      - *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log がない（辞書もモデルもない。E2）。
+#        例外はパイプラインが追跡する検証台帳 .project/build/verify-ledger.jsonl の 1 本だけ
+#        （パス全体の完全一致。ほかの .project/ の下や別の場所の *.jsonl は落ちる）。
 #      - *.tsv は scripts/privacy-tsv-allowlist.tsv に名指しした同梱データと、2 つの許可リスト
 #        自身だけ。名指しの行が追跡されていなければ（古い行）それも落ちる。
 #      - 範囲外のクレートと通信の部分のパスに追跡ファイルが 0 件: crates/{tsf,tsf-shim,macos,
@@ -31,15 +32,15 @@
 #        ソースは上流との差分を小さくするため残す）。ファイルへの書き込みの API（fs::write・
 #        File::create・OpenOptions・fs::create_dir・fs::create_dir_all・fs::rename・fs::remove_file・
 #        fs::copy・fs::hard_link・fs::set_permissions・fopen・ofstream）もない。config.txt を読む
-#        部分も含めて、打った内容をディスクに書かない（M005 N4）。許可の行は置かない。
-#      - sekkai 独自の窓がない（M006 E13・N3）: crates/ のソースに窓を作る API（gtk_window_new・
+#        部分も含めて、打った内容をディスクに書かない。許可の行は置かない。
+#      - fluentim 独自の窓がない: crates/ のソースに窓を作る API（gtk_window_new・
 #        gtk_application_window_new・GtkWindow・QWidget・QWindow・QMainWindow・QQuickWindow・
 #        wl_compositor_create_surface・xdg_surface・xdg_toplevel・zwlr_layer_shell・xcb_create_window・
 #        XCreateWindow・XCreateSimpleWindow。語の頭で当て、後ろに続く名前も数える）がない。
 #        crates/fcitx5/cpp では、候補は CommonCandidateList だけを通る: DisplayOnlyCandidateList がなく、
 #        名前が CandidateList で終わる型（fcitx::CandidateList を含む）か fcitx::UserInterface を
 #        継承する class・struct がない（継承の行は 1 行に書かれたものを見る）。許可の行は置かない。
-#      - 入力ログ（sekkai M008 SC5・N1・N2）: ログのクレート crates/log/src だけが書いてよく、
+#      - 入力ログ: ログのクレート crates/log/src だけが書いてよく、
 #        書き先は $XDG_STATE_HOME（なければ $HOME/.local/state）の下に限る。
 #        (a) crates/log/src で、ファイルやディレクトリを作る・書く・権限を変える API（OpenOptions・
 #            DirBuilder・File::create・fs::write・fs::create_dir・fs::create_dir_all・
@@ -53,7 +54,7 @@
 #            選べる口（Writer::at(）、JSON を読む関数（serde_json::from_str・from_slice・
 #            from_reader・from_value と、それを `use serde_json::{…}` で取り込む行）の参照がない（N2。
 #            製品のコードが使うのは Writer::at_default だけ）。
-#        (d) crates/input/Cargo.toml・crates/rule/Cargo.toml が sekkai-log（`../log`）に依存しない
+#        (d) crates/input/Cargo.toml・crates/rule/Cargo.toml が fluentim-log（`../log`）に依存しない
 #            （先頭が `#` の行は数えない）。
 #        許可の行は置かない。
 #      先頭の空白の後が `//` の行（`///`・`//!` を含むコメント）は数えない。
@@ -77,7 +78,7 @@
 # 静的な走査の限界: ソースの文字列を読むだけなので、マクロ展開・別名の import
 # （`use std::process::Command as C` の後の `C::new`）・行をまたぐパス・build script が
 # 生成するコードを通る呼び出しは見えない。/* */ のブロックコメントの中の語は数える。
-# 到達は呼び出しのグラフで証明しないので、許可リストの各行に sekkai から届かない、または
+# 到達は呼び出しのグラフで証明しないので、許可リストの各行に fluentim から届かない、または
 # 害がない理由を書く。
 #
 # 許可リストの書き方（N11。広く取りすぎて実質的に何も検査しなくならないように）:
@@ -128,6 +129,9 @@ TSV_ALLOWLIST="scripts/privacy-tsv-allowlist.tsv"
 fail=0
 bad() { printf 'check-privacy: NG %s\n' "$*" >&2; fail=1; }
 ok() { printf 'check-privacy: ok %s\n' "$*" >&2; }
+
+# 検査 2 の辞書・モデル・ログの規則の例外: パイプラインが追跡する検証台帳。パス全体の完全一致だけ。
+readonly INDEX_DATA_EXEMPT=".project/build/verify-ledger.jsonl"
 
 # 辞書・モデル・ログの拡張子。
 is_data_file() {
@@ -231,13 +235,14 @@ if want index; then
   mapfile -d '' -t tracked_all < <(git ls-files -z)
   data_hits=()
   for path in "${tracked_all[@]}"; do
+    [ "$path" = "$INDEX_DATA_EXEMPT" ] && continue
     if is_data_file "$path"; then data_hits+=("$path"); fi
   done
   if [ "${#data_hits[@]}" -gt 0 ]; then
     bad "index: git ls-files に辞書・モデル・ログのファイルがあります:"
     printf '  %s\n' "${data_hits[@]}" >&2
   else
-    ok "index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない"
+    ok "index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 $INDEX_DATA_EXEMPT の 1 本だけ）"
   fi
 
   if ! tsv_named="$(read_tsv_allowlist "$TSV_ALLOWLIST")"; then
@@ -345,8 +350,8 @@ if want code; then
     fi
   fi
 
-  # M005 N4: ファイルへの書き込みの API も禁止の参照に含める（許可の行は置かない）。
-  # sekkai M007 SC4・E11・N1・N2: 英日の判別の経路に打ち間違いの補正（correct_with_gain）と、
+  # ファイルへの書き込みの API も禁止の参照に含める（許可の行は置かない）。
+  # 英日の判別の経路に打ち間違いの補正（correct_with_gain）と、
   # 打った語を入力をまたいで覚える口（note_typed_word。判別の直し方の学習）がない。
   ref_re='\b(ZenzReranker|with_reranker|with_history|with_user_dict|correct_with_gain|note_typed_word|UndoCommit|File::create|OpenOptions|fopen|ofstream)\b|\bfs::(write|create_dir|create_dir_all|rename|remove_file|copy|hard_link|set_permissions)\b'
   ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/input/src/ crates/rule/src/ || true)"
@@ -357,7 +362,7 @@ if want code; then
     ok "code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない"
   fi
 
-  # sekkai M008 SC5・N1・N2: 入力ログを書いてよいのは crates/log/src/writer.rs だけ、環境変数を
+  # 入力ログを書いてよいのは crates/log/src/writer.rs だけ、環境変数を
   # 読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（許可の行は置かない）。
   log_write_re='\b(OpenOptions|DirBuilder|File::create)\b|\bfs::(write|create_dir|create_dir_all|set_permissions|rename|remove_file|copy|hard_link)\b'
   log_write_hits="$(grep_sources "$log_write_re" crates/log/src/ | grep -v '^crates/log/src/writer\.rs:' || true)"
@@ -390,7 +395,7 @@ if want code; then
     ok "code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は \$XDG_STATE_HOME か \$HOME/.local/state の下）"
   fi
 
-  # N2: sekkai の製品のコードはログを読み戻さず、書き先も選ばない。
+  # N2: fluentim の製品のコードはログを読み戻さず、書き先も選ばない。
   log_read_re='\bparse_line\b|\bWriter::at\(|\bserde_json::(from_str|from_slice|from_reader|from_value)\b|\buse[[:space:]]+serde_json::\{[^}]*\b(from_str|from_slice|from_reader|from_value)\b'
   log_read_hits="$(grep_sources "$log_read_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/input/src/ crates/rule/src/ || true)"
   if [ -n "$log_read_hits" ]; then
@@ -403,17 +408,17 @@ if want code; then
   log_dep_hits=""
   for manifest in crates/input/Cargo.toml crates/rule/Cargo.toml; do
     [ -f "$manifest" ] || continue
-    h="$(grep -nHE 'sekkai[-_]log|"\.\./log"' "$manifest" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
+    h="$(grep -nHE 'fluentim[-_]log|"\.\./log"' "$manifest" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
     [ -z "$h" ] || log_dep_hits+="$h"$'\n'
   done
   if [ -n "$log_dep_hits" ]; then
-    bad "code: crates/input・crates/rule が sekkai-log に依存しています:"
+    bad "code: crates/input・crates/rule が fluentim-log に依存しています:"
     printf '%s' "$log_dep_hits" >&2
   else
-    ok "code: crates/input/Cargo.toml と crates/rule/Cargo.toml は sekkai-log に依存しない"
+    ok "code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない"
   fi
 
-  # M006 E13・N3: sekkai 独自の窓を作らない（許可の行は置かない）。
+  # fluentim 独自の窓を作らない（許可の行は置かない）。
   window_re='\b(gtk_window_new|gtk_application_window_new|GtkWindow|QWidget|QWindow|QMainWindow|QQuickWindow|wl_compositor_create_surface|xdg_surface|xdg_toplevel|zwlr_layer_shell|xcb_create_window|XCreateWindow|XCreateSimpleWindow)'
   window_hits="$(grep_sources "$window_re" crates/ || true)"
   if [ -n "$window_hits" ]; then

@@ -1,5 +1,5 @@
 name: 変換ミス報告
-description: かな漢字変換の誤り・候補の順序などを報告する
+description: fluentim のかな漢字変換の誤り・候補の順序・流れ方などを報告する
 title: "[変換] "
 labels: ["bug"]
 body:
@@ -7,35 +7,22 @@ body:
     attributes:
       value: |
         変換精度の改善に直結する報告です。ありがとうございます。
-        ※ 実在の人名・住所など、個人を特定できる文はそのまま貼らず、置き換えてください。
-  - type: dropdown
-    id: platform
-    attributes:
-      label: プラットフォーム
-      description: 当てはまるものをすべて選んでください。
-      multiple: true
-      options:
-        - Windows
-        - Linux (fcitx5)
-        - Android
-        - macOS
-    validations:
-      required: true
+        ※ 実在の人名・住所など、個人を特定できる文はそのまま貼らず、置き換えてください。入力ログの中身は貼らないでください。
   - type: input
     id: ime_version
     attributes:
-      label: Sweet IME のバージョン
-      placeholder: "例: v0.5.0-alpha.2"
+      label: fluentim のバージョン
+      description: 版（Cargo.toml の version）か、作った commit（`git rev-parse HEAD`）
+      placeholder: "例: 0.1.0（commit 1234abc）"
     validations:
       required: true
   - type: dropdown
-    id: ai_rerank
+    id: zenz_model
     attributes:
-      label: AI リランキング（zenz）
+      label: zenz のモデル（config.txt の `zenz_model`）
       options:
-        - 有効（xsmall）
-        - 有効（small）
-        - 無効（辞書のみ）
+        - xsmall（既定）
+        - small
         - わからない
     validations:
       required: true
@@ -56,7 +43,7 @@ body:
   - type: input
     id: actual
     attributes:
-      label: 実際に出た変換（第一候補）
+      label: 実際に流れた変換（または候補窓の第一候補）
       placeholder: "例: 三千縁"
     validations:
       required: true
@@ -64,13 +51,13 @@ body:
     id: context_sentence
     attributes:
       label: 前後の文脈
-      description: 文の中で変換した場合は、文全体があると再現しやすくなります（カーソル位置も分かれば）。
+      description: 文の中で変換した場合は、文全体があると再現しやすくなります（どこまでが自動で流れたかも分かれば）。
     validations:
       required: false
   - type: textarea
     id: context
     attributes:
       label: 補足
-      description: 文節の区切り位置、学習が効いていたか、など気づいた点があれば。
+      description: 文節の区切り位置、config.txt で変えた key（`hold`・`stable_k`・`punct`・`comma` など）、気づいた点があれば。
     validations:
       required: false

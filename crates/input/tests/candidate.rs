@@ -1,10 +1,10 @@
-//! sekkai M006 SC1, E2, E3, E6, N5: candidate mode (design memo "候補表示中"), except
+//! Candidate mode (design memo "候補表示中"), except
 //! BackSpace (T003).
 
 mod support;
 
-use sekkai_input::{Candidates, Key, Mode, SPACE, SpanKind};
-use sekkai_rule::FixedSpan;
+use fluentim_input::{Candidates, Key, Mode, SPACE, SpanKind};
+use fluentim_rule::FixedSpan;
 use support::*;
 
 /// かき (柿) を たべた (食べた), with another surface of the same range (牡蠣), two
@@ -23,12 +23,12 @@ fn owned(v: &[(&str, SpanKind)]) -> Vec<(String, SpanKind)> {
     v.iter().map(|&(s, k)| (s.to_string(), k)).collect()
 }
 
-fn cands(m: &sekkai_input::InputMachine) -> Candidates {
+fn cands(m: &fluentim_input::InputMachine) -> Candidates {
     m.candidates().expect("candidate mode")
 }
 
 /// Typed and judged 「かきをたべた」, shown 「柿を食べた」 (all decided, nothing flushed).
-fn typed() -> (sekkai_input::InputMachine, Mock) {
+fn typed() -> (fluentim_input::InputMachine, Mock) {
     let mut m = machine();
     let mut j = words();
     type_settled(&mut m, &mut j, "kakiwotabeta");
@@ -395,7 +395,7 @@ fn escape_restores_the_preedit() {
 /// would flush (hold 1), and builds the list of a target opened before any judgment.
 #[test]
 fn judgment_in_candidate_mode_flushes_nothing() {
-    let mut m = machine_with(config(sekkai_input::Punct::Attach, 1, 1));
+    let mut m = machine_with(config(fluentim_input::Punct::Attach, 1, 1));
     let mut j = words();
     type_keys(&mut m, "kakiwotabeta");
     assert!(m.handle(Key::Convert));
@@ -404,7 +404,7 @@ fn judgment_in_candidate_mode_flushes_nothing() {
     assert_eq!(m.take_commit(), "");
     assert_eq!(cands(&m).items, ["柿", "牡蠣", "蚊", "夏季を", "かき"]);
     assert_eq!(m.preedit().text, "柿を食べた");
-    m.set_config(config(sekkai_input::Punct::Attach, 1, 2));
+    m.set_config(config(fluentim_input::Punct::Attach, 1, 2));
     settle(&mut m, &mut j);
     assert_eq!(m.take_commit(), "");
     assert_eq!(m.mode(), Mode::Candidate);
@@ -447,7 +447,7 @@ fn n5_nothing_is_lost() {
     }
     m.handle(Key::Enter);
     out.push_str(&m.take_commit());
-    // sekkai M006 E6 (INTENT Corrections C4): 「k」 flushed the selected 柿 at once (the
+    // 「k」 flushed the selected 柿 at once (the
     // 牡蠣 selected earlier was undone by Escape), 「を」 by Ctrl+K, the rest by Enter.
     assert_eq!(out, format!("柿を食べたか{SPACE}"));
 }

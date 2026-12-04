@@ -1,11 +1,11 @@
-//! sekkai M001 E4: a short sentence never gets three input segments to the right, so
-//! it does not flush on its own even when every segment clears the threshold. In M001
-//! it flushes only after a period (on the next keystroke) and on Enter. (The Ctrl+J
-//! path, choosing candidates from the left, is ROADMAP M003.)
+//! A short sentence never gets three input segments to the right, so
+//! it does not flush on its own even when every segment clears the threshold. It
+//! flushes only after a period (on the next keystroke), on Enter, or through
+//! Ctrl+J.
 
 mod support;
 
-use sekkai_input::{Key, SpanKind};
+use fluentim_input::{Key, SpanKind};
 use support::*;
 
 fn words() -> Mock {

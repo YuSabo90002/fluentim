@@ -1,17 +1,17 @@
-//! Where the input log lives (sekkai M008 E18). Reads only `XDG_STATE_HOME`
+//! Where the input log lives. Reads only `XDG_STATE_HOME`
 //! and `HOME`; creates nothing.
 
 use std::path::{Path, PathBuf};
 
-/// `$XDG_STATE_HOME/sekkai/log` when `XDG_STATE_HOME` is absolute, otherwise
-/// `$HOME/.local/state/sekkai/log`; `None` when neither applies (the same rule
+/// `$XDG_STATE_HOME/fluentim/log` when `XDG_STATE_HOME` is absolute, otherwise
+/// `$HOME/.local/state/fluentim/log`; `None` when neither applies (the same rule
 /// as `xdg_dir` in sweet-engine's paths.rs).
 pub fn log_dir() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))?;
-    Some(base.join("sekkai").join("log"))
+    Some(base.join("fluentim").join("log"))
 }
 
 /// Whether `path` (made absolute against the current directory when relative)

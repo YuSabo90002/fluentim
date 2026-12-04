@@ -1,11 +1,11 @@
 [package]
-name = "sekkai-rule"
+name = "fluentim-rule"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-name = "sekkai_rule"
+name = "fluentim_rule"
 path = "src/lib.rs"
 
 [dependencies]

@@ -43,7 +43,7 @@ bool sweet_is_open(SweetContext *ctx);
 void sweet_set_open(SweetContext *ctx, bool open);
 void sweet_set_left_context(SweetContext *ctx, const char *text);
 
-// Input log (sekkai M008): the context's application name (empty when unknown),
+// Input log: the context's application name (empty when unknown),
 // frontend name and capability flags, sent on creation, activation, before
 // every key event and when the capabilities change; and focus out / reset,
 // called with or without a preedit (true: something was committed).

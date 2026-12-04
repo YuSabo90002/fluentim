@@ -1,11 +1,11 @@
-//! The rule core without assets (sekkai M001 SC7, E5): the caller passes the number of
+//! The rule core without assets: the caller passes the number of
 //! input segments to the right, the `eng` count leaves out the rightmost segment, and
 //! each hold reason applies on its own.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use sekkai_rule::{
+use fluentim_rule::{
     Conditions, Counting, Engine, HoldReason, Response, RuleConfig, SegmentView, flush_count, hold_reasons, is_period,
     right_counts,
 };
@@ -57,7 +57,7 @@ fn none() -> BTreeSet<String> {
 }
 
 #[test]
-fn defaults_match_tacitype() {
+fn defaults_match_measured_values() {
     let c = RuleConfig::default();
     assert_eq!((c.threshold_nats, c.strong_nats, c.hold, c.right_context), (3.0, 1.39, 3, 3));
     assert_eq!(
@@ -159,7 +159,7 @@ fn conditions_turned_off_give_no_reason() {
 
 #[test]
 fn right_done_comes_from_the_caller() {
-    // sekkai M001 SC7, E5: same `ready`, only `right_done` changes.
+    // Same `ready`, only `right_done` changes.
     let hold = 3;
     let ready = [true, true, true];
     assert_eq!(flush_count(&ready, &[3, 3, 3], hold), 3);
@@ -177,7 +177,7 @@ fn right_done_comes_from_the_caller() {
 
 #[test]
 fn eng_leaves_out_the_rightmost_segment() {
-    // sekkai M001 E5: `eng` is one less than `engall` everywhere but the rightmost
+    // `eng` is one less than `engall` everywhere but the rightmost
     // position, where both are 0.
     for n in 1..=8 {
         let eng = right_counts(n, Counting::Eng);

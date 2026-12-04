@@ -1,10 +1,10 @@
-//! sekkai M006 SC1, SC7, E5, E14, N5: edit mode (design memo "編集モード中") and the
+//! Edit mode (design memo "編集モード中") and the
 //! BackSpace rows that open it.
 
 mod support;
 
-use sekkai_input::{InputMachine, Key, Mode, SPACE, SpanKind};
-use sekkai_rule::FixedSpan;
+use fluentim_input::{InputMachine, Key, Mode, SPACE, SpanKind};
+use fluentim_rule::FixedSpan;
 use support::*;
 
 /// ねこ (猫) が いる (居る), every word sure; three segments flush nothing (hold 3).
@@ -321,7 +321,7 @@ fn other_keys_end_the_edit() {
 /// flush (hold 1); commit_all flushes the edited segment as kana and returns to normal.
 #[test]
 fn judgment_in_edit_mode_flushes_nothing() {
-    let mut m = machine_with(config(sekkai_input::Punct::Attach, 1, 1));
+    let mut m = machine_with(config(fluentim_input::Punct::Attach, 1, 1));
     let mut j = words();
     type_keys(&mut m, "nekogairu");
     settle(&mut m, &mut j);

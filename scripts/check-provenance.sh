@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that sekkai records where it came from. Run from the repository root;
+# Checks that fluentim records where it came from. Run from the repository root;
 # it only reads the repository.
 #
 #   1. The only root commit is the import of sweet-ime v0.8.6 (no parent, the

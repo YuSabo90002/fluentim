@@ -1,11 +1,11 @@
-//! sekkai M006 E8 (held-out): `comma = attach|period`, default `attach`. With `period`
-//! 「、」 is a period: everything up to it is decided and flushes on the next keystroke
-//! (sekkai M001 SC6). `attach` keeps the M005 handling (attached to the preceding
+//! `comma = attach|period`, default `attach`. With `period`
+//! 「、」 is a period: everything up to it is decided and flushes on the next keystroke.
+//! `attach` keeps the usual handling (attached to the preceding
 //! segment, not counted). With `punct = count`, `comma = period` wins.
 
 mod support;
 
-use sekkai_input::{Comma, InputConfig, Key, Mode, Punct, SpanKind, is_period_like, parse_comma};
+use fluentim_input::{Comma, InputConfig, Key, Mode, Punct, SpanKind, is_period_like, parse_comma};
 use support::*;
 
 /// Every word is below the threshold: nothing is decided without forcing.
@@ -74,12 +74,12 @@ fn period_space_after_the_comma_flushes() {
     type_settled(&mut m, &mut j, "kyouha,");
     assert!(m.handle(Key::Space));
     assert_eq!(m.take_commit(), "今日は、");
-    assert_eq!(m.preedit().text, sekkai_input::SPACE.to_string());
+    assert_eq!(m.preedit().text, fluentim_input::SPACE.to_string());
 }
 
 /// `comma = attach` (the default): the keystroke after 「、」 does not flush up to the
 /// comma; with words below the threshold nothing flushes and 「、」 stays attached to
-/// the preceding segment (M005; pending segments show as hiragana).
+/// the preceding segment (pending segments show as hiragana).
 #[test]
 fn attach_keeps_the_m005_handling() {
     for cfg in [with_comma(Punct::Attach, Comma::Attach), InputConfig::default()] {
@@ -98,7 +98,7 @@ fn attach_keeps_the_m005_handling() {
 }
 
 /// `punct = count` with `comma = attach`: 「、」 is a segment of its own and is not
-/// forced (M004); with `comma = period` it is (above): period wins.
+/// forced; with `comma = period` it is (above): period wins.
 #[test]
 fn count_with_attach_does_not_force_the_comma() {
     let mut m = machine_with(with_comma(Punct::Count, Comma::Attach));
@@ -126,7 +126,7 @@ fn set_config_switches_the_comma_handling() {
     assert_eq!(m.take_commit(), "今日は、");
 }
 
-/// sekkai M006 E8: the full-width comma 「，」. No keystroke puts 「，」 in the reading:
+/// The full-width comma 「，」. No keystroke puts 「，」 in the reading:
 /// the romaji table turns `,` into 「、」 only, the keystrokes are printable ASCII and
 /// `handle` returns false for any other character, and the rest of the reading comes
 /// from those keystrokes. So the half of E8 about 「，」 is fixed here on the predicate

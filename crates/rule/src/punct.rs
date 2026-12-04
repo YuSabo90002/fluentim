@@ -1,5 +1,5 @@
 //! Punctuation attached to the preceding segment and not counted as a segment of its
-//! own (sekkai M005 SC7, E9, E10).
+//! own.
 //!
 //! The engine puts a comma at the head of the next segment or makes it a segment of its
 //! own. [`attach_punct`] moves it to the end of the preceding segment, so the comma
@@ -9,18 +9,18 @@
 
 use crate::engine::SegmentView;
 
-/// Punctuation characters (sekkai M005 E10). Romaji `,` and `.` arrive here already
+/// Punctuation characters. Romaji `,` and `.` arrive here already
 /// converted to `、` and `。`; other symbols (`・`, `…`, half-width `?`, `!`, `,`, `.`)
 /// stay ordinary segments. Narrower than [`crate::PERIODS`] and [`crate::COMMAS`].
 pub const PUNCT: &[char] = &['、', '。', '，', '．', '？', '！'];
 
-/// True when `c` is in [`PUNCT`] (sekkai M005 E10).
+/// True when `c` is in [`PUNCT`].
 pub fn is_punct(c: char) -> bool {
     PUNCT.contains(&c)
 }
 
-/// How punctuation is counted (sekkai M005 E1). `Attach` (default): attached to the
-/// preceding segment and not counted. `Count`: the M003 way, as the engine segments it.
+/// How punctuation is counted. `Attach` (default): attached to the
+/// preceding segment and not counted. `Count`: as the engine segments it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Punct {
@@ -42,7 +42,7 @@ pub fn parse_punct(s: &str) -> Result<Punct, String> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Attached {
     /// Bytes of punctuation at the head of the reading with no preceding segment. The
-    /// caller flushes them at once without waiting for the next segment (sekkai M005 E9).
+    /// caller flushes them at once without waiting for the next segment.
     pub lead: usize,
     /// Covers the reading from `lead` to the end, left to right without gaps, in the
     /// same coordinates as the input.
@@ -54,8 +54,7 @@ fn punct_prefix(s: &str) -> usize {
     s.char_indices().find(|&(_, c)| !is_punct(c)).map_or(s.len(), |(i, _)| i)
 }
 
-/// Moves the punctuation at the head of each segment's reading to the preceding segment
-/// (sekkai M005 SC7, E9, E10).
+/// Moves the punctuation at the head of each segment's reading to the preceding segment.
 ///
 /// `segments` are the judgment's segments, covering the reading left to right without
 /// gaps (`start`/`end` are byte positions in the reading).
@@ -66,7 +65,7 @@ fn punct_prefix(s: &str) -> usize {
 ///    `surface`).
 /// 2. A segment whose reading is all [`PUNCT`] is merged whole into the preceding one.
 /// 3. Consecutive punctuation all attaches to the preceding segment.
-/// 4. A run with no preceding segment becomes `lead` (sekkai M005 E9).
+/// 4. A run with no preceding segment becomes `lead`.
 /// 5. The receiving segment keeps its `margin`, `agree`, `homophone_gap`, `unknown`,
 ///    `candidates` and `unconstrained_differs`; those of a merged punctuation-only
 ///    segment are dropped.

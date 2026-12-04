@@ -1,12 +1,12 @@
-//! The judgment worker thread (sekkai M001 SC4).
+//! The judgment worker thread.
 //!
 //! Same shape as sweet-engine's live-conversion worker: one thread, only the
 //! latest request is kept, the judge runs under `catch_unwind`, and the result
 //! goes to a completion callback on the worker thread (which stores it and
-//! wakes the frontend). The judge is any [`sekkai_rule::Judge`]; the addon
-//! uses one [`sekkai_rule::Engine`] for every input context in the process.
+//! wakes the frontend). The judge is any [`fluentim_rule::Judge`]; the addon
+//! uses one [`fluentim_rule::Engine`] for every input context in the process.
 //!
-//! The judge can be replaced (sekkai M005 SC4, the zenz model choice):
+//! The judge can be replaced (the zenz model choice):
 //! [`JudgeWorker::replace`] returns at once and loads the new judge on a
 //! separate loader thread, so neither the caller (the fcitx5 main loop) nor
 //! the judgments wait for it. Until the load finishes the current judge keeps
@@ -15,15 +15,15 @@
 //! leaves the current judge in place.
 //!
 //! The judge is asked with [`Judge::judge_spelled`] and the ticket's English
-//! spellings ([`JudgeTicket::spellings`], sekkai M007 SC2/SC3), so the
+//! spellings ([`JudgeTicket::spellings`]), so the
 //! English segments are judged with their typed spelling as a candidate.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
-use sekkai_input::JudgeTicket;
-use sekkai_rule::{Judge, Response};
+use fluentim_input::JudgeTicket;
+use fluentim_rule::{Judge, Response};
 
 /// Called on the worker thread with the ticket and its judgment.
 pub type Completion = Box<dyn FnOnce(JudgeTicket, Response) + Send>;
@@ -83,7 +83,7 @@ impl JudgeWorker {
         queue.lock().current = key;
         let q = Arc::clone(&queue);
         let _ = std::thread::Builder::new()
-            .name("sekkai-judge".into())
+            .name("fluentim-judge".into())
             .spawn(move || run(Box::new(judge), &q));
         JudgeWorker { queue }
     }
@@ -127,7 +127,7 @@ impl JudgeWorker {
             p.loads
         };
         let q = Arc::clone(&self.queue);
-        let spawned = std::thread::Builder::new().name("sekkai-load".into()).spawn(move || {
+        let spawned = std::thread::Builder::new().name("fluentim-load".into()).spawn(move || {
             let loaded = catch_unwind(AssertUnwindSafe(load)).ok().flatten();
             let mut p = q.lock();
             if p.loads != seq || p.closed {

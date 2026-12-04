@@ -1,20 +1,21 @@
 name: 機能要望
-description: 新機能・改善を提案する
+description: fluentim の新機能・改善を提案する
 title: "[Feature] "
 labels: ["enhancement"]
 body:
   - type: dropdown
-    id: platform
+    id: area
     attributes:
-      label: 対象プラットフォーム
+      label: 対象の範囲
       description: 当てはまるものをすべて選んでください。
       multiple: true
       options:
-        - 全プラットフォーム
-        - Windows
-        - Linux (fcitx5)
-        - Android
-        - macOS
+        - 入力と変換（暗黙確定・候補表示中・編集モード・強制確定・英日の判別）
+        - fcitx5 の addon・候補窓
+        - config.txt の設定
+        - 入力ログ
+        - Nix での導入
+        - ドキュメント
         - 特になし
     validations:
       required: true

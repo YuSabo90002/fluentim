@@ -1,7 +1,7 @@
-//! sekkai M007 SC1, E1, E13, N3: the three word classes, from the lowercase spelling of
+//! The three word classes, from the lowercase spelling of
 //! the keystrokes only.
 
-use sekkai_input::{WordClass, classify};
+use fluentim_input::{WordClass, classify};
 
 fn variants(word: &str) -> Vec<String> {
     let mut first = word.to_string();
@@ -13,7 +13,7 @@ fn variants(word: &str) -> Vec<String> {
     vec![word.to_string(), word.to_ascii_lowercase(), word.to_ascii_uppercase(), first, alternating]
 }
 
-/// sekkai M007 E1 (held-out): (a) letters left after romaji: English, listed or not,
+/// (a) letters left after romaji: English, listed or not,
 /// short words and proper names included.
 #[test]
 fn letters_left_after_romaji_are_english() {
@@ -24,7 +24,7 @@ fn letters_left_after_romaji_are_english() {
     }
 }
 
-/// sekkai M007 E1 (held-out): (b) listed words that romaji reads without letters (the
+/// (b) listed words that romaji reads without letters (the
 /// small kana rows too: hello -> へっぉ) are readable both ways.
 #[test]
 fn listed_words_read_as_romaji_are_both() {
@@ -35,7 +35,7 @@ fn listed_words_read_as_romaji_are_both() {
     }
 }
 
-/// sekkai M007 E1 (held-out), E13: (c) everything else is Japanese, one letter (a, I)
+/// (c) everything else is Japanese, one letter (a, I)
 /// and short romaji (ka, no) included.
 #[test]
 fn other_words_are_japanese() {
@@ -46,7 +46,7 @@ fn other_words_are_japanese() {
     }
 }
 
-/// sekkai M007 E5, N3: the case never changes the class.
+/// The case never changes the class.
 #[test]
 fn case_does_not_change_the_class() {
     for word in ["test", "the", "github", "made", "hello", "kyou", "a", "x86-64", "kyouhatest"] {

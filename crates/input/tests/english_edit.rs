@@ -1,10 +1,10 @@
-//! sekkai M007 SC1, E8: after edit mode the edited reading is classified again; that
+//! After edit mode the edited reading is classified again; that
 //! alone flushes nothing, and a flushed English word is never called back.
 
 mod support;
 
-use sekkai_input::{Key, Mode, WordClass, classify};
-use sekkai_rule::SpanCandidate;
+use fluentim_input::{Key, Mode, WordClass, classify};
+use fluentim_rule::SpanCandidate;
 use support::*;
 
 fn span(start: usize, end: usize, surface: &str) -> SpanCandidate {
@@ -15,7 +15,7 @@ fn mock() -> Mock {
     Mock::new(&[("まど", "窓", SURE), ("まで", "迄", SURE)])
 }
 
-/// sekkai M007 E8 (SC1): a Japanese word edited into a word readable both ways gets
+/// A Japanese word edited into a word readable both ways gets
 /// its spelling, and back again loses it; ending the edit flushes nothing.
 #[test]
 fn edit_reclassifies_the_reading() {
@@ -50,7 +50,7 @@ fn edit_reclassifies_the_reading() {
     }
 }
 
-/// sekkai M007 E8, E5: an edit that only changes the case keeps the reading and
+/// An edit that only changes the case keeps the reading and
 /// re-asks with the new spelling.
 #[test]
 fn edit_of_the_case_asks_again() {
@@ -69,7 +69,7 @@ fn edit_of_the_case_asks_again() {
     assert_eq!(m.take_commit(), "");
 }
 
-/// sekkai M007 E8 (charter veto): after an English word flushed, BackSpace on the empty
+/// After an English word flushed, BackSpace on the empty
 /// preedit goes to the application and calls nothing back.
 #[test]
 fn flushed_word_is_not_called_back() {

@@ -1,14 +1,14 @@
-//! English / Japanese word classes (sekkai M007 SC1, E1, E2, E13).
+//! English / Japanese word classes.
 //!
 //! Only the judging functions of [`sweet_engine::english`] are used
-//! ([`is_known_word`], [`split_words`]): no typo correction and no learning
-//! (sekkai M007 N1, N2). The class depends on the lowercase spelling of the
-//! keystrokes only, never on their case or on a modifier (sekkai M007 E5, N3).
+//! ([`is_known_word`], [`split_words`]): no typo correction and no learning.
+//! The class depends on the lowercase spelling of the
+//! keystrokes only, never on their case or on a modifier.
 
 use sweet_engine::english::{is_known_word, split_words};
 use sweet_engine::romaji::Composer;
 
-/// The class of one word of keystrokes (sekkai M007 E1).
+/// The class of one word of keystrokes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WordClass {
     /// Romaji leaves ASCII letters in the reading.
@@ -46,10 +46,10 @@ pub fn classify(keys: &str) -> WordClass {
 }
 
 /// Most kana read before the first leftover letter for which the whole run is the
-/// English segment (sekkai M007 E2, INTENT Corrections C5: `is`, `of`, `kak`).
+/// English segment (`is`, `of`, `kak`).
 const SHORT_KANA: usize = 2;
 
-/// The English segment at the end of one letter run (sekkai M007 E2): the byte offset
+/// The English segment at the end of one letter run: the byte offset
 /// in `run` where its keystrokes start, and its class (`English` or `Both`).
 ///
 /// With letters left after romaji: the whole run when at most [`SHORT_KANA`] kana are

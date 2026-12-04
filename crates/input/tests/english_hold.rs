@@ -1,18 +1,18 @@
-//! sekkai M007 SC1, E2, E6, E14, N3, N4: a word readable both ways (made, kite, hello)
+//! A word readable both ways (made, kite, hello)
 //! goes to the judgment with its English spelling as a candidate, is held as a pending
 //! segment shown as the judgment's top surface, and flushes as the judgment says once
 //! the flush conditions are met.
 
 mod support;
 
-use sekkai_input::{Key, Mode, Punct, SPACE, SpanKind, WordClass, classify};
-use sekkai_rule::SpanCandidate;
+use fluentim_input::{Key, Mode, Punct, SPACE, SpanKind, WordClass, classify};
+use fluentim_rule::SpanCandidate;
 use support::*;
 
 const BOTH: [(&str, &str, &str); 3] = [("made", "まで", "迄"), ("kite", "きて", "来て"), ("hello", "へっぉ", "ヘッォ")];
 
 /// Hold 1: one input segment to the right meets the flush conditions.
-fn held1() -> sekkai_input::InputMachine {
+fn held1() -> fluentim_input::InputMachine {
     machine_with(config(Punct::Attach, 1, 1))
 }
 
@@ -20,7 +20,7 @@ fn span(start: usize, end: usize, surface: &str) -> SpanCandidate {
     SpanCandidate { start, end, surface: surface.to_string() }
 }
 
-/// sekkai M007 E6 (held-out), E5, N3: a word readable both ways is in
+/// A word readable both ways is in
 /// `JudgeTicket.spellings` with its range of the reading and its spelling as typed; the
 /// case changes only the spelling. Japanese gives no spelling.
 #[test]
@@ -53,7 +53,7 @@ fn both_words_are_spellings_as_typed() {
     assert!(j.spelled.iter().all(|s| s.is_empty()), "{:?}", j.spelled);
 }
 
-/// sekkai M007 E6 (held-out), E2 (INTENT Corrections C4), N4: the held word shows the
+/// The held word shows the
 /// judgment's top surface (spelling or kana) and does not flush before the flush
 /// conditions are met; once the right context meets them it flushes as the judgment
 /// says. As its spelling it takes the full-width space after it as U+0020; as kana the
@@ -91,7 +91,7 @@ fn held_word_shows_the_top_and_flushes_as_judged() {
     }
 }
 
-/// sekkai M007 E14 (SC1 side): while held, the shown surface follows the judgment;
+/// While held, the shown surface follows the judgment;
 /// once flushed, later judgments never rewrite the text.
 #[test]
 fn display_follows_the_judgment_until_the_flush() {
@@ -124,7 +124,7 @@ fn display_follows_the_judgment_until_the_flush() {
     assert_eq!(all, "made ですか");
 }
 
-/// sekkai M007 E4, E6, E2 (INTENT Corrections C4), N4: an English word + Space flushes
+/// An English word + Space flushes
 /// the held word left of it as the reflected judgment's surface, and the full-width
 /// space after a spelling as U+0020.
 #[test]
@@ -141,7 +141,7 @@ fn english_word_and_space_flush_the_held_word_as_judged() {
     }
 }
 
-/// sekkai M007 N4: the held word is never lost: Enter, Ctrl+K, a period and the focus
+/// The held word is never lost: Enter, Ctrl+K, a period and the focus
 /// change flush it as the judgment's surface, the spelling with its space as U+0020.
 #[test]
 fn held_word_is_not_lost() {
@@ -166,10 +166,10 @@ fn held_word_is_not_lost() {
     }
 }
 
-/// sekkai M007 E6, E7, N4 (wave-1 finding: the real model can cut a word readable both
-/// ways together with the right context): a held segment wider than the word shows
-/// hiragana as in M006, flushes as its judged surface, and Ctrl+J still lists the
-/// spelling with its own range; nothing typed is lost.
+/// The real model can cut a word readable both ways together with the right
+/// context: a held segment wider than the word shows hiragana as before, flushes
+/// as its judged surface, and Ctrl+J still lists the spelling with its own range;
+/// nothing typed is lost.
 #[test]
 fn both_word_inside_a_wider_segment() {
     let wide = format!("きて{SPACE}で");

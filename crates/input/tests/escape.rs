@@ -1,4 +1,4 @@
-//! sekkai M006 E4 (held-out): 「Esc はユーザーの裁定「入る前の状態にそのまま戻す」のとおり。
+//! 「Esc はユーザーの裁定「入る前の状態にそのまま戻す」のとおり。
 //! 候補表示中は Ctrl+J（変換）を押す直前の preedit・区切り・カーソルに、編集モード中は
 //! BackSpace で入る直前の状態に戻す。候補表示中から BackSpace で入った編集モードの Esc は、
 //! 候補表示中（BackSpace の直前に選んでいた候補のまま）に戻す（Corrections C4「候補表示中に
@@ -7,7 +7,7 @@
 
 mod support;
 
-use sekkai_input::{InputMachine, Key, Mode, Preedit};
+use fluentim_input::{InputMachine, Key, Mode, Preedit};
 use support::*;
 
 /// かき (柿 / 牡蠣) を たべた (食べた), every word sure (three segments flush nothing).
@@ -89,7 +89,7 @@ fn edit_mode_after_adding_and_removing_keystrokes() {
     assert_back(&mut m, &mut j, &before, "柿を食べた");
 }
 
-/// sekkai M006 E4 (INTENT Corrections C4「候補表示中に戻す」): edit mode opened by
+/// Edit mode opened by
 /// BackSpace in candidate mode. After adding and removing keystrokes and a reflected
 /// judgment, Escape goes back to that candidate mode with the candidate selected right
 /// before BackSpace (the same list, range and preedit, caret 0) and flushes nothing; the

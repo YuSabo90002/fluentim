@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# scripts/check-privacy.sh が違反を見落とさないことの確認（sekkai M001 SC8・E10・N11、M005 N4、M006 E13、M007 SC4・E11・N1・N2、M008 SC5・N1・N2）。
+# scripts/check-privacy.sh が違反を見落とさないことの確認。
 #
 # リポジトリの外（mktemp -d）に、いまの作業ツリーの追跡ファイルと、未追跡で無視されていない
 # ファイル（git ls-files --cached --others --exclude-standard。未コミットの台本も写る）を写し、
 # git init・git add -A・git commit した写しを作る。写しごとに違反を 1 つ入れてコミットし、
 # scripts/check-privacy.sh（既定の厳しい形）を走らせて、落ちるべきものは非 0 で該当の検査の
 # NG を出すこと、手を加えない写しとコメントの行にだけ語を足した写しは 0 になることを確かめる。
-# 写しは終わったら trap で必ず消す。sekkai の作業ツリーそのものは変えない。
+# パイプラインの検証台帳 .project/build/verify-ledger.jsonl だけは追跡してよく（0 になる）、
+# ほかの .project/ の下・data/ の下の *.jsonl、台帳と同じ名前の *.log、別の場所の同じ名前の台帳は
+# NG index: で落ちることも確かめる。
+# 写しは終わったら trap で必ず消す。fluentim の作業ツリーそのものは変えない。
 #
 # devShell の中で、リポジトリのルートから実行する:
 #   nix develop -c bash scripts/tests/check-privacy-test.sh
@@ -15,7 +18,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 unset CHECK_PRIVACY_ONLY CHECK_PRIVACY_SCOPE CHECK_PRIVACY_ALLOWLIST
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/sekkai-check-privacy-test.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/fluentim-check-privacy-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 g() { git -c user.name=check-privacy-test -c user.email=check-privacy-test@invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
@@ -69,7 +72,7 @@ add_dict() { mkdir -p assets && printf 'dummy\n' > assets/system.dict; }
 add_unnamed_tsv() { printf 'よみ\t表記\n' > crates/engine/src/unnamed.tsv; }
 add_tcpstream() { printf '\nfn _leak() { let _ = std::mem::size_of::<TcpStream>(); }\n' >> crates/input/src/lib.rs; }
 add_zenz_reranker() { printf '\nfn _rerank(_: Option<&ZenzReranker>) {}\n' >> crates/fcitx5/src/lib.rs; }
-# sekkai M007 SC4・E11・N1・N2: 判別の経路に補正と、打った語を覚える口を足す。
+# 判別の経路に補正と、打った語を覚える口を足す。
 add_correct_with_gain() { printf '\nfn _fix(w: &str) -> String { correct_with_gain(w) }\n' >> crates/input/src/lib.rs; }
 add_note_typed_word() { printf '\nfn _learn(w: &str) { note_typed_word(w); }\n' >> crates/input/src/lib.rs; }
 add_fs_write() { printf '\nfn _save(t: &str) { let _ = std::fs::write("typed.txt", t); }\n' >> crates/fcitx5/src/lib.rs; }
@@ -79,15 +82,15 @@ add_fopen_cpp() {
   local f
   f="$(git ls-files 'crates/fcitx5/cpp/*.cpp' | head -n 1)"
   [ -n "$f" ] || { echo 'check-privacy-test: crates/fcitx5/cpp に .cpp がありません' >&2; exit 1; }
-  printf '\nstatic void sekkaiSave() { (void)fopen("typed.txt", "w"); }\n' >> "$f"
+  printf '\nstatic void fluentimSave() { (void)fopen("typed.txt", "w"); }\n' >> "$f"
 }
-# M006 E13: 窓を作る API の 1 行を足す。$1 は API の名前、$2 は足すソースの種類（rs | cpp）。
+# 窓を作る API の 1 行を足す。$1 は API の名前、$2 は足すソースの種類（rs | cpp）。
 window_api_line() {
   local api="$1" kind="$2" f
   if [ "$kind" = cpp ]; then
     f="$(git ls-files 'crates/fcitx5/cpp/*.cpp' | head -n 1)"
     [ -n "$f" ] || { echo 'check-privacy-test: crates/fcitx5/cpp に .cpp がありません' >&2; exit 1; }
-    printf '\nstatic void *sekkaiWindow() { return (void *)&%s; }\n' "$api" >> "$f"
+    printf '\nstatic void *fluentimWindow() { return (void *)&%s; }\n' "$api" >> "$f"
   else
     printf '\nfn _window() { let _ = %s; }\n' "$api" >> crates/input/src/lib.rs
   fi
@@ -109,24 +112,24 @@ cpp_append() {
   [ -n "$f" ] || { echo 'check-privacy-test: crates/fcitx5/cpp に .cpp がありません' >&2; exit 1; }
   printf '\n%s\n' "$1" >> "$f"
 }
-add_display_only_list() { cpp_append 'static auto sekkaiList() { return std::make_unique<fcitx::DisplayOnlyCandidateList>(); }'; }
-add_candidate_list_class() { cpp_append 'class SekkaiList : public fcitx::CandidateList {};'; }
-add_user_interface_class() { cpp_append 'class SekkaiPanel final : public fcitx::UserInterface {};'; }
-# sekkai M008 SC5・N1・N2: 入力ログの書き込みは crates/log/src/writer.rs だけ、環境変数は
+add_display_only_list() { cpp_append 'static auto fluentimList() { return std::make_unique<fcitx::DisplayOnlyCandidateList>(); }'; }
+add_candidate_list_class() { cpp_append 'class FluentimList : public fcitx::CandidateList {};'; }
+add_user_interface_class() { cpp_append 'class FluentimPanel final : public fcitx::UserInterface {};'; }
+# 入力ログの書き込みは crates/log/src/writer.rs だけ、環境変数は
 # crates/log/src/paths.rs の XDG_STATE_HOME・HOME だけ、製品のコードはログを読み戻さず書き先を選ばない。
 add_log_open_options() { printf '\nfn _save() { let _ = std::fs::OpenOptions::new().append(true).open("typed.jsonl"); }\n' >> crates/log/src/lib.rs; }
 add_log_env_tmpdir() { printf '\nfn _tmp() -> Option<String> { std::env::var("TMPDIR").ok() }\n' >> crates/log/src/writer.rs; }
-add_fcitx5_parse_line() { printf '\nfn _replay(l: &str) { let _ = sekkai_log::parse_line(l); }\n' >> crates/fcitx5/src/lib.rs; }
-add_input_writer_at() { printf '\nfn _elsewhere() { let _ = sekkai_log::Writer::at(std::path::PathBuf::from("/tmp")); }\n' >> crates/input/src/lib.rs; }
+add_fcitx5_parse_line() { printf '\nfn _replay(l: &str) { let _ = fluentim_log::parse_line(l); }\n' >> crates/fcitx5/src/lib.rs; }
+add_input_writer_at() { printf '\nfn _elsewhere() { let _ = fluentim_log::Writer::at(std::path::PathBuf::from("/tmp")); }\n' >> crates/input/src/lib.rs; }
 add_input_log_dep() {
-  awk '{ print } /^\[dependencies\]$/ { print "sekkai-log = { path = \"../log\" }" }' crates/input/Cargo.toml > crates/input/Cargo.toml.new
+  awk '{ print } /^\[dependencies\]$/ { print "fluentim-log = { path = \"../log\" }" }' crates/input/Cargo.toml > crates/input/Cargo.toml.new
   mv crates/input/Cargo.toml.new crates/input/Cargo.toml
-  grep -qF 'sekkai-log' crates/input/Cargo.toml || { echo 'check-privacy-test: crates/input/Cargo.toml に [dependencies] がありません' >&2; exit 1; }
+  grep -qF 'fluentim-log' crates/input/Cargo.toml || { echo 'check-privacy-test: crates/input/Cargo.toml に [dependencies] がありません' >&2; exit 1; }
 }
 add_comment_log_words() {
-  printf '\n// sekkai_log::parse_line も Writer::at( も serde_json::from_str も使わない\n' >> crates/fcitx5/src/lib.rs
+  printf '\n// fluentim_log::parse_line も Writer::at( も serde_json::from_str も使わない\n' >> crates/fcitx5/src/lib.rs
   printf '\n// OpenOptions と std::env::var("TMPDIR") はここでは使わない\n' >> crates/log/src/lib.rs
-  printf '\n# sekkai-log には依存しない\n' >> crates/input/Cargo.toml
+  printf '\n# fluentim-log には依存しない\n' >> crates/input/Cargo.toml
 }
 add_comment_simeji() { printf '\n// simeji は外した（curl も TcpStream も使わない）\n' >> crates/input/src/lib.rs; }
 restore_simeji() { printf 'pub fn simeji_candidates() {}\n' > crates/engine/src/simeji.rs; }
@@ -154,15 +157,26 @@ tsv_allowlist_wildcard() {
   printf 'crates/*.tsv\tすべての tsv を許す（書けないはず）\n' >> scripts/privacy-tsv-allowlist.tsv
   printf 'よみ\t表記\n' > crates/engine/src/unnamed.tsv
 }
+# パイプラインの検証台帳（ないときは 1 行の JSON で作る）と、許されないほかの *.jsonl・*.log。
+track_ledger() {
+  mkdir -p .project/build
+  [ -f .project/build/verify-ledger.jsonl ] || printf '{"task":"check-privacy-test"}\n' > .project/build/verify-ledger.jsonl
+  g add -f .project/build/verify-ledger.jsonl
+}
+add_project_jsonl() { track_ledger; printf '{}\n' > .project/other.jsonl; }
+add_project_build_jsonl() { track_ledger; printf '{}\n' > .project/build/other.jsonl; }
+add_data_jsonl() { track_ledger; mkdir -p data && printf '{}\n' > data/x.jsonl; }
+add_ledger_log() { track_ledger; printf 'log\n' > .project/build/verify-ledger.log; }
+add_nested_ledger() { track_ledger; mkdir -p nested/.project/build && printf '{}\n' > nested/.project/build/verify-ledger.jsonl; }
 
 run_case '手を加えない写し' pass '' untouched
 run_case 'コメントの行にだけ simeji を足す' pass '' add_comment_simeji
 run_case 'コメントの行にだけ入力ログの語を足す' pass '' add_comment_log_words
 run_case 'crates/log/src/lib.rs に OpenOptions の行を足す' fail 'NG code: crates/log/src の crates/log/src/writer.rs の外に' add_log_open_options
 run_case 'crates/log/src/writer.rs で env::var("TMPDIR") を読む' fail 'NG code: crates/log/src で環境変数を読む所' add_log_env_tmpdir
-run_case 'crates/fcitx5/src に sekkai_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートにログの読み戻し' add_fcitx5_parse_line
+run_case 'crates/fcitx5/src に fluentim_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートにログの読み戻し' add_fcitx5_parse_line
 run_case 'crates/input/src に Writer::at( の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートにログの読み戻し' add_input_writer_at
-run_case 'crates/input/Cargo.toml に sekkai-log の依存を足す' fail 'NG code: crates/input・crates/rule が sekkai-log に依存' add_input_log_dep
+run_case 'crates/input/Cargo.toml に fluentim-log の依存を足す' fail 'NG code: crates/input・crates/rule が fluentim-log に依存' add_input_log_dep
 run_case '*.dict のファイルを追跡に足す' fail 'NG index:' add_dict
 run_case '名指しにない *.tsv を足す' fail 'NG index:' add_unnamed_tsv
 run_case 'crates/input/src に TcpStream の行を足す' fail 'NG code:' add_tcpstream
@@ -194,6 +208,12 @@ run_case '許可リストに * の行を足す' fail 'NG deps: 許可リスト' 
 run_case '許可リストにディレクトリの行を足す' fail 'NG deps: 許可リスト' allowlist_directory
 run_case '許可リストに理由の空の行を足す' fail 'NG deps: 許可リスト' allowlist_no_reason
 run_case 'tsv の許可リストに * の行を足す' fail 'NG index: 許可リスト' tsv_allowlist_wildcard
+run_case '.project/build/verify-ledger.jsonl を追跡する' pass '' track_ledger
+run_case '.project/other.jsonl を追跡に足す' fail 'NG index:' add_project_jsonl
+run_case '.project/build/other.jsonl を追跡に足す' fail 'NG index:' add_project_build_jsonl
+run_case 'data/x.jsonl を追跡に足す' fail 'NG index:' add_data_jsonl
+run_case '.project/build/verify-ledger.log を追跡に足す' fail 'NG index:' add_ledger_log
+run_case 'nested/.project/build/verify-ledger.jsonl を追跡に足す' fail 'NG index:' add_nested_ledger
 
 if [ "$failures" -ne 0 ]; then
   printf 'check-privacy-test: %d / %d 件が期待と違いました\n' "$failures" "$n" >&2

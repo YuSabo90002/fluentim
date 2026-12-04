@@ -1,10 +1,10 @@
-//! sekkai M005 SC7, E9, E10: punctuation is attached to the preceding segment, flushes
+//! Punctuation is attached to the preceding segment, flushes
 //! with it and does not count as an input segment to the right; punctuation with no
 //! preceding segment in the preedit flushes at once.
 
 mod support;
 
-use sekkai_input::{Key, Punct, SpanKind};
+use fluentim_input::{Key, Punct, SpanKind};
 use support::*;
 
 /// The engine makes 「、」 a segment of its own.
@@ -37,13 +37,13 @@ fn at_head() -> Mock {
     ])
 }
 
-fn texts(m: &sekkai_input::InputMachine) -> Vec<String> {
+fn texts(m: &fluentim_input::InputMachine) -> Vec<String> {
     parts(&m.preedit()).into_iter().map(|(s, _)| s).collect()
 }
 
 /// Types `keys`, checking after every keystroke that no 「、」 or 「。」 is alone at
 /// the head of the preedit, then flushes with Enter. Returns the flushed pieces.
-fn run(m: &mut sekkai_input::InputMachine, j: &mut Mock, keys: &str) -> Vec<String> {
+fn run(m: &mut fluentim_input::InputMachine, j: &mut Mock, keys: &str) -> Vec<String> {
     let mut out = Vec::new();
     for c in keys.chars() {
         out.extend(type_collect(m, j, &c.to_string()));
@@ -59,7 +59,7 @@ fn run(m: &mut sekkai_input::InputMachine, j: &mut Mock, keys: &str) -> Vec<Stri
     out
 }
 
-/// sekkai M005 E9: 「、、」 and 「、。」 all attach to the preceding segment and flush
+/// 「、、」 and 「、。」 all attach to the preceding segment and flush
 /// with it.
 #[test]
 fn consecutive_punctuation_attaches_to_the_preceding_segment() {
@@ -83,14 +83,14 @@ fn consecutive_punctuation_attaches_to_the_preceding_segment() {
         assert_eq!(m.take_commit(), "今日は、。", "k={k}");
         assert_eq!(m.preedit().text, "n");
     }
-    // M004 (`count`): the engine's own segments.
+    // `count`: the engine's own segments.
     let mut m = machine_with(config(Punct::Count, 1, 3));
     let mut j = alone();
     type_settled(&mut m, &mut j, "kyouha,.");
     assert_eq!(texts(&m), ["今日", "は", "、", "。"]);
 }
 
-/// sekkai M005 E9: right after the preceding segment flushed (after a period, after
+/// Right after the preceding segment flushed (after a period, after
 /// Enter), 「、」 flushes at once and does not stay in the preedit.
 #[test]
 fn punctuation_with_nothing_before_it_flushes_at_once() {
@@ -119,7 +119,7 @@ fn punctuation_with_nothing_before_it_flushes_at_once() {
     }
 }
 
-/// sekkai M005 E9 with sekkai M001 SC6: 「！？」: the keystroke after 「！」 flushes up to
+/// 「！？」: the keystroke after 「！」 flushes up to
 /// it, then 「？」 has no preceding segment and flushes at once.
 #[test]
 fn exclamation_then_question() {
@@ -137,7 +137,7 @@ fn exclamation_then_question() {
     }
 }
 
-/// sekkai M005 SC7 (a): a 「、」-only segment of the response is not counted as an input
+/// A 「、」-only segment of the response is not counted as an input
 /// segment to the right with `attach`; with `count` it is, and 「今日」 flushes.
 #[test]
 fn a_comma_segment_is_not_counted() {
@@ -157,7 +157,7 @@ fn a_comma_segment_is_not_counted() {
     }
 }
 
-/// sekkai M005 SC7 (b): when the preceding segment flushes, 「、」 flushes with it and
+/// When the preceding segment flushes, 「、」 flushes with it and
 /// does not stay alone in the preedit after 「今日は、」, whether the engine makes it a
 /// segment of its own or puts it at the head of the next segment.
 #[test]
@@ -174,7 +174,7 @@ fn a_comma_flushes_with_the_preceding_segment() {
             assert_eq!(pieces.concat() + &m.take_commit(), "今日は、良い天気ですね");
         }
     }
-    // M004 (`count`) with the comma at the head of the next segment: 「、」 stays.
+    // `count` with the comma at the head of the next segment: 「、」 stays.
     let mut m = machine_with(config(Punct::Count, 1, 3));
     let mut j = at_head();
     let pieces = run_no_enter(&mut m, &mut j, "kyouha,iitenkidesune");
@@ -182,7 +182,7 @@ fn a_comma_flushes_with_the_preceding_segment() {
     assert!(m.preedit().text.starts_with('、'), "{:?}", m.preedit());
 }
 
-fn run_no_enter(m: &mut sekkai_input::InputMachine, j: &mut Mock, keys: &str) -> Vec<String> {
+fn run_no_enter(m: &mut fluentim_input::InputMachine, j: &mut Mock, keys: &str) -> Vec<String> {
     let mut out = Vec::new();
     for c in keys.chars() {
         out.extend(type_collect(m, j, &c.to_string()));

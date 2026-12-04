@@ -1,14 +1,14 @@
 //! Per-user file locations (XDG base directories, Linux only).
 //!
-//! Everything lives under `sekkai`, never under Sweet IME's own directories,
-//! so sekkai and Sweet IME can be installed side by side.
+//! Everything lives under `fluentim`, never under Sweet IME's own directories,
+//! so fluentim and Sweet IME can be installed side by side.
 
 use std::path::PathBuf;
 
 /// Name of the per-user directory under the XDG base directories.
-const APP_DIR: &str = "sekkai";
+const APP_DIR: &str = "fluentim";
 
-/// `$var/sekkai`, or `$HOME/<fallback>/sekkai` when `$var` is unset or relative.
+/// `$var/fluentim`, or `$HOME/<fallback>/fluentim` when `$var` is unset or relative.
 fn xdg_dir(var: &str, fallback: &str) -> Option<PathBuf> {
     let base = std::env::var_os(var)
         .map(PathBuf::from)
@@ -17,13 +17,13 @@ fn xdg_dir(var: &str, fallback: &str) -> Option<PathBuf> {
     Some(base.join(APP_DIR))
 }
 
-/// Settings directory: `$XDG_CONFIG_HOME/sekkai` (default `~/.config/sekkai`).
+/// Settings directory: `$XDG_CONFIG_HOME/fluentim` (default `~/.config/fluentim`).
 pub fn config_dir() -> Option<PathBuf> {
     xdg_dir("XDG_CONFIG_HOME", ".config")
 }
 
 /// Directory for large per-user data (the neural model):
-/// `$XDG_DATA_HOME/sekkai` (default `~/.local/share/sekkai`).
+/// `$XDG_DATA_HOME/fluentim` (default `~/.local/share/fluentim`).
 pub fn data_dir() -> Option<PathBuf> {
     xdg_dir("XDG_DATA_HOME", ".local/share")
 }

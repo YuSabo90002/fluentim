@@ -1,19 +1,19 @@
-//! C ABI over the sekkai input machine, used by the fcitx5 addon (`cpp/`).
+//! C ABI over the fluentim input machine, used by the fcitx5 addon (`cpp/`).
 //!
 //! One `SweetContext` per input context; its state is a
-//! [`sekkai_input::InputMachine`] (sekkai M001 SC4). The frontend feeds key
+//! [`fluentim_input::InputMachine`]. The frontend feeds key
 //! events with X keysyms. After every call that changes the state the
 //! frontend reads the snapshot (commit text, preedit) through the getters;
 //! returned strings stay valid until the next call on the same context.
 //!
 //! Judgments run on one worker thread shared by every input context
-//! ([`worker::JudgeWorker`] over one [`sekkai_rule::Engine`]). When a result
+//! ([`worker::JudgeWorker`] over one [`fluentim_rule::Engine`]). When a result
 //! is ready, the notify callback is called on the worker thread; the frontend
 //! then calls `sweet_apply_live` on its main thread, which applies it with
 //! [`InputMachine::apply_judgment`] (a result for an older reading is dropped).
 //!
 //! The zenz model is xsmall at start; [`select_model`] switches it without
-//! blocking the main loop (sekkai M005 SC4). A result judged by the model in
+//! blocking the main loop. A result judged by the model in
 //! use before a switch is dropped in `sweet_apply_live` and the reading is
 //! judged again, so every judgment applied after the switch is the new
 //! model's.
@@ -22,11 +22,11 @@
 //! file's mtime with the one it last read at the start of every key event
 //! and reads it again when it differs (also on the first key): the machine
 //! gets the new values through [`InputMachine::set_config`] (the preedit is
-//! neither flushed nor cleared; the next judgment uses them, sekkai M005 E8)
+//! neither flushed nor cleared; the next judgment uses them)
 //! and a changed `zenz_model` goes to [`select_model`]. Every read prints the
 //! values in effect on one line and each warning on its own line.
 //!
-//! The input log (sekkai M008): after every call that changes the state the
+//! The input log: after every call that changes the state the
 //! context drains the machine's events ([`InputMachine::take_log_events`]) and
 //! hands them to its [`logging::Recorder`], which records them only when
 //! [`logging::should_record`] allows it for the context's application, frontend
@@ -37,8 +37,8 @@
 //!
 //! The left context is the machine's own commit log; the document's
 //! surrounding text is neither read nor rewritten. This crate writes no file
-//! itself: the input log goes through `sekkai-log` (sekkai M008; M001 N4, M005
-//! N4). It prints only the asset loading result and the settings (keys,
+//! itself: the input log goes through `fluentim-log`.
+//! It prints only the asset loading result and the settings (keys,
 //! values and application names, never typed text) to stderr.
 
 use std::ffi::{CString, c_void};
@@ -46,9 +46,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
-use sekkai_input::{InputMachine, JudgeTicket, SpanKind};
-use sekkai_log::{Cause, Record, Writer};
-use sekkai_rule::{Engine, EngineOptions, Response};
+use fluentim_input::{InputMachine, JudgeTicket, SpanKind};
+use fluentim_log::{Cause, Record, Writer};
+use fluentim_rule::{Engine, EngineOptions, Response};
 use sweet_engine::{Dictionary, paths};
 
 pub mod config;
@@ -72,8 +72,8 @@ pub const RESULT_CONSUMED: u32 = 1;
 pub const RESULT_MODE_CHANGED: u32 = 2;
 
 /// Preedit span attributes of the C ABI. Every span is underlined; the state
-/// is shown by the characters, never by marks (sekkai M001 SC4). The target
-/// of candidate mode is also highlighted (sekkai M006 SC6, E14).
+/// is shown by the characters, never by marks. The target
+/// of candidate mode is also highlighted.
 const SPAN_INPUT: u32 = 0;
 const SPAN_FOCUSED: u32 = 2;
 
@@ -107,10 +107,10 @@ impl ZenzModel {
 /// Where the system dictionary is looked up, first match wins.
 fn dictionary_paths() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    if let Ok(p) = std::env::var("SEKKAI_DICT") {
+    if let Ok(p) = std::env::var("FLUENTIM_DICT") {
         v.push(PathBuf::from(p));
     }
-    if let Some(dir) = option_env!("SEKKAI_DATADIR") {
+    if let Some(dir) = option_env!("FLUENTIM_DATADIR") {
         v.push(PathBuf::from(dir).join("system.dict"));
     }
     if let Some(d) = paths::data_dir() {
@@ -118,19 +118,19 @@ fn dictionary_paths() -> Vec<PathBuf> {
     }
     let dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     for d in dirs.split(':').filter(|d| !d.is_empty()) {
-        v.push(PathBuf::from(d).join("sekkai").join("system.dict"));
+        v.push(PathBuf::from(d).join("fluentim").join("system.dict"));
     }
     v
 }
 
-/// Where `model` is looked up, first one that loads wins. `SEKKAI_ZENZ`, when
+/// Where `model` is looked up, first one that loads wins. `FLUENTIM_ZENZ`, when
 /// set, is used for every model (a manual check).
 fn model_paths(model: ZenzModel) -> Vec<PathBuf> {
     let mut v = Vec::new();
-    if let Ok(p) = std::env::var("SEKKAI_ZENZ") {
+    if let Ok(p) = std::env::var("FLUENTIM_ZENZ") {
         v.push(PathBuf::from(p));
     }
-    if let Some(dir) = option_env!("SEKKAI_DATADIR") {
+    if let Some(dir) = option_env!("FLUENTIM_DATADIR") {
         v.push(PathBuf::from(dir).join(model.dir_name()));
     }
     if let Some(d) = paths::data_dir() {
@@ -154,14 +154,14 @@ fn load_model(dict: &Path, model: ZenzModel) -> Option<(PathBuf, Engine)> {
 /// line about the result (paths only, never typed text).
 fn load_engine() -> Option<Engine> {
     let Some(dict) = dictionary_paths().into_iter().find(|p| Dictionary::open(p).is_ok()) else {
-        eprintln!("sekkai: system.dict not found");
+        eprintln!("fluentim: system.dict not found");
         return None;
     };
     let Some((model, engine)) = load_model(&dict, ZenzModel::default()) else {
-        eprintln!("sekkai: zenz model not found");
+        eprintln!("fluentim: zenz model not found");
         return None;
     };
-    eprintln!("sekkai: zenz model loaded from {} (system.dict: {})", show(&model), show(&dict));
+    eprintln!("fluentim: zenz model loaded from {} (system.dict: {})", show(&model), show(&dict));
     let _ = DICT.set(dict);
     Some(engine)
 }
@@ -179,11 +179,11 @@ pub fn select_model(model: ZenzModel) {
     w.replace(model.key(), move || {
         match load_model(&dict, model) {
             Some((path, engine)) => {
-                eprintln!("sekkai: zenz model {} loaded from {}", model.key(), show(&path));
+                eprintln!("fluentim: zenz model {} loaded from {}", model.key(), show(&path));
                 Some(engine)
             }
             None => {
-                eprintln!("sekkai: zenz model {} not found; keeping the current model", model.key());
+                eprintln!("fluentim: zenz model {} not found; keeping the current model", model.key());
                 None
             }
         }
@@ -246,7 +246,7 @@ pub struct SweetContext {
     zenz_model: Option<ZenzModel>,
     /// The application, frontend and capability flags from the frontend.
     info: ContextInfo,
-    /// The input log of this context (sekkai M008).
+    /// The input log of this context.
     recorder: Recorder,
 }
 
@@ -287,7 +287,7 @@ impl Sink for ProcessSink {
         if !fresh || !g.settings.as_ref().is_some_and(|s| s.log) {
             return;
         }
-        // A failure is dropped (sekkai-log warns once); input goes on (N5).
+        // A failure is dropped (fluentim-log warns once); input goes on (N5).
         let _ = g.writer.get_or_insert_with(Writer::at_default).append(&rec);
     }
 }
@@ -362,7 +362,7 @@ impl SweetContext {
 
     /// Focus out (`cause = Focus`) or a click (`Click`): with a preedit it is
     /// committed as before; without one the machine is not called and only the
-    /// boundary is recorded (sekkai M008 E5). Returns whether anything changed.
+    /// boundary is recorded. Returns whether anything changed.
     fn boundary(&mut self, cause: Cause) -> bool {
         if self.machine.is_active() {
             self.machine.commit_all();
@@ -379,7 +379,7 @@ impl SweetContext {
     }
 
     /// Reads `config.txt` again when its mtime differs from the last read
-    /// (or on the first call), sekkai M005 SC4.
+    /// (or on the first call).
     fn reload_config(&mut self) {
         let path = paths::config_file();
         let stamp = paths::modified(path.clone());
@@ -389,16 +389,16 @@ impl SweetContext {
         self.config_stamp = Some(stamp);
         let (settings, warnings) = read_settings(path.as_deref());
         for w in &warnings {
-            eprintln!("sekkai: {w}");
+            eprintln!("fluentim: {w}");
         }
-        eprintln!("sekkai: config: {}", settings.summary());
-        // sekkai M005 E8: nothing flushes; the next judgment uses the values.
+        eprintln!("fluentim: config: {}", settings.summary());
+        // Nothing flushes; the next judgment uses the values.
         self.machine.set_config(settings.input);
         if self.zenz_model != Some(settings.zenz_model) {
             self.zenz_model = Some(settings.zenz_model);
             select_model(settings.zenz_model);
         }
-        // sekkai M008 E7: from this key on, the new log keys decide (every context).
+        // From this key on, the new log keys decide (every context).
         {
             let mut g = log_shared();
             g.settings = Some(settings.log);
@@ -521,7 +521,7 @@ impl SweetContext {
                 (a as u32, b as u32, attr)
             })
             .collect();
-        // sekkai M006 SC6: the candidate window shows the candidates and the
+        // The candidate window shows the candidates and the
         // selected candidate's range.
         match self.machine.candidates() {
             Some(c) => {

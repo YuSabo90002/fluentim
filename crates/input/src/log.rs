@@ -1,5 +1,4 @@
-//! What happened in the state machine, as events for the input log (sekkai M008 SC1,
-//! E5, E19).
+//! What happened in the state machine, as events for the input log.
 //!
 //! The machine only collects these in memory; [`crate::InputMachine::take_log_events`]
 //! drains them in the order they happened. Whether anything is recorded, the time, the

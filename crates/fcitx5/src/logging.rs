@@ -1,4 +1,4 @@
-//! The input log of the fcitx5 layer (sekkai M008 SC1・SC2・SC3).
+//! The input log of the fcitx5 layer.
 //!
 //! - [`should_record`] decides, per input context, whether anything is recorded
 //!   (E8・E10・E11): never with `log = off`, a password, sensitive, terminal or
@@ -6,18 +6,18 @@
 //!   `log_xim`), an unknown application (unless `log_unknown_apps`), or an
 //!   application on the exclusion list.
 //! - [`Recorder`] turns the state machine's [`LogEvent`]s into
-//!   [`sekkai_log::Record`]s for one input context and hands them to a [`Sink`].
+//!   [`fluentim_log::Record`]s for one input context and hands them to a [`Sink`].
 //!   While recording is off for the context every event is dropped; when it comes
 //!   back on, one `gate` boundary is written and the flushes of a preedit typed
 //!   while it was off are dropped until the preedit is empty once (E9, N3).
 //!   English pieces keep only their length unless `log_english` (E12).
 //!
 //! This crate writes no file itself: the product's sink is
-//! `sekkai_log::Writer::at_default()` (one per process, created on the first
+//! `fluentim_log::Writer::at_default()` (one per process, created on the first
 //! record). Nothing here prints events or records (N6).
 
-use sekkai_input::{BoundaryCause, FlushTrigger, LogEvent};
-use sekkai_log::{Cause, EditAction, Event, FORMAT_VERSION, Record, Trigger, Writer};
+use fluentim_input::{BoundaryCause, FlushTrigger, LogEvent};
+use fluentim_log::{Cause, EditAction, Event, FORMAT_VERSION, Record, Trigger, Writer};
 
 use crate::config::LogSettings;
 
