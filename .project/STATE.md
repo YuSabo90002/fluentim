@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: fix-archived-ledger-privacy-check
-phase: shipped
+milestone: pending-display-brackets
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M002
+branch: gsd-path/M003
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/002-fix-archived-ledger-privacy-check
+archive: null
 integration_default: direct
 integration: direct
 integration_source: default
@@ -51,3 +51,9 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-04 — ship — build done; final review pending
 - 2026-12-04 — ship — final gate passed; shipping approval pending
 - 2026-12-04 — shipped — archive preflight passed; shipment recorded
+- 2026-12-04 — inspect — next milestone bound: gsd-path/M003 at base 08441d362f1e1f6bd188b9cdd5ab9aad65920686; previous M002 archive .project/archive/002-fix-archived-ledger-privacy-check, ship 64e036b, integration 08441d3
+- 2026-12-04 — inspect — inspection artifacts passed
+- 2026-12-04 — define — definition started
+- 2026-12-04 — define — milestone intent approved
+- 2026-12-04 — plan — planning started
+- 2026-12-04 — plan — plan approved
