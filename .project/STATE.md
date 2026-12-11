@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: pending-display-brackets
-phase: shipped
+milestone: evaluation-baseline
+phase: roadmap
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M003
+branch: gsd-path/M004
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/003-pending-display-brackets
+archive: null
 integration_default: direct
 integration: direct
 integration_source: default
@@ -61,3 +61,13 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-05 — ship — build done; final review pending
 - 2026-12-05 — ship — final gate passed; shipping approval pending
 - 2026-12-05 — shipped — archive preflight passed; shipment recorded
+- 2026-12-05 — inspect — next milestone bound: gsd-path/M004 at base 256218083dbd0e742203af78133dd744c91d9b61; previous M003 archive .project/archive/003-pending-display-brackets, ship e49daf9, integration 2562180
+- 2026-12-05 — inspect — inspection artifacts passed
+- 2026-12-05 — define — definition started
+- 2026-12-11 — define — program charter approved
+- 2026-12-11 — research — research started
+- 2026-12-11 — research — research complete: .project/research/RESEARCH.md; dispatched domain, stack, pitfalls, similar, capability-map; skipped none; 5 questions
+- 2026-12-11 — decide — decision synthesis started
+- 2026-12-11 — decide — program synthesis validated: .project/SYNTHESIS.md (18 decisions, 4 user rulings)
+- 2026-12-11 — roadmap — roadmap started
+- 2026-12-11 — roadmap — program roadmap approved
