@@ -36,7 +36,7 @@ States: empty — `--data`/`--assets` pointing at a directory without the pinned
 Walkthrough:
 1. Build `.#eval` and run `unshare -rn "$ev/bin/fluentim-eval" --subset reduced > r1.txt`, then again into `r2.txt`.
 2. Read the header of `r1.txt`: machine, ISA, CPU feature path, model and commit are named; no timestamp or path appears.
-3. Check that the body shows wrong-commit rate, hold rate, keystrokes until flush, AJIMEE exact match and MinCER, Mozc regression accuracy, margin and homophone-gap summaries and resident memory, with latency p50/p95 (passes and threads named) only in the final `== latency ==` section.
+3. Check that the body shows wrong-commit rate, hold rate, keystrokes until flush, AJIMEE exact match and MinCER, Mozc regression accuracy, margin and homophone-gap summaries, with latency p50/p95 (passes and threads named) and peak resident memory only in the final `== latency ==` section.
 4. `diff <(sed '/^== latency ==$/,$d' r1.txt) <(sed '/^== latency ==$/,$d' r2.txt)` prints nothing; `unshare -rn "$ev/bin/fluentim-eval" --compare r1.txt` prints `compare: identical`.
 5. Run `unshare -rn "$ev/bin/fluentim-eval" --bogus` and `… --data /nonexistent`: usage with exit 2, one-line error with exit 1.
 

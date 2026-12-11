@@ -22,9 +22,9 @@ The repository owner, deciding each replacement step from the report.
 
 ## Success criteria
 
-1. The evaluation command, run offline from the repository with networking disabled, prints a report whose header names machine, ISA, CPU feature path, model and commit, and whose body shows wrong-commit rate, hold rate, keystrokes until flush, AJIMEE accuracy, Mozc regression accuracy, score-distribution summaries and resident memory, with latency p50/p95 in a separate section; a second run prints byte-identical non-latency sections.
+1. The evaluation command, run offline from the repository with networking disabled, prints a report whose header names machine, ISA, CPU feature path, model and commit, and whose body shows wrong-commit rate, hold rate, keystrokes until flush, AJIMEE accuracy, Mozc regression accuracy and score-distribution summaries, with a separate measured section holding latency p50/p95 and peak resident memory; a second run prints byte-identical sections other than that measured section.
 2. The evaluation command's report states how many UD GSD sentences were excluded by the reading-rebuild check, every replayed keystroke line round-trips through the composer, and a committed hand-checked sample of rebuilt readings records its agreement rate.
-3. The committed baseline holds the x86_64 xsmall quality and latency numbers, the small-model numbers labelled uncalibrated, and the aarch64 quality numbers from qemu emulation, each produced by the evaluation command on the unchanged current engine; rerunning the command on the same machine reproduces the committed non-latency numbers exactly.
+3. The committed baseline holds the x86_64 xsmall quality and latency numbers, the small-model numbers labelled uncalibrated, and the aarch64 quality numbers from qemu emulation, each produced by the evaluation command on the unchanged current engine; rerunning the command on the same machine reproduces the committed numbers outside the measured section exactly.
 4. Evaluation data JSON is read only inside the evaluation crate, no `*.jsonl` is tracked, any tracked `*.tsv` is allow-listed, and `scripts/check-privacy.sh` passes in its strict mode against a tree that tracks `.project/`.
 5. The daily IME is unchanged and usable: workspace tests, the D-Bus harness, the Nix output check, and the privacy and provenance checks pass.
 
@@ -34,11 +34,11 @@ The repository owner, deciding each replacement step from the report.
 |------|-----------|----------|-------------|--------|
 | E1 | SC1 | precision | held-out | Every non-latency number is printed with a fixed number of decimal places (rates as percentages with 2 decimals, distribution summaries with 3) and computed in a fixed iteration order, so two runs are byte-identical; pinned by a test that runs the report twice on a small fixed subset and compares the bytes |
 | E2 | SC1 | ordering | criterion SC1 | Train/dev/test splits and every corpus iteration use a fixed seed and the corpus's own order; the report header names the seed |
-| E3 | SC1 | concurrency | criterion SC1 | Quality sections judge synchronously at every keystroke on one thread (no worker timing); latency is measured in a separate pinned-thread pass and only that section may differ between runs |
+| E3 | SC1 | concurrency | criterion SC1 | Quality sections judge synchronously at every keystroke on one thread (no worker timing); latency is measured in a separate pinned-thread pass, and latency and peak resident memory are printed in the measured section, the only section that may differ between runs |
 | E4 | SC2 | empty | criterion SC2 | A UD GSD sentence whose reading cannot be rebuilt (missing or non-kana reading, a character the composer cannot type) is excluded and counted, never replayed partially |
 | E5 | SC2 | encoding | held-out | Kana are normalised to the hiragana the user would type (katakana → hiragana, long-vowel ー kept, half-width forms widened) before romaji generation; ん before a vowel or y is typed as `nn`, っ as a doubled consonant; every generated line must round-trip through the composer to the same reading. Pinned by a generator test over these cases |
 | E6 | SC3 | boundary | criterion SC3 | The aarch64 qemu baseline may use a reduced corpus subset if the full replay is too slow; the subset is fixed (named, seeded) and the same subset is also reported on x86_64 for direct comparison |
-| E7 | SC3 | idempotency | criterion SC3 | Rerunning on the same machine reproduces the committed non-latency numbers exactly; latency numbers are recorded with their pass count and thread pinning and are not required to match |
+| E7 | SC3 | idempotency | criterion SC3 | Rerunning on the same machine reproduces the committed numbers outside the measured section exactly; latency and memory numbers are recorded with their pass count and thread pinning and are not required to match |
 | E8 | SC4 | none | dismissed | Repository-content checks with a fixed search space (`git ls-files`, the existing privacy script) |
 | E9 | SC5 | none | dismissed | Existing checks with pass/fail results; the engine and IME are unchanged |
 
@@ -97,3 +97,4 @@ The repository owner, deciding each replacement step from the report.
 - none
 
 ## Corrections
+- C1 2026-12-11: "待ち時間の節へ移す" — resident memory is not reproducible to the MiB between runs (even single-threaded, mapped dictionary/model pages vary with the OS page cache), so it moves out of the byte-identical sections into the measured section with latency (SC1, SC3, E3, E7 revised).

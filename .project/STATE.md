@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: evaluation-baseline
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M004
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -77,3 +77,8 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-11 — plan — plan approved
 - 2026-12-11 — build — build started
 - 2026-12-11 — build — build blocked: owner ruling "待ち時間の節へ移す" moves resident memory out of the byte-identical sections (INTENT SC1 correction needed)
+- 2026-12-11 — define — build intent corrections requested
+- 2026-12-11 — define — build recovery: {"base": "322afabc4e570c6f103ca91044cc29a22f8c2c4f", "branch": "gsd-path/M004", "kind": "define", "source": "build"}
+- 2026-12-11 — define — milestone intent approved
+- 2026-12-11 — plan — planning started
+- 2026-12-11 — plan — plan approved
