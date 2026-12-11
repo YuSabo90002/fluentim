@@ -53,8 +53,11 @@ name = "fluentim-eval"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "fluentim-input",
+ "fluentim-rule",
  "serde_json",
  "sweet-engine",
+ "sweet-fcitx5",
 ]
 
 [[package]]

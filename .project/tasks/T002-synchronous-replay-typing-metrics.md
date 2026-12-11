@@ -3,9 +3,9 @@ id: T002
 title: InputMachine と今のエンジンを打鍵ごとに同期で判定して再生し、誤確定率・保留率・確定までの打鍵数を決まった形で出す
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: e5d0e064f9e3655ebb7c7eed0819e0326fea18ec
 worktree: null
 task_branch: null
 files:
@@ -67,3 +67,29 @@ Heavy: yes
 ## Log
 
 - 2026-12-11 — created by planner
+- 2026-12-11 — build_T002 (coder): implemented `crates/eval/src/replay.rs` (`replay_keys(&mut dyn Judge, InputConfig, keys)`: one `InputMachine::with_config` per line, after each `Key::Char` judges every pending ticket on the calling thread with `judge_spelled(&ticket.request(), &ticket.spellings)` + `apply_judgment`, then `take_commit()`; final `Key::Enter`; counts keystrokes (typed keys + Enter), judgments, dropped (a false `apply_judgment` stops the loop); `load_engine` = `Engine::load(assets/system.dict, assets/<ZenzModel::dir_name()>, EngineOptions::default())`), `crates/eval/src/typing.rs` (metric definitions as in Approach; commit and gold compared after the same `fold` on both sides = `keys::widen` + `keys::typed_symbol`, so UD GSD ASCII `, ! ?` equal the composer's 、！？; integer totals; `fixed3` and nearest-rank p50/p95; extra lines `corpus: …, lines: n`, `implicit flushes`, `lines with a wrong commit: a/n (pct%)`, `tokens flushed on a gold prefix: a/n`), `== typing ==` wired after `== data ==` in `lib.rs::run` with `sweet_fcitx5::Settings::default().input` and one engine per run; `cli.rs` `Model::dir()` now delegates to `sweet_fcitx5::ZenzModel::dir_name()`; Cargo deps fluentim-input, fluentim-rule, sweet-fcitx5 (path, no new external crate; Cargo.lock +3 lines); tests `crates/eval/tests/replay.rs` (8 tests) with mock `crates/eval/tests/support/mod.rs`. No engine/input/rule/fcitx5/nix change.
+- 2026-12-11 — build_T002: Verify (dispatch_driver verify) pass, exit 0: cargo test ok (replay 8/8), two `--subset reduced --latency-passes 0` runs byte-identical (cmp ok; no engine nondeterminism seen). Reduced typing result: lines 60, keystrokes 3902, judgments 2240, dropped 0, wrong-commit rate 6.90%, hold rate 74.03%, keystrokes until flush mean 32.457 p50 31.000 p95 50.000.
+- 2026-12-11 — build_T002: wall time of one `unshare -rn fluentim-eval --subset reduced --latency-passes 0` run (release nix build, xsmall, AMD Ryzen 7 9800X3D, 16 threads): 34.9 s (data section + 60 typed lines).
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: typing line 41/60
+  fluentim-eval: typing line 42/60
+  fluentim-eval: typing line 43/60
+  fluentim-eval: typing line 44/60
+  fluentim-eval: typing line 45/60
+  fluentim-eval: typing line 46/60
+  fluentim-eval: typing line 47/60
+  fluentim-eval: typing line 48/60
+  fluentim-eval: typing line 49/60
+  fluentim-eval: typing line 50/60
+  fluentim-eval: typing line 51/60
+  fluentim-eval: typing line 52/60
+  fluentim-eval: typing line 53/60
+  fluentim-eval: typing line 54/60
+  fluentim-eval: typing line 55/60
+  fluentim-eval: typing line 56/60
+  fluentim-eval: typing line 57/60
+  fluentim-eval: typing line 58/60
+  fluentim-eval: typing line 59/60
+  fluentim-eval: typing line 60/60
+  ```

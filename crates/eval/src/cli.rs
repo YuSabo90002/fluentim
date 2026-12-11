@@ -24,12 +24,17 @@ impl Model {
         }
     }
 
-    /// The model's directory under the assets directory.
-    pub fn dir(self) -> &'static str {
+    /// The IME's model of the same name.
+    pub fn zenz(self) -> sweet_fcitx5::ZenzModel {
         match self {
-            Model::Xsmall => "zenz-v3.1-xsmall",
-            Model::Small => "zenz-v3.1-small",
+            Model::Xsmall => sweet_fcitx5::ZenzModel::Xsmall,
+            Model::Small => sweet_fcitx5::ZenzModel::Small,
         }
+    }
+
+    /// The model's directory under the assets directory, as the IME names it.
+    pub fn dir(self) -> &'static str {
+        self.zenz().dir_name()
     }
 
     /// The header's `model:` value. The judge thresholds were measured on

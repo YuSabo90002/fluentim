@@ -7,9 +7,11 @@ pub mod corpus;
 pub mod keys;
 pub mod machine;
 pub mod reading;
+pub mod replay;
 pub mod report;
 pub mod sample;
 pub mod subset;
+pub mod typing;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -126,6 +128,19 @@ pub fn data_section(data: &Path, sample: &Path) -> anyhow::Result<Section> {
 /// Runs the evaluation and returns the report text.
 pub fn run(o: &Options) -> anyhow::Result<String> {
     let data = data_dir(o)?;
-    let sections = vec![header_section(o), data_section(&data, &sample_path())?];
+    let mut sections = vec![header_section(o), data_section(&data, &sample_path())?];
+    sections.push(typing_section(o, &data)?);
     Ok(report::render(&sections))
+}
+
+/// The typing section: the run's typed lines replayed through `InputMachine`
+/// and the engine with the IME's default settings, judged synchronously.
+pub fn typing_section(o: &Options, data: &Path) -> anyhow::Result<Section> {
+    let lines = corpus::typing_lines(data, o.subset, o.seed)?;
+    let assets = assets_dir(o)?;
+    eprintln!("fluentim-eval: loading the engine ({})", o.model.dir());
+    let mut engine = replay::load_engine(&assets, o.model)?;
+    let settings = sweet_fcitx5::Settings::default();
+    let totals = typing::replay_lines(&mut engine, settings.input, &lines)?;
+    Ok(typing::section(typing::corpus_label(o.subset), &totals))
 }
