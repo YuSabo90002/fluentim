@@ -3,9 +3,9 @@ id: T003
 title: 評価コマンドの報告を仕上げる — AJIMEE・Mozc の変換精度、スコアの分布、常駐メモリ、スレッドを固定した遅延、--compare、コマンドとデータのライセンスの文書
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: ced2c133c628bd02906516ee5c0d394871451cc3
 worktree: null
 task_branch: null
 files:
@@ -94,3 +94,73 @@ Heavy: yes
 - NEEDS-ORCHESTRATOR: the single-threaded memory run's peak RSS still differs between two runs (353 MiB vs 354 MiB on --subset reduced; jitter ~150–200 kB) — what should the comparable memory line print? — readings: (a) a coarser unit (e.g. whole 16 MiB, rounded down), accepting a rare boundary flip; (b) peak anonymous memory only is not exposed by /proc (no anon HWM), so instead print RssAnon at the end of the quality replay in whole MiB (anon jitter ~40 kB, flips far rarer but still possible); (c) move the memory line to a non-compared place (e.g. the latency section) and keep only reference values there; (d) keep whole-MiB peak RSS and exclude the memory line from the byte comparison (compare and Verify `cmp` would need to skip it).
 - 2026-12-11 — Orchestrator: owner ruling "待ち時間の節へ移す" on the memory line changes INTENT SC1, so the build returns to define for an intent correction (build recovery). The attempt-2 work (uncommitted) is preserved outside the repo; the task is returned to pending for the repaired contract.
 - 2026-12-11 — Orchestrator (build-repair after INTENT C1): memory moves into the `== latency ==` section; the single-thread child run and the CODE_COMMAND_ALLOW entry are dropped and scripts/check-privacy.sh leaves `files`. On redispatch, the preserved attempt-2 work is restored without its scripts/check-privacy.sh hunk; adapt memory.rs/lib.rs/docs/tests to the repaired contract.
+- 2026-12-12 — build_t003: adapted to the repaired contract (INTENT C1 "待ち時間の節へ移す"). Dropped the `== memory ==` section and the single-thread child (no `Command::new` in crates/eval; scripts/check-privacy.sh untouched). memory.rs now only reads VmHWM (whole MiB) after the quality passes of the normal run; latency.rs prints it as `peak resident memory: <n> MiB` at the end of `== latency ==`. Section order header, data, typing, conversion, distributions, latency. tests/report_determinism.rs: section order, memory only inside latency, compare ignores a changed memory line and reports a changed `hold rate:` line. docs/evaluation.md: memory section removed; memory line documented under latency with the C1 reason. `cargo test -p fluentim-eval` passes. Verify (dispatch_driver verify): status pass, exit 0 (two reduced runs identical up to `== latency ==`, `compare: identical`, check-provenance ok, check-privacy-test 55/55, check-privacy generated: すべて ok).
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-11 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 10/10
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-11 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 81/100
+  fluentim-eval: Mozc row 82/100
+  fluentim-eval: Mozc row 83/100
+  fluentim-eval: Mozc row 84/100
+  fluentim-eval: Mozc row 85/100
+  fluentim-eval: Mozc row 86/100
+  fluentim-eval: Mozc row 87/100
+  fluentim-eval: Mozc row 88/100
+  fluentim-eval: Mozc row 89/100
+  fluentim-eval: Mozc row 90/100
+  fluentim-eval: Mozc row 91/100
+  fluentim-eval: Mozc row 92/100
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  ```

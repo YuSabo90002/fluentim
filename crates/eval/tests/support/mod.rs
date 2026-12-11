@@ -19,6 +19,10 @@ pub struct TableJudge {
     pub readings: Vec<String>,
     /// `(detect, cut)` of each request, in order.
     pub shapes: Vec<(bool, Option<usize>)>,
+    /// `left_context` of each request, in order.
+    pub left_contexts: Vec<String>,
+    /// `right_context` and the number of fixed spans of each request, in order.
+    pub rights: Vec<(usize, usize)>,
 }
 
 impl TableJudge {
@@ -27,6 +31,8 @@ impl TableJudge {
             surfaces: surfaces.iter().map(|&(c, s)| (c, s.to_string())).collect(),
             readings: Vec::new(),
             shapes: Vec::new(),
+            left_contexts: Vec::new(),
+            rights: Vec::new(),
         }
     }
 
@@ -39,6 +45,8 @@ impl Judge for TableJudge {
     fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
         self.readings.push(req.reading.to_string());
         self.shapes.push((req.detect, req.cut));
+        self.left_contexts.push(req.left_context.to_string());
+        self.rights.push((req.right_context, req.fixed.len()));
         let segments = req
             .reading
             .char_indices()

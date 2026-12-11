@@ -3,13 +3,18 @@
 //! quality_regression_test, ITA corpus).
 
 pub mod cli;
+pub mod compare;
+pub mod conversion;
 pub mod corpus;
 pub mod keys;
+pub mod latency;
 pub mod machine;
+pub mod memory;
 pub mod reading;
 pub mod replay;
 pub mod report;
 pub mod sample;
+pub mod stats;
 pub mod subset;
 pub mod typing;
 
@@ -20,6 +25,9 @@ use anyhow::Context;
 
 use cli::Options;
 use corpus::{ajimee, ita, mozc, ud_gsd};
+use fluentim_input::InputConfig;
+use fluentim_rule::Judge;
+use subset::{Corpus, Subset};
 use reading::Exclusion;
 use report::Section;
 
@@ -125,22 +133,68 @@ pub fn data_section(data: &Path, sample: &Path) -> anyhow::Result<Section> {
     Ok(s)
 }
 
-/// Runs the evaluation and returns the report text.
-pub fn run(o: &Options) -> anyhow::Result<String> {
-    let data = data_dir(o)?;
-    let mut sections = vec![header_section(o), data_section(&data, &sample_path())?];
-    sections.push(typing_section(o, &data)?);
-    Ok(report::render(&sections))
+/// The corpora a run judges, already reduced to its subset, in corpus
+/// order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Corpora {
+    /// What the typing lines are (`typing::corpus_label`).
+    pub typing_corpus: &'static str,
+    pub lines: Vec<corpus::TypedLine>,
+    pub ajimee: Vec<ajimee::AjimeeItem>,
+    pub mozc: Vec<mozc::MozcRow>,
 }
 
-/// The typing section: the run's typed lines replayed through `InputMachine`
-/// and the engine with the IME's default settings, judged synchronously.
-pub fn typing_section(o: &Options, data: &Path) -> anyhow::Result<Section> {
-    let lines = corpus::typing_lines(data, o.subset, o.seed)?;
+impl Corpora {
+    /// Loads the corpora of `subset` (seeded by `seed`) from `data`.
+    pub fn load(data: &Path, subset: Subset, seed: u64) -> anyhow::Result<Corpora> {
+        let lines = corpus::typing_lines(data, subset, seed)?;
+        let items = ajimee::load(data)?;
+        let rows = mozc::load(data)?;
+        let ajimee = subset::pick(subset, seed, Corpus::Ajimee, items.len()).into_iter().map(|i| items[i].clone()).collect();
+        let mozc = subset::pick(subset, seed, Corpus::Mozc, rows.len()).into_iter().map(|i| rows[i].clone()).collect();
+        Ok(Corpora { typing_corpus: typing::corpus_label(subset), lines, ajimee, mozc })
+    }
+}
+
+/// The quality sections (`typing`, `conversion`, `distributions`), judged
+/// synchronously on this thread by `judge` with the IME's `cfg`.
+pub fn quality_sections(judge: &mut dyn Judge, cfg: InputConfig, corpora: &Corpora) -> anyhow::Result<Vec<Section>> {
+    let mut rec = stats::Recording::new(judge);
+    let totals = typing::replay_lines(&mut rec, cfg, &corpora.lines)?;
+    let typing = typing::section(corpora.typing_corpus, &totals);
+    let dist = stats::section(&rec.margins, &rec.gaps);
+    let right = cfg.rule.right_context;
+    let a = conversion::judge_ajimee(judge, right, &corpora.ajimee)?;
+    let m = conversion::judge_mozc(judge, right, &corpora.mozc)?;
+    Ok(vec![typing, conversion::section(&a, &m), dist])
+}
+
+/// Runs the evaluation and returns the report text. First restricts the
+/// process to `--threads` CPUs (before any engine loads); then the header,
+/// data and quality sections, and last the latency section: the peak
+/// resident memory after the quality passes and the latency passes, each on
+/// a freshly loaded engine.
+pub fn run(o: &Options) -> anyhow::Result<String> {
+    let cpus = latency::pin(o.threads)?;
+    let data = data_dir(o)?;
     let assets = assets_dir(o)?;
-    eprintln!("fluentim-eval: loading the engine ({})", o.model.dir());
-    let mut engine = replay::load_engine(&assets, o.model)?;
-    let settings = sweet_fcitx5::Settings::default();
-    let totals = typing::replay_lines(&mut engine, settings.input, &lines)?;
-    Ok(typing::section(typing::corpus_label(o.subset), &totals))
+    let mut sections = vec![header_section(o), data_section(&data, &sample_path())?];
+    let corpora = Corpora::load(&data, o.subset, o.seed)?;
+    let cfg = sweet_fcitx5::Settings::default().input;
+    {
+        eprintln!("fluentim-eval: loading the engine ({})", o.model.dir());
+        let mut engine = replay::load_engine(&assets, o.model)?;
+        sections.extend(quality_sections(&mut engine, cfg, &corpora)?);
+    }
+    let peak_mib = memory::peak_resident_mib()?;
+    if o.latency_passes > 0 {
+        let mut passes = Vec::with_capacity(o.latency_passes);
+        for i in 0..o.latency_passes {
+            eprintln!("fluentim-eval: latency pass {}/{}: loading a fresh engine", i + 1, o.latency_passes);
+            let mut engine = replay::load_engine(&assets, o.model)?;
+            passes.push(latency::pass(&mut engine, cfg, &corpora.lines)?);
+        }
+        sections.push(latency::section(&cpus, &passes, peak_mib));
+    }
+    Ok(report::render(&sections))
 }
