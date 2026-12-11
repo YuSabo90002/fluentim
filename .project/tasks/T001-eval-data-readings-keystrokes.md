@@ -3,9 +3,9 @@ id: T001
 title: 評価クレートの土台を作る — 評価データの固定取得、UD GSD の読みの復元、ローマ字の打鍵の生成と往復検査、手で確かめた標本、オフラインの評価コマンド（header と data）
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: a7bfd30ccac2012d25b2385c457f16f1deed7c37
 worktree: null
 task_branch: null
 files:
@@ -104,3 +104,26 @@ Heavy: yes
 - 2026-12-11 — build_T001 Verify (coder preview via dispatch_driver verify): fail, exit 1, only at the last step. Every earlier step passed: keystrokes 13/13, reading_rebuild 8/8, reading_sample --ignored 2/2, `.#eval` built, two `unshare -rn` smoke runs byte-identical with `keystroke lines: 5192, round-trip failures: 0` and `reading sample: 48/50 agree (96.00%)` matching `# agreement: 48/50 (96.00%)`, CC BY-SA 4.0 notice and allowlist row present, `.#fluentim` has no bin/, check-privacy-test 55/55 ok. Strict `scripts/check-privacy.sh` fails only check 1 (tree): `git status --porcelain` in the verify sidecar lists the task patch as staged-but-uncommitted (M/A entries), which strict mode rejects by design; checks index/code/crates/deps are all ok. The sidecar (dispatch_driver fill_verify_sidecar, also used for landing) stages the patch without committing, so the strict tree check cannot pass there from any change inside this task's files.
 - 2026-12-11 — build_T001 blocked: Verify's final strict `check-privacy.sh` requires a clean `git status`, but the verify/landing sidecar holds the task patch staged and uncommitted; fixing this needs a change outside the task (Verify text or how the strict check is run, e.g. after the landing commit), which the coder must not make. NEEDS-ORCHESTRATOR: should the strict privacy check run against the committed landing (or with its tree check satisfied by committing the patch in the sidecar), given LESSONS forbids CHECK_PRIVACY_SCOPE=generated? — readings: (a) orchestrator runs strict check-privacy after the landing commit and amends Verify accordingly; (b) Verify keeps strict mode but the sidecar commits the patch first; (c) Verify uses CHECK_PRIVACY_ONLY=index,code,crates,deps plus a separate clean-tree check after landing.
 - 2026-12-11 — Orchestrator answer: a task Verify runs in a sidecar that holds the task patch uncommitted, so strict `check-privacy.sh` (check 1 requires an empty `git status`) cannot pass there by construction; the script documents `CHECK_PRIVACY_SCOPE=generated` for exactly this case and still runs the index/code/crates/deps checks. Task Verify uses the generated scope; the strict, clean-tree run stays in PLAN.md Project verify at ship (as in M002/M003). LESSONS.md asks for the strict check in Verify only when a task changes scripts/check-privacy.sh itself, which T001 does not. Documented plan defect repaired in T001 and T005 Verify — PLAN.md Project verify; scripts/check-privacy.sh header (検査 1, CHECK_PRIVACY_SCOPE=generated). The attempt-1 work (tracked diff + new files) was preserved outside the repo and is restored onto the new base for the retry.
+- 2026-12-11 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: reading UD GSD test
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t001-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t001-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t001-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```

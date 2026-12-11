@@ -16,6 +16,20 @@
       packages = forAllSystems (pkgs: rec {
         fluentim = pkgs.callPackage ./nix/package.nix { };
         default = fluentim;
+        eval-data = pkgs.callPackage ./nix/eval-data.nix { };
+        eval = pkgs.callPackage ./nix/eval.nix {
+          evalData = eval-data;
+          inherit fluentim;
+          rev = self.rev or self.dirtyRev or "unknown";
+        };
+      });
+
+      apps = forAllSystems (pkgs: {
+        eval = {
+          type = "app";
+          program = "${self.packages.${pkgs.stdenv.hostPlatform.system}.eval}/bin/fluentim-eval";
+          meta.description = "fluentim-eval: offline evaluation report";
+        };
       });
 
       overlays.default = final: _prev: {
