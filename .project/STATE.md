@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: own-runtime
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -110,3 +110,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-13 — plan — plan approved
 - 2026-12-13 — build — build started
 - 2026-12-13 — build — T004 int8 quality at 3.0/1.39 worse than baseline (wrong-commit 7.40% vs 6.88%, keystrokes 34.858 vs 34.800): owner ruling 「計画を直し精度＋しきい値（推奨）」 — plan repair for int8 accuracy work and recorded threshold re-fit; WIP at refs/gsd-preserve/T004-wip2
+- 2026-12-13 — plan — build plan repair requested
+- 2026-12-13 — plan — build recovery: {"base": "13b50680eb0ccce14f7fc2c961cce186839cbd71", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-13 — plan — plan approved
