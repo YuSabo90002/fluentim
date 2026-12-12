@@ -3,9 +3,9 @@ id: T003
 title: 評価コマンドで自前のランタイムを測る — --runtime と --kernel、黄金のスコアのハッシュ（温かい・冷たい）、長さの保留の数、x86_64 と qemu-aarch64 で同じハッシュ
 wave: 1
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: fc3b39d0ae09991e73a9abcba47a19dff7c752f1
 worktree: null
 task_branch: null
 files:
@@ -96,3 +96,28 @@ Heavy: yes
 - 2026-12-12 — build_T003: NEEDS-ORCHESTRATOR: the owner must stop the unrelated Windows VM (and other heavy work) for the latency runs — readings: (a) stopped, proceed; (b) not now, wait. (At 15:01 no `qemu-system-x86*` process was visible to `pgrep`; the owner's answer is still required. Expected duration on the quiet host: sweet-zenz full with 3 latency passes as in M004, then own full with 3 latency passes, estimated 3–5 hours.)
 - 2026-12-12 — Orchestrator answer: owner ruling 「計画を直して測定は後で（推奨）」 — the latency runs leave T003 and move after a speed-up step; documented plan defect, build plan repair (build-recovery.md). The coder's uncommitted work is preserved at `refs/gsd-preserve/T003-wip` (c0052b4ebfde451ea90b07b424ce54248552e3ce, parent facc1e1) and `~/.gsd-path/preserve/fluentim-M005-T003-wip.patch`; the repaired task reuses it. Separate owner ruling for the next milestone boundary: aarch64 leaves the program target (「そもそもターゲットに設定したのがうっかりだなこれは」 / 「ターゲットになんとなくつっこんだ俺のうっかりなのよこれは」); M005 SC1 stays as approved.
 - 2026-12-12 — plan build-repair (planner): contract rewritten — latency runs, the owner's VM question, `eval/baseline/own-x86_64-xsmall.txt`, `eval/baseline/x86_64-xsmall-remeasured.txt` and `crates/runtime/src` removed from this task (moved to T004, speed-up then measurement); title and file renamed from `T003-eval-golden-hash-latency.md`; the coder starts from `refs/gsd-preserve/T003-wip`.
+- 2026-12-12 — build_T003 (coder, repaired contract): applied `git diff facc1e1 refs/gsd-preserve/T003-wip` onto base fc3b39d cleanly (no product diff between facc1e1 and fc3b39d). Removed from `docs/evaluation.md` the rows, commands and re-measure paragraph for `eval/baseline/own-x86_64-xsmall.txt`, `eval/baseline/x86_64-xsmall-remeasured.txt` and the quiet-host latency re-measure (T004); the section is now 「自前のランタイムの基準」 with only the two reduced files. Code kept as preserved (latency passes only wired to `Engine::load_with`/`--threads`; no latency report committed; no `crates/runtime` change). Both reduced reports kept unchanged: the fresh run reproduces them (`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` → identical, qemu-aarch64 run gives the same `score-dump hash: bfceb4f8fd0daa2f`).
+- 2026-12-12 — build_T003: Verify (`dispatch_driver.py verify --task-id T003`, coder check, not evidence) → status pass, exit 0: cargo tests of fluentim-runtime and fluentim-eval ok; own reduced x86_64 `feature path: avx2`, `runtime: own`, `length-bound holds: 0`, `score calls: 2160`, `too-long calls: 0`, `score-dump hash: bfceb4f8fd0daa2f` = `cold-prefill hash`; two runs, `--kernel scalar`, `--threads 1` and qemu-aarch64 (`feature path: neon`) same hash; both `--compare` identical; check-privacy すべて ok.
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```

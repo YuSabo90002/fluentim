@@ -2,13 +2,16 @@
 
 use std::path::PathBuf;
 
+use fluentim_rule::ScorerKind;
+use fluentim_runtime::KernelChoice;
+
 use crate::subset::Subset;
 
 pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--data <dir>] [--assets <dir>] [--compare <file>]";
+pub const USAGE: &str = "usage: fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--runtime own|sweet-zenz] [--kernel auto|scalar] [--data <dir>] [--assets <dir>] [--compare <file>]";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
@@ -47,8 +50,20 @@ impl Model {
     }
 }
 
+/// `auto` or `scalar`: the `--kernel` value of `k`.
+pub fn kernel_label(k: KernelChoice) -> &'static str {
+    match k {
+        KernelChoice::Auto => "auto",
+        KernelChoice::Scalar => "scalar",
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
+    /// The scorer the engine uses (`--runtime`; not part of `args:`).
+    pub runtime: ScorerKind,
+    /// The own runtime's kernel (`--kernel`); only `Auto` with sweet-zenz.
+    pub kernel: KernelChoice,
     pub model: Model,
     pub subset: Subset,
     pub seed: u64,
@@ -62,6 +77,8 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            runtime: ScorerKind::DEFAULT,
+            kernel: KernelChoice::Auto,
             model: Model::Xsmall,
             subset: Subset::Full,
             seed: DEFAULT_SEED,
@@ -109,6 +126,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             _ => (arg.clone(), None),
         };
         let known = [
+            "--runtime",
+            "--kernel",
             "--model",
             "--subset",
             "--seed",
@@ -126,6 +145,17 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             None => it.next().ok_or_else(|| UsageError(format!("{name} needs a value")))?,
         };
         match name.as_str() {
+            "--runtime" => {
+                o.runtime = ScorerKind::parse(&value)
+                    .ok_or_else(|| UsageError(format!("--runtime: expected own or sweet-zenz, got {value}")))?
+            }
+            "--kernel" => {
+                o.kernel = match value.as_str() {
+                    "auto" => KernelChoice::Auto,
+                    "scalar" => KernelChoice::Scalar,
+                    _ => return Err(UsageError(format!("--kernel: expected auto or scalar, got {value}"))),
+                }
+            }
             "--model" => {
                 o.model = match value.as_str() {
                     "xsmall" => Model::Xsmall,
@@ -152,20 +182,31 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             _ => unreachable!(),
         }
     }
+    if o.runtime == ScorerKind::SweetZenz && o.kernel != KernelChoice::Auto {
+        return Err(UsageError("--kernel scalar needs --runtime own".to_string()));
+    }
     Ok(Command::Run(o))
 }
 
 impl Options {
     /// The canonical options that reproduce the run: every option spelled
-    /// out in a fixed order, without --data, --assets and --compare.
+    /// out in a fixed order, without --runtime (the header's `runtime:` line
+    /// names it), --data, --assets and --compare.
     pub fn canonical_args(&self) -> String {
         format!(
-            "--model {} --subset {} --seed {} --threads {} --latency-passes {}",
+            "--model {} --subset {} --seed {} --threads {} --latency-passes {} --kernel {}",
             self.model.label(),
             self.subset.label(),
             self.seed,
             self.threads,
-            self.latency_passes
+            self.latency_passes,
+            kernel_label(self.kernel)
         )
+    }
+
+    /// The own runtime's options: `--threads` threads and the `--kernel`
+    /// choice.
+    pub fn runtime_options(&self) -> fluentim_runtime::Options {
+        fluentim_runtime::Options { threads: self.threads, kernel: self.kernel }
     }
 }

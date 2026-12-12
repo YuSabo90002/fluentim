@@ -158,6 +158,15 @@ pub fn corpus_label(subset: Subset) -> &'static str {
     }
 }
 
+/// The `== typing ==` section of an own-runtime run: [`section`] ending with
+/// `length-bound holds: <n>`, the typing judgments whose response the length
+/// bound held.
+pub fn section_with_length_bound(corpus: &str, t: &Totals, length_bound: u64) -> Section {
+    let mut s = section(corpus, t);
+    s.line(format!("length-bound holds: {length_bound}"));
+    s
+}
+
 /// The `== typing ==` section of `totals`.
 pub fn section(corpus: &str, t: &Totals) -> Section {
     let mut s = Section::new("typing");

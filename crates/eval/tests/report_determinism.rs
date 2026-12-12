@@ -153,6 +153,21 @@ fn compare_ignores_the_header_and_latency_and_reports_a_changed_line() {
     assert_eq!(d.len(), 2);
     assert!(d[0].starts_with("-hold rate: ") && d[1].starts_with("+hold rate: 1"));
     assert_eq!(compare::recorded_args(&a).unwrap(), Options { subset: Subset::Smoke, latency_passes: 1, ..Options::default() }.canonical_args());
+    assert!(compare::recorded_args(&a).unwrap().ends_with(" --kernel auto"));
+}
+
+#[test]
+fn the_header_names_the_runtime_after_the_emulation_line() {
+    let a = report();
+    let key = fluentim_rule::ScorerKind::DEFAULT.key();
+    assert!(a.contains(&format!("\nemulation: none\nruntime: {key}\nmodel: ")), "{a}");
+    assert_eq!(compare::recorded_runtime(&a).unwrap(), fluentim_rule::ScorerKind::DEFAULT);
+    // An own-runtime header names the runtime's kernel as its feature path.
+    let o = Options { runtime: fluentim_rule::ScorerKind::Own, kernel: fluentim_runtime::KernelChoice::Scalar, ..Options::default() };
+    let h = render(&[header_section(&o)]);
+    assert!(h.contains("\nfeature path: scalar\n") && h.contains("\nruntime: own\n"), "{h}");
+    // A sweet-zenz report has no own-runtime lines.
+    assert!(!a.contains("length-bound holds:") && !a.contains("== golden =="));
 }
 
 #[test]

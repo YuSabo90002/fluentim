@@ -6,7 +6,8 @@
 //! from `available_parallelism()` (which follows the affinity) capped at 8,
 //! so the pool has that many threads. Each latency pass loads a fresh engine
 //! and replays the same typing lines, timing every `judge_spelled` call with
-//! [`Instant`]. The run's peak resident memory is printed here too. Only
+//! [`Instant`]. The own runtime runs `--threads` worker threads on the same
+//! pinned CPUs. The run's peak resident memory is printed here too. Only
 //! this section may differ between runs.
 
 use std::time::{Duration, Instant};
@@ -124,10 +125,16 @@ pub fn ms2(d: Duration) -> String {
 /// on `cpus`, with `peak_mib`, the run's peak resident memory after the
 /// quality passes (INTENT C1: measured, not compared).
 pub fn section(cpus: &[usize], passes: &[Vec<Duration>], peak_mib: u64) -> Section {
+    section_with_threads(cpus.len().min(ZENZ_POOL_CAP), cpus, passes, peak_mib)
+}
+
+/// [`section`] with the scorer's worker `threads` (sweet-zenz: the CPUs
+/// capped at [`ZENZ_POOL_CAP`]; the own runtime: `--threads`).
+pub fn section_with_threads(threads: usize, cpus: &[usize], passes: &[Vec<Duration>], peak_mib: u64) -> Section {
     let mut s = Section::new("latency");
     let all: Vec<Duration> = passes.iter().flatten().copied().collect();
     s.line(format!("passes: {}", passes.len()));
-    s.line(format!("threads: {}", cpus.len().min(ZENZ_POOL_CAP)));
+    s.line(format!("threads: {threads}"));
     s.line(format!("cpus: {}", cpu_list(cpus)));
     s.line(format!("judgments: {}", all.len()));
     s.line(format!("judgment p50: {} ms", ms2(percentile(&all, 50))));

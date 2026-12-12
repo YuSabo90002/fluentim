@@ -31,7 +31,7 @@ nix run .#eval-aarch64 -- --subset reduced --latency-passes 0
 ## オプション
 
 ```text
-fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--data <dir>] [--assets <dir>] [--compare <file>]
+fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--runtime own|sweet-zenz] [--kernel auto|scalar] [--data <dir>] [--assets <dir>] [--compare <file>]
 ```
 
 | オプション | 既定 | 意味 |
@@ -39,8 +39,10 @@ fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>
 | `--model` | `xsmall` | zenz のモデル。`small` は判定の閾値を測ったモデルではないので、報告に `(uncalibrated)` と付く |
 | `--subset` | `full` | 使うコーパスの部分（下の「部分集合」） |
 | `--seed` | `20261211` | `reduced` の選び方と UD GSD の分け方の種 |
-| `--threads` | `8` | 始めに、使ってよい CPU のうち先頭の n 個に CPU アフィニティを絞る。sweet-zenz の計算のスレッド数はこれに従う（上限 8） |
+| `--threads` | `8` | 始めに、使ってよい CPU のうち先頭の n 個に CPU アフィニティを絞る。sweet-zenz の計算のスレッド数はこれに従う（上限 8）。自前のランタイムでは、そのまま計算のスレッドの数になる |
 | `--latency-passes` | `3` | 遅延を測る回数。`0` で `== latency ==` の節を出さない |
+| `--runtime` | `fluentim_rule::ScorerKind::DEFAULT`（今は `sweet-zenz`） | 候補を採点するもの。`own` は fluentim の自前のランタイム（`crates/runtime`）、`sweet-zenz` は今までの採点器。IME の環境変数 `FLUENTIM_RUNTIME` と同じ名前 |
+| `--kernel` | `auto` | 自前のランタイムの内積の計算の経路。`auto` は x86_64 で AVX2 があれば `avx2`、aarch64 では `neon`、ほかは `scalar`。`scalar` は基準のスカラーの経路。どれを選んでも点数のビットは同じ。`--runtime sweet-zenz` と `--kernel scalar` を一緒に使うと使い方の誤り（終了状態 2） |
 | `--data` | ビルド時に埋めた `eval-data` のストアパス | 評価データのディレクトリ |
 | `--assets` | ビルド時に埋めた `.#fluentim` の `share/fluentim` | `system.dict` と `zenz-v3.1-{xsmall,small}/` |
 | `--compare <file>` | なし | 前の報告と比べる（下の「基準との比べ方」） |
@@ -59,7 +61,7 @@ fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>
 
 ## 報告の形
 
-UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`latency` の順に並びます。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
+UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`golden`・`latency` の順に並びます。`golden` は自前のランタイム（`runtime: own`）の報告だけにあります。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
 
 数の形: 率は小数 2 桁の百分率（`12.34%`、整数の計算で四捨五入）、分布の要約は小数 3 桁、数は整数、遅延はミリ秒の小数 2 桁です。
 
@@ -73,11 +75,12 @@ UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`dat
 | `commit: <rev>` | ビルド時に埋めた flake の rev（`self.rev`、なければ `self.dirtyRev`、なければ `unknown`） |
 | `machine: <CPU>` | `/proc/cpuinfo` の最初の `model name` |
 | `isa: x86_64\|aarch64` | |
-| `feature path: avx2+fma\|generic` | sweet-zenz が使う行列計算の経路（AVX2 と FMA があれば `avx2+fma`） |
+| `feature path: <経路>` | sweet-zenz では、sweet-zenz が使う行列計算の経路（AVX2 と FMA があれば `avx2+fma`、なければ `generic`）。自前のランタイムでは、読み込んだランタイムが選んだ経路（`Kernel::label()`）: `avx2`（x86_64 で AVX2 があり `--kernel auto`）、`neon`（aarch64 で `--kernel auto`）、`scalar`（`--kernel scalar`、または SIMD の経路がないとき） |
 | `emulation: none\|qemu-aarch64` | 環境変数 `FLUENTIM_EVAL_EMULATION`（ないときは `none`） |
+| `runtime: own\|sweet-zenz` | 採点に使ったもの（`--runtime`）。`emulation:` のすぐ後。M004 の基準にはこの行がなく、`sweet-zenz` を意味する |
 | `model: zenz-v3.1-xsmall` または `model: zenz-v3.1-small (uncalibrated)` | |
 | `seed: <u64>`・`subset: <名前>` | |
-| `args: <オプション>` | この実行を再現するオプション（`--data`・`--assets`・`--compare` を除き、決まった順に全部） |
+| `args: <オプション>` | この実行を再現するオプション（`--runtime`・`--data`・`--assets`・`--compare` を除き、決まった順に全部。最後が `--kernel <auto\|scalar>`。M004 の基準の `args:` には `--kernel` がなく、`auto` を意味する）。`--runtime` は `runtime:` の行が持つ |
 
 ### data
 
@@ -101,6 +104,7 @@ UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`dat
 - `hold rate: <pct>%`: 誤った確定のない行で、正解の文字のうち暗黙に確定されずに最後の Enter まで残った文字の割合。
 - `tokens flushed on a gold prefix: <a>/<n>`: 確定した文が正解の先頭のままで暗黙に確定された語の数と、全部の語の数。
 - `keystrokes until flush: mean <x>, p50 <x>, p95 <x>`: その語ごとに、語の最後の打鍵の後、語の最後の文字までが確定されるまでに打った打鍵の数（その打鍵で確定されれば 0）。平均と、最近順位法の p50・p95。
+- `length-bound holds: <n>`（自前のランタイムの報告だけ。節の最後の行）: 打鍵の再生の判定のうち、長さの上限で保留になった判定（`Response.length_bound` が真）の数。プロンプトのトークンと一番長い候補のトークンの和がモデルの `n_positions`（1024）を超えると、ランタイムは位置を詰めずに `Scored::TooLong` を返し、判定はすべての文節を `HoldReason::LengthBound` で保留にします。
 
 ### conversion
 
@@ -122,9 +126,20 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 - `margin non-finite: <n> (+inf <a>, -inf <b>, nan <c>)`: 有限でない値の数。
 - `homophone gap: …`・`homophone gap non-finite: …`: 同音の候補との差について同じもの。
 
+### golden
+
+自前のランタイム（`runtime: own`）の報告だけにあり、`distributions` の後、`latency` の前に出ます（比べる部分に入ります）。品質の節（打鍵の再生・AJIMEE・Mozc）のあいだ、エンジンの採点の記録（`Engine::set_score_log`）をオンにして、ランタイムを実際に呼んだ 1 回ずつ（メモに当たった呼び出しは入らない）を呼んだ順に記録します。
+
+- `score calls: <n>`: 記録した採点の呼び出しの数。
+- `too-long calls: <n>`: そのうち `Scored::TooLong`（長さの上限を超えた）の数。
+- `score-dump hash: <16 桁の小文字の 16 進>`: 記録をすべて、呼んだ順に、次のバイト列にして、64 ビットの FNV-1a（offset basis `0xcbf29ce484222325`、prime `0x100000001b3`）をとったもの。1 件ごとに、族の 1 バイト（`Context` は 0、`Homophone` は 1）、プロンプトの UTF-8 のバイト数（u32 リトルエンディアン）とそのバイト、候補の数（u32 LE）、候補ごとに UTF-8 のバイト数（u32 LE）とそのバイト、そして `Scores` なら点数ごとの `f32::to_bits()`（u32 LE）、`TooLong` なら u32 の `0xFFFFFFFF` と `tokens`（u32 LE）。丸めた文字ではなく点数のビットそのものをとるので、どれか 1 つの点数の 1 ビットが変わってもハッシュは変わります。
+- `cold-prefill hash: <16 桁の小文字の 16 進>`: 同じ記録を同じ順に、別に読み込んだ自前の `Runtime`（同じ `--threads`・`--kernel`）で、呼び出しのたびに `clear_cache()` してから採点し直し（キャッシュなしの冷たい前処理）、その結果で同じように作ったハッシュ。`score-dump hash` と同じなら、打鍵の再生のように前の打鍵の接頭辞のキャッシュを使った採点（温かい）と、キャッシュなしの採点（冷たい）が同じビットを返したことになります。
+
+ランタイムは、スレッドの数・`--kernel`・ISA（x86_64 と aarch64）・キャッシュの状態によらず同じ点数のビットを返すように作ってあります（`crates/runtime/src/lib.rs`）。そのため、同じモデル・同じ部分集合・同じ種なら、`score-dump hash` は 2 回の実行でも、`--kernel scalar` と `auto` でも、`--threads 1` と `8` でも、x86_64 と qemu-aarch64 でも同じで、`cold-prefill hash` とも同じです。点数のビットは `crates/eval/tests/golden_bits.rs` が、決まったプロンプトの組をスカラーと SIMD の経路、1 と 8 スレッドで採点して確かめています。
+
 ### latency
 
-品質の節の後、別の回として測ります。始めに（エンジンを読む前に）CPU アフィニティを `--threads` 個の CPU に絞るので、sweet-zenz の計算のスレッドはその数になります（上限 8）。回ごとにエンジンを新しく読み直し、打鍵の再生と同じ行を同じように再生して、`judge_spelled` の 1 回ずつを `Instant` で測ります。この節だけは実行ごとに違ってよく、比べません。
+品質の節の後、別の回として測ります。始めに（エンジンを読む前に）CPU アフィニティを `--threads` 個の CPU に絞るので、sweet-zenz の計算のスレッドはその数になります（上限 8）。自前のランタイムは `--threads` 個のスレッドで計算します（`threads:` の行はその数）。回ごとにエンジンを新しく読み直し、打鍵の再生と同じ行を同じように再生して、`judge_spelled` の 1 回ずつを `Instant` で測ります。この節だけは実行ごとに違ってよく、比べません。
 
 - `passes: <n>`、`threads: <n>`、`cpus: <CPU の番号の並び>`、`judgments: <n>`
 - `judgment p50: <x.xx> ms`、`judgment p95: <x.xx> ms`: すべての回を合わせた判定の時間（最近順位法）。
@@ -137,7 +152,7 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 nix run .#eval -- --compare baseline.txt
 ```
 
-`--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
+`--compare <file>` は、その報告の `header` の `args:` のオプションと `runtime:` の行が名指す採点器で（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。`runtime:` の行がない報告（M004 の基準すべて）は `sweet-zenz` で実行し直します。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
 
 ## 基準（baseline）
 
@@ -176,6 +191,29 @@ unshare -rn "$a/bin/fluentim-eval-aarch64" --compare eval/baseline/aarch64-xsmal
 ```
 
 今のエンジンのままなら `compare: identical` が出ます。エンジンを替えたときは違う行が出るので、その数が悪くなっていないこと、遅延は別に遅延の回を付けて同じ機械で測り p95 が上がっていないことを確かめます。
+
+### 自前のランタイムの基準
+
+M005 で、自前のランタイム（`--runtime own`）の `reduced` の報告を足しました。どちらもコマンドの標準出力をそのまま保存したもので、手で直していません。遅延の回はなく（`--latency-passes 0`）、品質と `== golden ==` だけです。
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/own-x86_64-xsmall-reduced.txt` | 自前のランタイム・x86_64・xsmall・`reduced`（`--runtime own --subset reduced --latency-passes 0`、`feature path: avx2`） |
+| `eval/baseline/own-aarch64-xsmall-reduced-qemu.txt` | 自前のランタイム・aarch64・xsmall・`reduced`。`.#eval-aarch64` を qemu-aarch64 で動かしたもの（`--runtime own --subset reduced --latency-passes 0`、`feature path: neon`、`emulation: qemu-aarch64`）。`score-dump hash` は x86_64 の `reduced` と同じです（自前のランタイムには ISA をまたいで同じ点数を求めます。旧採点器は ISA ごとの基準のまま） |
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+a=$(nix build .#eval-aarch64 --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --runtime own --subset reduced --latency-passes 0 > eval/baseline/own-x86_64-xsmall-reduced.txt
+unshare -rn "$a/bin/fluentim-eval-aarch64" --runtime own --subset reduced --latency-passes 0 > eval/baseline/own-aarch64-xsmall-reduced-qemu.txt
+```
+
+自前のランタイムの報告と比べるときも `--compare` を使います（`runtime: own` の行があるので自前のランタイムで実行し直します）。
+
+```sh
+unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/own-x86_64-xsmall-reduced.txt
+unshare -rn "$a/bin/fluentim-eval-aarch64" --compare eval/baseline/own-aarch64-xsmall-reduced-qemu.txt
+```
 
 ## データの出典とライセンス
 

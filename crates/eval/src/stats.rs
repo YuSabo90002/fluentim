@@ -13,19 +13,24 @@ use fluentim_rule::{Judge, Request, Response, SpanCandidate};
 use crate::report::Section;
 
 /// A [`Judge`] that forwards to `inner` and records the margin and homophone
-/// gap of every returned segment.
+/// gap of every returned segment, and counts the responses held by the
+/// length bound (`Response.length_bound`).
 pub struct Recording<'a> {
     pub inner: &'a mut dyn Judge,
     pub margins: Vec<f64>,
     pub gaps: Vec<f64>,
+    pub length_bound: u64,
 }
 
 impl<'a> Recording<'a> {
     pub fn new(inner: &'a mut dyn Judge) -> Self {
-        Self { inner, margins: Vec::new(), gaps: Vec::new() }
+        Self { inner, margins: Vec::new(), gaps: Vec::new(), length_bound: 0 }
     }
 
     fn record(&mut self, resp: &Response) {
+        if resp.length_bound {
+            self.length_bound += 1;
+        }
         for s in &resp.segments {
             self.margins.push(s.margin);
             self.gaps.push(s.homophone_gap);

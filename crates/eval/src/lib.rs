@@ -6,6 +6,7 @@ pub mod cli;
 pub mod compare;
 pub mod conversion;
 pub mod corpus;
+pub mod golden;
 pub mod keys;
 pub mod latency;
 pub mod machine;
@@ -26,7 +27,7 @@ use anyhow::Context;
 use cli::Options;
 use corpus::{ajimee, ita, mozc, ud_gsd};
 use fluentim_input::InputConfig;
-use fluentim_rule::Judge;
+use fluentim_rule::{Judge, ScorerKind};
 use subset::{Corpus, Subset};
 use reading::Exclusion;
 use report::Section;
@@ -58,14 +59,27 @@ pub fn sample_path() -> PathBuf {
     }
 }
 
+/// The header of a run with `o`. `feature path:` is the kernel the own
+/// runtime selects for `o.kernel` on this CPU, or the sweet-zenz mirror
+/// ([`machine::feature_path`]).
 pub fn header_section(o: &Options) -> Section {
+    let path = match o.runtime {
+        ScorerKind::SweetZenz => machine::feature_path(),
+        ScorerKind::Own => machine::own_feature_path(o.kernel),
+    };
+    header_section_with(o, path)
+}
+
+/// [`header_section`] with the `feature path:` value `feature_path`.
+pub fn header_section_with(o: &Options, feature_path: &str) -> Section {
     let mut s = Section::new("header");
     s.line("tool: fluentim-eval");
     s.line(format!("commit: {}", machine::commit()));
     s.line(format!("machine: {}", machine::cpu_model()));
     s.line(format!("isa: {}", machine::isa()));
-    s.line(format!("feature path: {}", machine::feature_path()));
+    s.line(format!("feature path: {feature_path}"));
     s.line(format!("emulation: {}", machine::emulation()));
+    s.line(format!("runtime: {}", o.runtime.key()));
     s.line(format!("model: {}", o.model.header()));
     s.line(format!("seed: {}", o.seed));
     s.line(format!("subset: {}", o.subset.label()));
@@ -159,9 +173,24 @@ impl Corpora {
 /// The quality sections (`typing`, `conversion`, `distributions`), judged
 /// synchronously on this thread by `judge` with the IME's `cfg`.
 pub fn quality_sections(judge: &mut dyn Judge, cfg: InputConfig, corpora: &Corpora) -> anyhow::Result<Vec<Section>> {
+    quality_sections_with(judge, cfg, corpora, false)
+}
+
+/// [`quality_sections`]; with `length_bound`, `== typing ==` ends with the
+/// own runtime's `length-bound holds:` line.
+pub fn quality_sections_with(
+    judge: &mut dyn Judge,
+    cfg: InputConfig,
+    corpora: &Corpora,
+    length_bound: bool,
+) -> anyhow::Result<Vec<Section>> {
     let mut rec = stats::Recording::new(judge);
     let totals = typing::replay_lines(&mut rec, cfg, &corpora.lines)?;
-    let typing = typing::section(corpora.typing_corpus, &totals);
+    let typing = if length_bound {
+        typing::section_with_length_bound(corpora.typing_corpus, &totals, rec.length_bound)
+    } else {
+        typing::section(corpora.typing_corpus, &totals)
+    };
     let dist = stats::section(&rec.margins, &rec.gaps);
     let right = cfg.rule.right_context;
     let a = conversion::judge_ajimee(judge, right, &corpora.ajimee)?;
@@ -171,30 +200,52 @@ pub fn quality_sections(judge: &mut dyn Judge, cfg: InputConfig, corpora: &Corpo
 
 /// Runs the evaluation and returns the report text. First restricts the
 /// process to `--threads` CPUs (before any engine loads); then the header,
-/// data and quality sections, and last the latency section: the peak
-/// resident memory after the quality passes and the latency passes, each on
-/// a freshly loaded engine.
+/// data and quality sections (own runtime: with the score log on, then the
+/// golden section), and last the latency section: the peak resident memory
+/// after the quality passes and the latency passes, each on a freshly loaded
+/// engine.
 pub fn run(o: &Options) -> anyhow::Result<String> {
     let cpus = latency::pin(o.threads)?;
     let data = data_dir(o)?;
     let assets = assets_dir(o)?;
-    let mut sections = vec![header_section(o), data_section(&data, &sample_path())?];
+    let data_section = data_section(&data, &sample_path())?;
     let corpora = Corpora::load(&data, o.subset, o.seed)?;
     let cfg = sweet_fcitx5::Settings::default().input;
-    {
-        eprintln!("fluentim-eval: loading the engine ({})", o.model.dir());
-        let mut engine = replay::load_engine(&assets, o.model)?;
-        sections.extend(quality_sections(&mut engine, cfg, &corpora)?);
-    }
+    let own = o.runtime == ScorerKind::Own;
+    let (header, quality, calls) = {
+        eprintln!("fluentim-eval: loading the engine ({}, {})", o.model.dir(), o.runtime.key());
+        let mut engine = replay::load_engine(&assets, o.model, o.runtime, o.runtime_options())?;
+        let header = match engine.kernel() {
+            Some(k) => header_section_with(o, k.label()),
+            None => header_section(o),
+        };
+        engine.set_score_log(own);
+        let quality = quality_sections_with(&mut engine, cfg, &corpora, own)?;
+        (header, quality, engine.take_score_log())
+    };
     let peak_mib = memory::peak_resident_mib()?;
+    let mut sections = vec![header, data_section];
+    sections.extend(quality);
+    if own {
+        eprintln!("fluentim-eval: re-scoring {} calls from a cold cache", calls.len());
+        let mut rt = fluentim_runtime::Runtime::load(&assets.join(o.model.dir()), o.runtime_options())
+            .context("cannot load the own runtime for the cold-prefill hash")?;
+        let cold = golden::rescore_cold(&mut rt, &calls);
+        sections.push(golden::section(&calls, &cold));
+    }
+    drop(calls);
     if o.latency_passes > 0 {
         let mut passes = Vec::with_capacity(o.latency_passes);
         for i in 0..o.latency_passes {
             eprintln!("fluentim-eval: latency pass {}/{}: loading a fresh engine", i + 1, o.latency_passes);
-            let mut engine = replay::load_engine(&assets, o.model)?;
+            let mut engine = replay::load_engine(&assets, o.model, o.runtime, o.runtime_options())?;
             passes.push(latency::pass(&mut engine, cfg, &corpora.lines)?);
         }
-        sections.push(latency::section(&cpus, &passes, peak_mib));
+        let threads = match o.runtime {
+            ScorerKind::SweetZenz => cpus.len().min(latency::ZENZ_POOL_CAP),
+            ScorerKind::Own => o.threads,
+        };
+        sections.push(latency::section_with_threads(threads, &cpus, &passes, peak_mib));
     }
     Ok(report::render(&sections))
 }

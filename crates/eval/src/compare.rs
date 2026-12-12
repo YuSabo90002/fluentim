@@ -2,32 +2,53 @@
 //! and compare the comparable parts.
 //!
 //! The comparable part of a report is every line after the header section up
-//! to the `== latency ==` line (or the end).
+//! to the `== latency ==` line (or the end). The rerun uses the scorer the
+//! header's `runtime:` line names; a header without one (every M004 report)
+//! means sweet-zenz.
 
 use anyhow::Context;
+use fluentim_rule::ScorerKind;
 
 use crate::cli::{self, Command, Options};
 
-/// The `args:` value of the report's header section.
-pub fn recorded_args(report: &str) -> anyhow::Result<&str> {
+/// The value of the header line `<key>: <value>`, if the header has one.
+fn header_value<'a>(report: &'a str, key: &str) -> anyhow::Result<Option<&'a str>> {
     let mut lines = report.lines();
     anyhow::ensure!(lines.next() == Some("== header =="), "the file is not a fluentim-eval report");
     for l in lines {
         if l.starts_with("== ") {
             break;
         }
-        if let Some(v) = l.strip_prefix("args: ") {
-            return Ok(v);
+        if let Some(v) = l.strip_prefix(key).and_then(|r| r.strip_prefix(": ")) {
+            return Ok(Some(v));
         }
     }
-    anyhow::bail!("the report header has no args line")
+    Ok(None)
 }
 
-/// The options to rerun `report` with: its recorded args, `data` and
-/// `assets` from the current command line, no latency pass.
+/// The `args:` value of the report's header section.
+pub fn recorded_args(report: &str) -> anyhow::Result<&str> {
+    header_value(report, "args")?.context("the report header has no args line")
+}
+
+/// The scorer the report's `runtime:` header line names; sweet-zenz when the
+/// header has no `runtime:` line.
+pub fn recorded_runtime(report: &str) -> anyhow::Result<ScorerKind> {
+    match header_value(report, "runtime")? {
+        None => Ok(ScorerKind::SweetZenz),
+        Some(v) => ScorerKind::parse(v).with_context(|| format!("the report header names an unknown runtime: {v}")),
+    }
+}
+
+/// The options to rerun `report` with: its recorded runtime and args, `data`
+/// and `assets` from the current command line, no latency pass.
 pub fn rerun_options(report: &str, current: &Options) -> anyhow::Result<Options> {
     let args = recorded_args(report)?;
-    let mut o = match cli::parse(args.split_whitespace().map(str::to_string)) {
+    let runtime = recorded_runtime(report)?;
+    let argv = ["--runtime".to_string(), runtime.key().to_string()]
+        .into_iter()
+        .chain(args.split_whitespace().map(str::to_string));
+    let mut o = match cli::parse(argv) {
         Ok(Command::Run(o)) => o,
         Ok(Command::Help) => anyhow::bail!("the recorded args ask for help: {args}"),
         Err(e) => anyhow::bail!("the recorded args are not valid: {e}"),
