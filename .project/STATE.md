@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: own-runtime
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -100,3 +100,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
 - 2026-12-12 — build — owner ruling 「1回・小さくする形で直す」 (「よく考えたら、これから使わんaarch64のためにはやくできないか検証するの無駄すぎるからなあ」): T004 speeds up x86_64 only (NEON untouched), aarch64 hash proven once at the end on a small subset, T003's qemu Verify no longer rerun at later landings; build plan repair
+- 2026-12-12 — plan — build plan repair requested
+- 2026-12-12 — plan — build recovery: {"base": "ee20c04ee85c41859e95b9aea7094a04b97aa43d", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-12 — plan — plan approved
