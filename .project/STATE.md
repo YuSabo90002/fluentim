@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: own-runtime
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -95,3 +95,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
 - 2026-12-12 — build — T003 latency question: owner ruling 「計画を直して測定は後で（推奨）」 — move latency runs after a speed-up step via build plan repair; T003 WIP preserved at refs/gsd-preserve/T003-wip; next-boundary ruling: drop aarch64 from the program target
+- 2026-12-12 — plan — build plan repair requested
+- 2026-12-12 — plan — build recovery: {"base": "330e321f998ebeefe7e445583d90c09d24d48f08", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-12 — plan — plan approved
