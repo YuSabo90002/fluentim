@@ -5,7 +5,7 @@ milestone: own-runtime
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -114,3 +114,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-13 — plan — build recovery: {"base": "13b50680eb0ccce14f7fc2c961cce186839cbd71", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
 - 2026-12-13 — plan — plan approved
 - 2026-12-13 — build — build started
+- 2026-12-13 — build — T004 int8 at 3.0/1.39 fails only hold rate by 0.02 pt (73.44% vs 73.42%; wrong-commit 6.86%, keystrokes 34.711 better): owner ruling 「意図を直しわずかな差を許す（推奨）」 — build intent corrections; WIP at refs/gsd-preserve/T004-wip3
