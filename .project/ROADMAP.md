@@ -12,18 +12,19 @@
      FRONTEND + LICENCE/DOCS, plus the conditional own-model milestone.
      LICENCE/DOCS is merged into the milestone that deletes the last
      sweet-derived file, as SYNTHESIS.md § Settled (Licence/provenance flip)
-     requires. Ids are roadmap-local (M001 first); the router binds git
-     branches separately (the first one is gsd-path/M004). -->
+     requires. Ids equal the bound git branch numbers (gsd-path/M004 is
+     M004); renumbered from roadmap-local M001–M008 by owner ruling
+     「番号を +3 して出荷を続ける」 (2026-12-12). -->
 
 ## Milestones
 
-### M001 — evaluation-baseline
+### M004 — evaluation-baseline
 
 Goal: One documented offline Nix command replays pinned public corpora through `InputMachine` and the current engine's `Judge` exactly as the IME does and prints a deterministic report, and the baseline measured on the current, untouched engine is committed.
 Depends on: []
 Surfaces: evaluation command
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/004-evaluation-baseline
 Integrated: null
 
 Scope: in
@@ -37,7 +38,7 @@ Scope: in
 
 Scope: out
 - Any behaviour change to sweet-engine, sweet-zenz, the judge or the frontend — the baseline measures the engine as shipped
-- Deleting `sweet-cli` — it depends on `ZenzReranker` and goes with sweet-zenz in M002
+- Deleting `sweet-cli` — it depends on `ZenzReranker` and goes with sweet-zenz in M005
 - aarch64 latency — measured on x86_64 only (user ruling "Nix の qemu で確かめる（推奨）")
 - The user's input log, network services, the zenz-v2.5 dataset or any tracked `*.jsonl` as evaluation data (charter veto)
 
@@ -57,10 +58,10 @@ Risks
 Open questions
 - None
 
-### M002 — own-runtime
+### M005 — own-runtime
 
 Goal: fluentim's own pure-Rust CPU GPT-2 runtime scores the pinned zenz-v3.1 weights deterministically on x86_64 and aarch64, becomes the default scorer at the current thresholds only after the evaluation shows it not worse with p95 not higher, and sweet-zenz, `sweet-zenz-pack` and `sweet-cli` are deleted.
-Depends on: [M001]
+Depends on: [M004]
 Surfaces: evaluation command, fcitx5 IME
 Status: pending
 Archive: null
@@ -77,7 +78,7 @@ Scope: in
 - Deleting sweet-zenz (including `ZenzReranker`, `generate`, the GGUF loader), `sweet-zenz-pack` and `sweet-cli` at switch-in
 
 Scope: out
-- Any change to the cut-off judgment statistic or thresholds beyond a recorded re-calibration forced by numeric change (M003)
+- Any change to the cut-off judgment statistic or thresholds beyond a recorded re-calibration forced by numeric change (M006)
 - candle, onnxruntime, llama.cpp, tract or any tensor/inference framework; GPU inference (charter veto, user ruling "入れる。使わない（推奨）")
 - Build-time converted or cached weight files, run-time cache files
 - Model generation, reranking and prediction paths (not carried over)
@@ -98,10 +99,10 @@ Risks
 Open questions
 - None
 
-### M003 — prefix-cutoff
+### M006 — prefix-cutoff
 
-Goal: The cut-off judgment is computed from the own runtime's calibrated prefix probability with right-context-depth thresholds and becomes default only when the replay shows it not worse than the margin judgment, with calibration data, method, parameters and curve committed; a negative measurement is recorded and activates M008.
-Depends on: [M002]
+Goal: The cut-off judgment is computed from the own runtime's calibrated prefix probability with right-context-depth thresholds and becomes default only when the replay shows it not worse than the margin judgment, with calibration data, method, parameters and curve committed; a negative measurement is recorded and activates M011.
+Depends on: [M005]
 Surfaces: evaluation command, fcitx5 IME
 Status: pending
 Archive: null
@@ -118,7 +119,7 @@ Scope: in
 
 Scope: out
 - Monte Carlo marginalisation over sampled reading continuations (cost forbidden by the CPU-only and latency vetoes)
-- Training a model or head (M008)
+- Training a model or head (M011)
 - Changes to the conversion-context prompt or the candidate source
 
 Success criteria
@@ -127,20 +128,20 @@ Success criteria
 3. The calibration data selection, script, fitted parameters and curve are committed, and rerunning the documented calibration command reproduces the committed parameters exactly (charter SC4).
 4. The replay reports zero flushes inside a multi-byte byte-fallback token.
 5. In the fcitx5 IME with the default configuration the calibrated cut-off judgment decides flushes, the alternative judgment is selectable by configuration, and the D-Bus harness passes.
-6. The repository records the outcome of the prefix-probability measurement, and when it is negative the record states that M008 is live.
+6. The repository records the outcome of the prefix-probability measurement, and when it is negative the record states that M011 is live.
 
 Risks
-- Prefix probability may not separate correct from wrong flushes better than the margin (unmeasured); that outcome makes M008 live
+- Prefix probability may not separate correct from wrong flushes better than the margin (unmeasured); that outcome makes M011 live
 - Mid-sentence prefixes are out of zenz-v3.1's training distribution; calibration must absorb it per depth
 - UD GSD text may overlap zenz training data, flattering absolute numbers (reported relatively)
 
 Open questions
 - None
 
-### M004 — own-composer-english
+### M007 — own-composer-english
 
 Goal: fluentim's own romaji composer and English/Japanese word-class handling, reading the third-party SCOWL list, replace sweet-engine's for `fluentim-input`, proven by identical readings and classes over every corpus keystroke stream.
-Depends on: [M001]
+Depends on: [M004]
 Surfaces: evaluation command, fcitx5 IME
 Status: pending
 Archive: null
@@ -155,7 +156,7 @@ Scope: in
 
 Scope: out
 - The user romaji table (`read_romaji_table`, `set_rules`) — never wired into fluentim, not carried over
-- sweet-engine's internal composer copy used by its `build.rs` and lattice — removed with the engine in M007
+- sweet-engine's internal composer copy used by its `build.rs` and lattice — removed with the engine in M010
 - Rebuilding or curating the SCOWL data (charter veto)
 
 Success criteria
@@ -171,10 +172,10 @@ Risks
 Open questions
 - None
 
-### M005 — own-dictionary
+### M008 — own-dictionary
 
 Goal: fluentim's own dictionary compiler and reader, built from Mozc OSS and SudachiDict raw v1 as-is through a documented POS/cost mapping, replace `sweet-dictc` and the `SWDICT01` reader, proven by lookup equality, and the old compiler and Nix dictc step are deleted.
-Depends on: [M001]
+Depends on: [M004]
 Surfaces: evaluation command, fcitx5 IME
 Status: pending
 Archive: null
@@ -182,14 +183,14 @@ Integrated: null
 
 Scope: in
 - An own compiler reading Mozc `id.def`, `connection_single_column.txt`, `dictionary00-09.txt` and SudachiDict raw v1 `*_lex.csv` through a documented POS/cost mapping layer
-- An own mmap layout (`fst` reading map, fixed-size entries, string pool, connection matrix) with an own common-prefix walk, serving the existing converter until M006
+- An own mmap layout (`fst` reading map, fixed-size entries, string pool, connection matrix) with an own common-prefix walk, serving the existing converter until M009
 - A lookup-equality report over every reading against today's `SWDICT01` content
 - Dropping the sweet-authored dictionary tables (`compounds.tsv`, `cost_adjustments.tsv`, `vrchat.tsv`, `tech_terms.tsv`, `net_slang.tsv`) where the replaced parts read them, with their entries listed and evaluation effect reported
 - The addon's dictionary probe using the own reader; `sweet-dictc` and the Nix dictc step deleted; the SudachiDict "Changes" statement rewritten for the own compiler
 
 Scope: out
 - Curation or rebuilding of Mozc or SudachiDict data (charter veto)
-- The candidate generator, lattice and segmentation rules (M006)
+- The candidate generator, lattice and segmentation rules (M009)
 - crawdad or LOUDS layouts (SYNTHESIS.md § Dictionary structure and compiler)
 
 Success criteria
@@ -206,10 +207,10 @@ Risks
 Open questions
 - None
 
-### M006 — own-candidates
+### M009 — own-candidates
 
 Goal: fluentim's own Viterbi n-best lattice over Mozc connection costs, with bunsetsu boundaries from Mozc `segmenter.def`/`boundary.def` and own number, width, spelling and katakana handling, replaces sweet-engine's converter as the candidate source and becomes default only when the evaluation shows it not worse.
-Depends on: [M003, M004, M005]
+Depends on: [M006, M007, M008]
 Surfaces: evaluation command, fcitx5 IME
 Status: pending
 Archive: null
@@ -220,14 +221,14 @@ Scope: in
 - Segment boundaries from Mozc's published rule files replacing the hand-coded PosClass rules
 - Each live extra of today's lattice (number readings to kanji or Arabic digits, counters, romaji-spelled English, long-vowel variants, katakana forms, hiragana insertion, width handling, context bonus and penalty heuristics) rewritten or explicitly dropped with its measured effect
 - `fluentim-rule` stops importing `sweet_engine::{Conversion, Converter, Dictionary}`; the old converter selectable until the new one passes
-- Recalibrating the cut-off judgment after the segmentation change with the committed M003 method
+- Recalibrating the cut-off judgment after the segmentation change with the committed M006 method
 - Removing `eval/everyday.tsv`, `eval/newwords.tsv` and `emoji.tsv` from every fluentim read path (user ruling "すべて捨て、影響を評価で示す（推奨）")
 
 Scope: out
 - Model generation as the sole candidate source (SYNTHESIS.md § Candidate source)
 - A Zenzai-style verifier adding rivals — a later, separately measured step outside this charter's required scope
 - Learning, user dictionaries, prediction and `special.rs` (not carried over)
-- Moving `paths` and deleting the sweet-engine crate (M007)
+- Moving `paths` and deleting the sweet-engine crate (M010)
 
 Success criteria
 1. The evaluation command reports per-category deltas (numbers, English spellings, katakana, long vowels) on the Mozc regression TSVs and AJIMEE-Bench, and its comparison against the baseline on the same machine shows the default candidates with wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher.
@@ -239,15 +240,15 @@ Success criteria
 Risks
 - `segmenter.def` boundaries change segmentation and so the cut-off rival sets; uncaught, this raises wrong commits
 - Hidden lattice heuristics may carry more accuracy than the public evaluation corpora exercise
-- Largest replacement of the program; if it cannot reach "not worse", the old converter stays default and sweet-engine cannot be deleted in M007
+- Largest replacement of the program; if it cannot reach "not worse", the old converter stays default and sweet-engine cannot be deleted in M010
 
 Open questions
 - None
 
-### M007 — frontend-licence-flip
+### M010 — frontend-licence-flip
 
 Goal: The fcitx5 addon, C ABI, crate names and environment variables carry no sweet-ime naming, `paths` lives in a fluentim crate, sweet-engine is deleted, and LICENSE, installed notices, provenance/Nix-output/privacy checks and docs are updated so no sweet-ime code or notice remains.
-Depends on: [M002, M006]
+Depends on: [M005, M009]
 Surfaces: fcitx5 IME, installed package, evaluation command
 Status: pending
 Archive: null
@@ -266,7 +267,7 @@ Scope: out
 
 Success criteria
 1. The charter SC1 `git grep` for sweet-ime identifiers prints only lines in README.md's history section, and the workspace has no sweet-derived crate, file, symbol, C ABI name or environment variable.
-2. The evaluation command's non-latency output on the same machine is identical to M006's default, and its comparison against the recorded baseline shows wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher (charter SC3).
+2. The evaluation command's non-latency output on the same machine is identical to M009's default, and its comparison against the recorded baseline shows wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher (charter SC3).
 3. In the fcitx5 IME installed from the renamed Nix package, the addon loads, converts and commits, and the D-Bus harness passes with the renamed environment variable.
 4. The installed package contains no `licenses/sweet-ime.txt` and keeps the Mozc, SudachiDict, zenz CC BY-SA 4.0 and SCOWL notices; the rewritten provenance, Nix output and privacy checks pass.
 5. The flake builds for x86_64-linux and aarch64-linux with CPU only and no external inference library (charter SC5).
@@ -279,10 +280,10 @@ Risks
 Open questions
 - None
 
-### M008 — cutoff-model-training
+### M011 — cutoff-model-training
 
-Goal: Live only if M003 records that zenz-v3.1 prefix probability cannot improve the cut-off judgment: a small model or head specialised for the cut-off judgment, trained on public corpora and run by the own runtime, becomes default when the evaluation shows it better than M003's default and not worse elsewhere.
-Depends on: [M003]
+Goal: Live only if M006 records that zenz-v3.1 prefix probability cannot improve the cut-off judgment: a small model or head specialised for the cut-off judgment, trained on public corpora and run by the own runtime, becomes default when the evaluation shows it better than M006's default and not worse elsewhere.
+Depends on: [M006]
 Surfaces: evaluation command, fcitx5 IME
 Status: pending
 Archive: null
@@ -291,16 +292,16 @@ Integrated: null
 Scope: in
 - A reproducible offline training pipeline on pinned public corpora, excluding the evaluation test split
 - Running the trained model or head in the own CPU runtime with the same determinism guarantees
-- Calibration by the committed M003 method and a switch behind the configuration seam
+- Calibration by the committed M006 method and a switch behind the configuration seam
 - Licence and attribution of the trained weights and their training data, installed with the package
 
 Scope: out
 - The user's input log, network services or learning from the user as training data (charter veto)
 - GPU inference or external inference libraries at run time (charter veto)
-- Building this milestone at all when M003 records a positive result — the entry is then abandoned at a milestone boundary by user ruling
+- Building this milestone at all when M006 records a positive result — the entry is then abandoned at a milestone boundary by user ruling
 
 Success criteria
-1. The evaluation command shows the trained judgment's risk-coverage curve better than M003's default on the UD GSD test split, with wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher against the baseline on the same machine.
+1. The evaluation command shows the trained judgment's risk-coverage curve better than M006's default on the UD GSD test split, with wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher against the baseline on the same machine.
 2. The training command, data pins, fitted calibration and the trained weights' SHA-256, licence and attribution are committed, and the evaluation command's golden score-dump hash is identical on x86_64 and under qemu-aarch64.
 3. In the fcitx5 IME with the default configuration the trained judgment decides flushes, and the D-Bus harness, privacy and provenance checks pass.
 

@@ -2,14 +2,14 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: evaluation-baseline
-phase: ship
+phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: done
 branch: gsd-path/M004
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: null
+archive: .project/archive/004-evaluation-baseline
 integration_default: direct
 integration: direct
 integration_source: default
@@ -84,3 +84,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-11 — plan — plan approved
 - 2026-12-11 — build — build started
 - 2026-12-12 — ship — build done; final review pending
+- 2026-12-12 — ship — final gate passed; shipping approval pending
+- 2026-12-12 — ship — owner ruling 「番号を +3 して出荷を続ける」: ROADMAP ids renumbered M001–M008 → M004–M011 to match bound branch numbers
+- 2026-12-12 — shipped — archive preflight passed; shipment recorded
