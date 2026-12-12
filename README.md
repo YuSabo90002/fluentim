@@ -155,6 +155,10 @@ rm -r ~/.local/state/fluentim/log                     # 置き場ごと消す
 
 作者の機で記録・記録しない場面・`log = off` を確かめる手順は、[確認手順書の「入力ログ」の節](docs/walkthrough.md#入力ログ)にあります。
 
+## 評価
+
+変換と暗黙確定の判定は、オフラインの評価コマンド `nix run .#eval` で、固定した公開コーパス（UD Japanese GSD・AJIMEE-Bench・Mozc の回帰テスト・ITA コーパス）を使って測れます。コマンド・報告の読み方・基準との比べ方・評価データの出典とライセンスは[評価コマンドの説明（docs/evaluation.md）](docs/evaluation.md)にあります。
+
 ## 出典とライセンス
 
 fluentim 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流の著作権表示を残しています。
@@ -189,6 +193,10 @@ fluentim 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流
 - ライセンス: CC BY-SA 4.0。モデルは変更せずに入れています。`share/fluentim/licenses/zenz.txt` に入れています。
 - small のモデル: <https://huggingface.co/Miwa-Keita/zenz-v3.1-small>、rev `344612e331bf3ba752a9bfef6633c93c6b933ebb`
 - small の作者・ライセンス: xsmall と同じ（Miwa Keita、CC BY-SA 4.0）。モデルは変更せずに入れています。`share/fluentim/licenses/zenz-small.txt` に入れています。
+
+### 評価データ
+
+評価コマンドが使う UD Japanese GSD（CC BY-SA 4.0）・AJIMEE-Bench（CC BY-SA 3.0）・Mozc の回帰テストの TSV（BSD-3）・ITA コーパス（Unlicense）の出典・コミット・ライセンスは [docs/evaluation.md](docs/evaluation.md) の「データの出典とライセンス」にあります。リポジトリに入れているのは、UD Japanese GSD から作った標本 `eval/ud-gsd-reading-sample.tsv`（CC BY-SA 4.0、先頭に出典と変更を記載）だけです。
 
 ### 辞書とモデルの扱い
 

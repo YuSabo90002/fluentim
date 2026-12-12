@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: pending-display-brackets
+milestone: evaluation-baseline
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M003
+branch: gsd-path/M004
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/003-pending-display-brackets
+archive: .project/archive/004-evaluation-baseline
 integration_default: direct
 integration: direct
 integration_source: default
@@ -61,3 +61,29 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-05 — ship — build done; final review pending
 - 2026-12-05 — ship — final gate passed; shipping approval pending
 - 2026-12-05 — shipped — archive preflight passed; shipment recorded
+- 2026-12-05 — inspect — next milestone bound: gsd-path/M004 at base 256218083dbd0e742203af78133dd744c91d9b61; previous M003 archive .project/archive/003-pending-display-brackets, ship e49daf9, integration 2562180
+- 2026-12-05 — inspect — inspection artifacts passed
+- 2026-12-05 — define — definition started
+- 2026-12-11 — define — program charter approved
+- 2026-12-11 — research — research started
+- 2026-12-11 — research — research complete: .project/research/RESEARCH.md; dispatched domain, stack, pitfalls, similar, capability-map; skipped none; 5 questions
+- 2026-12-11 — decide — decision synthesis started
+- 2026-12-11 — decide — program synthesis validated: .project/SYNTHESIS.md (18 decisions, 4 user rulings)
+- 2026-12-11 — roadmap — roadmap started
+- 2026-12-11 — roadmap — program roadmap approved
+- 2026-12-11 — define — definition started
+- 2026-12-11 — define — milestone intent approved
+- 2026-12-11 — plan — planning started
+- 2026-12-11 — plan — plan approved
+- 2026-12-11 — build — build started
+- 2026-12-11 — build — build blocked: owner ruling "待ち時間の節へ移す" moves resident memory out of the byte-identical sections (INTENT SC1 correction needed)
+- 2026-12-11 — define — build intent corrections requested
+- 2026-12-11 — define — build recovery: {"base": "322afabc4e570c6f103ca91044cc29a22f8c2c4f", "branch": "gsd-path/M004", "kind": "define", "source": "build"}
+- 2026-12-11 — define — milestone intent approved
+- 2026-12-11 — plan — planning started
+- 2026-12-11 — plan — plan approved
+- 2026-12-11 — build — build started
+- 2026-12-12 — ship — build done; final review pending
+- 2026-12-12 — ship — final gate passed; shipping approval pending
+- 2026-12-12 — ship — owner ruling 「番号を +3 して出荷を続ける」: ROADMAP ids renumbered M001–M008 → M004–M011 to match bound branch numbers
+- 2026-12-12 — shipped — archive preflight passed; shipment recorded
