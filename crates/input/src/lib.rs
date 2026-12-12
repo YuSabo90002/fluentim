@@ -211,7 +211,7 @@ use fluentim_rule::{
 use sweet_engine::romaji::Composer;
 
 /// What the Space key inserts into the preedit and the reading. Full width, the form
-/// sweet-zenz's prompt uses for a space.
+/// the conversion prompt uses for a space.
 pub const SPACE: char = '\u{3000}';
 
 /// Longest preedit text in bytes; see the module notes.
@@ -222,8 +222,8 @@ pub const PENDING_OPEN: char = '\u{3014}';
 /// Closes a run of held or not yet judged parts in the preedit (display only).
 pub const PENDING_CLOSE: char = '\u{3015}';
 
-/// Longest left context kept from the commit log, in characters (sweet-zenz cuts it to
-/// 40 itself).
+/// Longest left context kept from the commit log, in characters (the conversion prompt
+/// cuts it to 40 itself).
 const LEFT_CONTEXT_CHARS: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1120,7 +1120,8 @@ impl InputMachine {
         };
         // Punctuation at the head of the reading has no preceding segment
         // in the preedit and flushes without waiting for the next segment.
-        if lead > 0 {
+        // A length-bound judgment flushes nothing implicitly.
+        if lead > 0 && !judged.length_bound {
             self.flush_prefix(lead, FlushTrigger::Punct);
         }
         if k > 0 {

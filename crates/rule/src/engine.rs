@@ -1,11 +1,23 @@
 //! Conversion call layer: `Converter::convert` proposes whole-reading candidates,
-//! `Zenz::score` scores them, and each segment gets its top surface and confidence
+//! the scorer scores them, and each segment gets its top surface and confidence
 //! (SYNTHESIS § 決定済み表記の保持, § 文節ごとの確信度の出し方, § 使う API の範囲).
 //!
 //! Only `Dictionary::open`, `Converter::new`, `configure(false, false)`,
-//! `set_english_words(false, false)`, `convert`, `segment_candidates`,
-//! `Dictionary::lookup` and `Zenz::load`/`prompt`/`score` are called. The model is one
-//! `Zenz` instance scored serially in a fixed order.
+//! `set_english_words(false, false)`, `convert`, `segment_candidates` and
+//! `Dictionary::lookup` are called on the dictionary side. The scorer is one of two
+//! backends ([`ScorerKind`]): sweet-zenz (`Zenz::load`/`prompt`/`score`) or fluentim's
+//! own runtime (`fluentim_runtime::Runtime::load`/`score` and `fluentim_runtime::prompt`,
+//! with [`Family::Context`] for the full, truncated and detect prompts and
+//! [`Family::Homophone`] for the context-free homophone prompts). The model is one
+//! instance scored serially in a fixed order.
+//!
+//! Length bound: when a scoring returns [`Scored::TooLong`] (own runtime only), the
+//! judgment stops scoring and returns the draft conversion's segmentation with
+//! [`Response::length_bound`] set; [`crate::hold_reasons`] then holds every segment.
+//!
+//! The scoring memo, the segment candidates and the homophone gaps are kept in
+//! least-recently-used maps capped by [`MEMO_CAP`], [`SEGMENT_CANDS_CAP`] and
+//! [`HOMOPHONE_CAP`]; an evicted entry is recomputed to the same value.
 //!
 //! Order of the scoring calls in one `judge`: the full reading (two `score` calls on
 //! the same prompt: the filtered n-best to fix the zenz top, then the n-best plus the
@@ -15,10 +27,12 @@
 //! unconstrained `detect` scoring.
 
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
+use fluentim_runtime::{Family, Kernel, Runtime, Scored};
 use sweet_engine::{Conversion, Converter, Dictionary};
 use sweet_zenz::Zenz;
 
@@ -76,6 +90,103 @@ pub struct Response {
     pub surviving_candidates: usize,
     pub memo: bool,
     pub elapsed: Duration,
+    /// True when a scoring of this judgment returned [`Scored::TooLong`]: the segments
+    /// follow the draft conversion and their margins and gaps are not judged.
+    pub length_bound: bool,
+}
+
+/// Which scorer an [`Engine`] uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScorerKind {
+    /// The sweet-zenz scorer (`sweet_zenz::Zenz`).
+    SweetZenz,
+    /// fluentim's own runtime (`fluentim_runtime::Runtime`).
+    Own,
+}
+
+impl ScorerKind {
+    /// The scorer [`Engine::load`] uses.
+    pub const DEFAULT: ScorerKind = ScorerKind::SweetZenz;
+
+    /// `sweet-zenz` or `own`.
+    pub fn key(self) -> &'static str {
+        match self {
+            ScorerKind::SweetZenz => "sweet-zenz",
+            ScorerKind::Own => "own",
+        }
+    }
+
+    /// The scorer whose [`key`](Self::key) is `s`.
+    pub fn parse(s: &str) -> Option<ScorerKind> {
+        match s {
+            "sweet-zenz" => Some(ScorerKind::SweetZenz),
+            "own" => Some(ScorerKind::Own),
+            _ => None,
+        }
+    }
+}
+
+/// One scorer call actually made (see [`Engine::set_score_log`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScoreCall {
+    pub family: Family,
+    pub prompt: String,
+    pub candidates: Vec<String>,
+    pub scored: Scored,
+}
+
+/// Most scorings the memo keeps.
+pub const MEMO_CAP: usize = 4096;
+/// Most readings whose segment candidates are kept.
+pub const SEGMENT_CANDS_CAP: usize = 4096;
+/// Most readings whose homophone gap is kept.
+pub const HOMOPHONE_CAP: usize = 4096;
+
+/// A map keeping at most `cap` entries; inserting into a full map evicts the least
+/// recently used entry (looked up or inserted longest ago).
+struct Lru<K, V> {
+    cap: usize,
+    clock: u64,
+    map: HashMap<K, (V, u64)>,
+}
+
+impl<K: Hash + Eq + Clone, V> Lru<K, V> {
+    fn new(cap: usize) -> Lru<K, V> {
+        Lru { cap: cap.max(1), clock: 0, map: HashMap::new() }
+    }
+
+    fn get<Q>(&mut self, k: &Q) -> Option<&V>
+    where
+        K: std::borrow::Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
+        self.clock += 1;
+        let clock = self.clock;
+        self.map.get_mut(k).map(|e| {
+            e.1 = clock;
+            &e.0
+        })
+    }
+
+    fn insert(&mut self, k: K, v: V) {
+        self.clock += 1;
+        if !self.map.contains_key(&k) && self.map.len() >= self.cap {
+            let oldest = self.map.iter().min_by_key(|(_, e)| e.1).map(|(k, _)| k.clone());
+            if let Some(old) = oldest {
+                self.map.remove(&old);
+            }
+        }
+        self.map.insert(k, (v, self.clock));
+    }
+
+    fn clear(&mut self) {
+        self.map.clear();
+    }
+}
+
+enum Backend {
+    SweetZenz(Zenz),
+    Own(Runtime),
 }
 
 pub trait Judge {
@@ -139,35 +250,88 @@ struct Decision {
 
 pub struct Engine {
     converter: Converter,
-    zenz: Zenz,
+    backend: Backend,
     opts: EngineOptions,
     memo_on: bool,
-    memo: HashMap<(String, Vec<String>), Vec<f32>>,
-    segment_cands: HashMap<String, Vec<String>>,
-    homophone: HashMap<String, f64>,
+    memo: Lru<(String, Vec<String>), Scored>,
+    segment_cands: Lru<String, Vec<String>>,
+    homophone: Lru<String, f64>,
     stats: EngineStats,
+    score_log: Option<Vec<ScoreCall>>,
+    /// Set when a scoring of the current judgment returned [`Scored::TooLong`].
+    too_long: bool,
 }
 
 impl Engine {
     /// Opens the system dictionary at `dict` and the zenz model at `model` (a Hugging
-    /// Face style directory or a `.swz` file). The caller finds the assets; this crate
-    /// does not search for them.
+    /// Face style directory or a `.swz` file) with the [`ScorerKind::DEFAULT`] scorer.
+    /// The caller finds the assets; this crate does not search for them.
     pub fn load(dict: &Path, model: &Path, opts: EngineOptions) -> anyhow::Result<Engine> {
+        Engine::load_with(dict, model, opts, ScorerKind::DEFAULT, fluentim_runtime::Options::default())
+    }
+
+    /// [`Engine::load`] with the scorer `scorer`. `runtime` sets up the own runtime
+    /// (`model` must then be a Hugging Face style directory); it is ignored for
+    /// [`ScorerKind::SweetZenz`].
+    pub fn load_with(
+        dict: &Path,
+        model: &Path,
+        opts: EngineOptions,
+        scorer: ScorerKind,
+        runtime: fluentim_runtime::Options,
+    ) -> anyhow::Result<Engine> {
         let d = Dictionary::open(dict).with_context(|| format!("system.dict を開けません: {}", dict.display()))?;
         let converter = Converter::new(d);
         converter.configure(false, false);
         converter.set_english_words(false, false);
-        let zenz = Zenz::load(model).with_context(|| format!("zenz モデルを読めません: {}", model.display()))?;
+        let backend = match scorer {
+            ScorerKind::SweetZenz => Backend::SweetZenz(
+                Zenz::load(model).with_context(|| format!("zenz モデルを読めません: {}", model.display()))?,
+            ),
+            ScorerKind::Own => Backend::Own(
+                Runtime::load(model, runtime).with_context(|| format!("zenz モデルを読めません: {}", model.display()))?,
+            ),
+        };
         Ok(Engine {
             converter,
-            zenz,
+            backend,
             opts: EngineOptions { nbest: opts.nbest.max(1), segment_k: opts.segment_k },
             memo_on: false,
-            memo: HashMap::new(),
-            segment_cands: HashMap::new(),
-            homophone: HashMap::new(),
+            memo: Lru::new(MEMO_CAP),
+            segment_cands: Lru::new(SEGMENT_CANDS_CAP),
+            homophone: Lru::new(HOMOPHONE_CAP),
             stats: EngineStats::default(),
+            score_log: None,
+            too_long: false,
         })
+    }
+
+    /// The scorer in use.
+    pub fn scorer(&self) -> ScorerKind {
+        match self.backend {
+            Backend::SweetZenz(_) => ScorerKind::SweetZenz,
+            Backend::Own(_) => ScorerKind::Own,
+        }
+    }
+
+    /// The own runtime's kernel; `None` for sweet-zenz.
+    pub fn kernel(&self) -> Option<Kernel> {
+        match &self.backend {
+            Backend::SweetZenz(_) => None,
+            Backend::Own(rt) => Some(rt.kernel()),
+        }
+    }
+
+    /// Turns the score log on or off (off by default). While on, every scorer call
+    /// actually made (memo hits excluded) is recorded in call order. Turning it off
+    /// clears it.
+    pub fn set_score_log(&mut self, on: bool) {
+        self.score_log = if on { Some(self.score_log.take().unwrap_or_default()) } else { None };
+    }
+
+    /// The recorded scorer calls, in call order; the log is emptied.
+    pub fn take_score_log(&mut self) -> Vec<ScoreCall> {
+        self.score_log.as_mut().map(std::mem::take).unwrap_or_default()
     }
 
     /// Turns the scoring memo on or off. The memo caches scores by (prompt, candidate
@@ -191,21 +355,57 @@ impl Engine {
         self.opts
     }
 
-    fn score(&mut self, prompt: &str, cands: &[String]) -> Vec<f64> {
-        if self.memo_on {
-            let key = (prompt.to_string(), cands.to_vec());
-            if let Some(v) = self.memo.get(&key) {
-                self.stats.memo_hits += 1;
-                return v.iter().map(|&x| f64::from(x)).collect();
-            }
-            let v = self.zenz.score(prompt, cands);
-            self.stats.score_calls += 1;
-            let out = v.iter().map(|&x| f64::from(x)).collect();
-            self.memo.insert(key, v);
-            return out;
+    /// The conversion prompt of the scorer in use.
+    fn prompt(&self, reading: &str, left_context: &str) -> String {
+        match self.backend {
+            Backend::SweetZenz(_) => Zenz::prompt(reading, left_context),
+            Backend::Own(_) => fluentim_runtime::prompt(reading, left_context),
         }
+    }
+
+    /// Scores `cands` after `prompt`. A [`Scored::TooLong`] sets the judgment's length
+    /// bound and gives zeros (the values are not used).
+    fn score(&mut self, family: Family, prompt: &str, cands: &[String]) -> Vec<f64> {
+        let scored = if self.memo_on {
+            let key = (prompt.to_string(), cands.to_vec());
+            match self.memo.get(&key) {
+                Some(v) => {
+                    self.stats.memo_hits += 1;
+                    v.clone()
+                }
+                None => {
+                    let v = self.call_scorer(family, prompt, cands);
+                    self.memo.insert(key, v.clone());
+                    v
+                }
+            }
+        } else {
+            self.call_scorer(family, prompt, cands)
+        };
+        match scored {
+            Scored::Scores(v) => v.iter().map(|&x| f64::from(x)).collect(),
+            Scored::TooLong { .. } => {
+                self.too_long = true;
+                vec![0.0; cands.len()]
+            }
+        }
+    }
+
+    fn call_scorer(&mut self, family: Family, prompt: &str, cands: &[String]) -> Scored {
         self.stats.score_calls += 1;
-        self.zenz.score(prompt, cands).iter().map(|&x| f64::from(x)).collect()
+        let scored = match &mut self.backend {
+            Backend::SweetZenz(z) => Scored::Scores(z.score(prompt, cands)),
+            Backend::Own(rt) => rt.score(family, prompt, cands),
+        };
+        if let Some(log) = &mut self.score_log {
+            log.push(ScoreCall {
+                family,
+                prompt: prompt.to_string(),
+                candidates: cands.to_vec(),
+                scored: scored.clone(),
+            });
+        }
+        scored
     }
 
     fn segment_candidates(&mut self, reading: &str) -> Vec<String> {
@@ -275,7 +475,7 @@ impl Engine {
         if constrained.fallback_used {
             self.stats.fallbacks += 1;
         }
-        let prompt = Zenz::prompt(reading, left_context);
+        let prompt = self.prompt(reading, left_context);
 
         let mut first = constrained.cands;
         if !spellings.is_empty() {
@@ -283,7 +483,7 @@ impl Engine {
             first = logic::union_dedup(first, extra);
         }
         let surfaces: Vec<String> = first.iter().map(Cand::surface).collect();
-        let s1 = self.score(&prompt, &surfaces);
+        let s1 = self.score(Family::Context, &prompt, &surfaces);
         let top1 = logic::pick_top_cands(&first, &s1).unwrap_or(0);
 
         let mask = logic::decided_mask(&first[top1].segs, decided);
@@ -298,7 +498,7 @@ impl Engine {
         let inserted = logic::insertions(&first[top1], &targets, &alts, self.opts.nbest);
         let cands = logic::union_dedup(first, inserted);
         let surfaces: Vec<String> = cands.iter().map(Cand::surface).collect();
-        let scores = self.score(&prompt, &surfaces);
+        let scores = self.score(Family::Context, &prompt, &surfaces);
         let top = logic::pick_top_cands(&cands, &scores).unwrap_or(0);
         Decision {
             cands,
@@ -310,7 +510,8 @@ impl Engine {
         }
     }
 
-    /// Homophone gap of a segment reading scored alone (no left context), memoized per reading.
+    /// Homophone gap of a segment reading scored alone (no left context), memoized per
+    /// reading (a length-bound scoring is not memoized).
     fn homophone_gap(&mut self, reading: &str) -> f64 {
         if let Some(&g) = self.homophone.get(reading) {
             return g;
@@ -319,11 +520,53 @@ impl Engine {
         let g = if alts.len() < 2 {
             f64::INFINITY
         } else {
-            let scores = self.score(&Zenz::prompt(reading, ""), &alts);
+            let was = std::mem::replace(&mut self.too_long, false);
+            let prompt = self.prompt(reading, "");
+            let scores = self.score(Family::Homophone, &prompt, &alts);
+            let bound = self.too_long;
+            self.too_long |= was;
+            if bound {
+                return f64::INFINITY;
+            }
             logic::homophone_gap(&alts, &scores)
         };
         self.homophone.insert(reading.to_string(), g);
         g
+    }
+
+    /// The response of a length-bound judgment: the draft conversion's segmentation
+    /// (decided spans in their decided surfaces), nothing judged.
+    fn bound_response(&self, reading: &str, full: &Decision, decided: &[SpanCandidate], t0: Instant) -> Response {
+        let layout = logic::replace_decided(&full.draft, decided, reading);
+        let segments = layout
+            .segs
+            .iter()
+            .zip(&layout.words)
+            .map(|(seg, words)| {
+                let seg_reading = reading[seg.start..seg.end].to_string();
+                SegmentView {
+                    start: seg.start,
+                    end: seg.end,
+                    unknown: self.unknown(words, &seg_reading),
+                    reading: seg_reading,
+                    surface: seg.surface.clone(),
+                    margin: 0.0,
+                    agree: false,
+                    homophone_gap: f64::INFINITY,
+                    candidates: logic::overlapping(&full.cands, seg.start, seg.end),
+                    unconstrained_differs: None,
+                }
+            })
+            .collect();
+        Response {
+            segments,
+            draft: full.draft.segs.clone(),
+            fallback_used: full.fallback_used,
+            surviving_candidates: full.surviving,
+            memo: self.memo_on,
+            elapsed: t0.elapsed(),
+            length_bound: true,
+        }
     }
 
     /// True when some word reading of the segment has no dictionary headword.
@@ -360,6 +603,7 @@ impl Engine {
     /// candidates; empty `spellings` is exactly `judge`.
     fn judge_with(&mut self, req: &Request<'_>, spellings: &[SpanCandidate]) -> anyhow::Result<Response> {
         let t0 = Instant::now();
+        self.too_long = false;
         let reading = req.reading;
         if let Some(c) = req.cut {
             logic::check_cut(reading, c)?;
@@ -375,6 +619,7 @@ impl Engine {
                 surviving_candidates: 0,
                 memo: self.memo_on,
                 elapsed: t0.elapsed(),
+                length_bound: false,
             });
         }
         let (boundaries, decided) = logic::fixed_layout(req.fixed, reading)?;
@@ -382,6 +627,9 @@ impl Engine {
 
         // Full reading first: its zenz top fixes the segments and so the cuts.
         let full = self.decide(req.left_context, reading, &boundaries, &decided, &spellings);
+        if self.too_long {
+            return Ok(self.bound_response(reading, &full, &decided, t0));
+        }
         let top = full.cands[full.top].clone();
         let mask = logic::decided_mask(&top.segs, &decided);
         let judged: Vec<bool> = mask.iter().map(|d| !d).collect();
@@ -413,6 +661,9 @@ impl Engine {
                 source[i] = (Some(k), j);
             }
             decisions.push(dec);
+        }
+        if self.too_long {
+            return Ok(self.bound_response(reading, &full, &decided, t0));
         }
 
         let mut segments = Vec::with_capacity(top.segs.len());
@@ -458,13 +709,20 @@ impl Engine {
         for s in &mut segments {
             s.homophone_gap = self.homophone_gap(&s.reading);
         }
+        if self.too_long {
+            return Ok(self.bound_response(reading, &full, &decided, t0));
+        }
         let elapsed = t0.elapsed();
 
         if req.detect {
             let t1 = Instant::now();
             let nbest = self.convert(reading, &[], self.opts.nbest);
             let surfaces: Vec<String> = nbest.iter().map(Cand::surface).collect();
-            let scores = self.score(&Zenz::prompt(reading, req.left_context), &surfaces);
+            let prompt = self.prompt(reading, req.left_context);
+            let scores = self.score(Family::Context, &prompt, &surfaces);
+            if self.too_long {
+                return Ok(self.bound_response(reading, &full, &decided, t0));
+            }
             let utop = &nbest[logic::pick_top_cands(&nbest, &scores).unwrap_or(0)];
             for s in &mut segments {
                 let mine = SpanCandidate { start: s.start, end: s.end, surface: s.surface.clone() };
@@ -480,6 +738,7 @@ impl Engine {
             surviving_candidates: full.surviving,
             memo: self.memo_on,
             elapsed,
+            length_bound: false,
         })
     }
 }

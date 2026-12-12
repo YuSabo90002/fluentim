@@ -1,7 +1,8 @@
 //! fluentim-rule: the judgment layer and the core of the implicit-commit rule.
 //!
 //! - [`engine`] judges a reading with the system dictionary and the zenz model
-//!   ([`Engine::load`] takes the dictionary and model paths).
+//!   ([`Engine::load`] takes the dictionary and model paths; [`Engine::load_with`]
+//!   also picks the scorer, sweet-zenz or the own runtime, through [`ScorerKind`]).
 //! - [`logic`] holds the pure helpers of the judgment.
 //! - [`rule`] is the decision-condition section and the left-to-right flush loop,
 //!   plus `PERIODS` and `COMMAS`. The number of decided-input segments to the right
@@ -32,7 +33,10 @@ pub mod rule;
 pub mod stable;
 pub mod values;
 
-pub use engine::{Engine, EngineOptions, EngineStats, FixedSpan, Judge, Request, Response, SegmentView, SpanCandidate};
+pub use engine::{
+    Engine, EngineOptions, EngineStats, FixedSpan, HOMOPHONE_CAP, Judge, MEMO_CAP, Request, Response, SEGMENT_CANDS_CAP,
+    ScoreCall, ScorerKind, SegmentView, SpanCandidate,
+};
 pub use rule::{
     COMMAS, Conditions, Counting, HoldReason, PERIODS, RuleConfig, flush_count, hold_reasons, is_period, right_counts,
 };

@@ -11,6 +11,7 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 sweet-engine = { path = "../engine" }
 fluentim-rule = { path = "../rule" }
+fluentim-runtime = { path = "../runtime" }
 fluentim-input = { path = "../input" }
 fluentim-log = { path = "../log" }
 

@@ -74,6 +74,7 @@ impl Judge for TableJudge {
             surviving_candidates: 1,
             memo: false,
             elapsed: Duration::ZERO,
+            length_bound: false,
         })
     }
 

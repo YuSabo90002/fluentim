@@ -41,6 +41,7 @@ impl Judge for Plain {
             surviving_candidates: 1,
             memo: false,
             elapsed: Duration::from_millis(3),
+            length_bound: false,
         })
     }
 

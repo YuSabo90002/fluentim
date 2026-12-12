@@ -3,9 +3,9 @@ id: T002
 title: 判定の層に採点器の継ぎ目を入れる — sweet-zenz と自前のランタイムを選べる ScorerKind、採点の記録、長さの上限の保留（HoldReason::LengthBound）、IME の環境変数 FLUENTIM_RUNTIME、メモの LRU 上限
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 07283cbc518fd9bb5d8add82ec6a8701e3a30ccc
 worktree: null
 task_branch: null
 files:
@@ -86,3 +86,27 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — coder build_T002: implemented. `fluentim_rule::ScorerKind` (DEFAULT = SweetZenz), `Engine::load_with`/`scorer`/`kernel`, score log (`set_score_log`/`take_score_log`, `ScoreCall`), own backend with `Family::Context` (full/truncated/detect) and `Family::Homophone`; `Response.length_bound` + `HoldReason::LengthBound` (TooLong stops the judgment and returns the draft segmentation with decided spans; the length-bound homophone gap is not memoized; the input machine also skips the leading-punctuation flush on a length-bound response); LRU-capped memo/segment_cands/homophone (`MEMO_CAP`, `SEGMENT_CANDS_CAP`, `HOMOPHONE_CAP` = 4096); fcitx5 `RUNTIME_ENV`/`scorer_from_env`, read in `load_model` (start and `select_model`), load lines carry `(runtime: <key>[, kernel: <label>]…)`; walkthrough documents FLUENTIM_RUNTIME. New tests scorer_seam.rs, length_hold.rs, input length_bound.rs, fcitx5 runtime_env.rs; largest |own − sweet-zenz| on the seam test calls 0.011 nats. Coder Verify (dispatch_driver verify, not evidence): status pass, exit 0 (both D-Bus harness runs, unset and FLUENTIM_RUNTIME=own, included).
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t002-verify' is dirty
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t002-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```

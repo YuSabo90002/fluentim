@@ -65,18 +65,25 @@ pub enum HoldReason {
     Reselected,
     Disagreement,
     UnknownWord,
+    /// The prompt passed the scorer's length bound ([`Response::length_bound`]); the
+    /// segment was not judged.
+    LengthBound,
 }
 
 /// The hold reasons of each segment of `resp`, in segment order (same length as
 /// `resp.segments`). An empty list means the segment meets the decision conditions in
 /// this judgment. `reselected` and `instant` are looked up by segment reading; an
-/// `instant` reading skips the threshold and the homophone conditions.
+/// `instant` reading skips the threshold and the homophone conditions. Every segment of
+/// a [`Response::length_bound`] response gets exactly `[HoldReason::LengthBound]`.
 pub fn hold_reasons(
     resp: &Response,
     cfg: &RuleConfig,
     reselected: &BTreeSet<String>,
     instant: &BTreeSet<String>,
 ) -> Vec<Vec<HoldReason>> {
+    if resp.length_bound {
+        return resp.segments.iter().map(|_| vec![HoldReason::LengthBound]).collect();
+    }
     let c = cfg.conditions;
     let n = resp.segments.len();
     resp.segments

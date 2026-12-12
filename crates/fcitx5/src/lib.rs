@@ -13,7 +13,9 @@
 //! [`InputMachine::apply_judgment`] (a result for an older reading is dropped).
 //!
 //! The zenz model is xsmall at start; [`select_model`] switches it without
-//! blocking the main loop. A result judged by the model in
+//! blocking the main loop. Every model load reads the scorer from the
+//! environment variable [`RUNTIME_ENV`] (`FLUENTIM_RUNTIME`, `own` or
+//! `sweet-zenz`; see [`scorer_from_env`]); it is not a config.txt key. A result judged by the model in
 //! use before a switch is dropped in `sweet_apply_live` and the reading is
 //! judged again, so every judgment applied after the switch is the new
 //! model's.
@@ -48,7 +50,7 @@ use std::time::SystemTime;
 
 use fluentim_input::{InputMachine, JudgeTicket, SpanKind};
 use fluentim_log::{Cause, Record, Writer};
-use fluentim_rule::{Engine, EngineOptions, Response};
+use fluentim_rule::{Engine, EngineOptions, Response, ScorerKind};
 use sweet_engine::{Dictionary, paths};
 
 pub mod config;
@@ -139,15 +141,56 @@ fn model_paths(model: ZenzModel) -> Vec<PathBuf> {
     v
 }
 
+/// The environment variable naming the scorer (`own` or `sweet-zenz`), read whenever
+/// a model loads. It is not a config.txt key; it goes away with the old scorer.
+pub const RUNTIME_ENV: &str = "FLUENTIM_RUNTIME";
+
+/// The scorer for a [`RUNTIME_ENV`] value (`None` when unset). Unset or empty gives
+/// [`ScorerKind::DEFAULT`]; an unknown value gives the default and the warning line to
+/// print.
+pub fn scorer_from_env(value: Option<&str>) -> (ScorerKind, Option<String>) {
+    match value {
+        None | Some("") => (ScorerKind::DEFAULT, None),
+        Some(v) => match ScorerKind::parse(v) {
+            Some(k) => (k, None),
+            None => (
+                ScorerKind::DEFAULT,
+                Some(format!("fluentim: unknown {RUNTIME_ENV} {v}; using {}", ScorerKind::DEFAULT.key())),
+            ),
+        },
+    }
+}
+
+/// The scorer named by the environment now; prints the warning for an unknown value.
+fn scorer() -> ScorerKind {
+    let value = std::env::var_os(RUNTIME_ENV).map(|v| v.to_string_lossy().into_owned());
+    let (kind, warning) = scorer_from_env(value.as_deref());
+    if let Some(w) = warning {
+        eprintln!("{w}");
+    }
+    kind
+}
+
+/// `runtime: <key>`, plus `, kernel: <label>` for the own runtime.
+fn runtime_note(engine: &Engine) -> String {
+    match engine.kernel() {
+        Some(k) => format!("runtime: {}, kernel: {}", engine.scorer().key(), k.label()),
+        None => format!("runtime: {}", engine.scorer().key()),
+    }
+}
+
 /// The system dictionary the process loaded at start (reused for later models).
 static DICT: OnceLock<PathBuf> = OnceLock::new();
 
-/// Loads the engine with `model`; `None` when no candidate path loads.
+/// Loads the engine with `model` and the scorer named by [`RUNTIME_ENV`]; `None` when
+/// no candidate path loads.
 fn load_model(dict: &Path, model: ZenzModel) -> Option<(PathBuf, Engine)> {
-    model_paths(model)
-        .into_iter()
-        .filter(|m| m.exists())
-        .find_map(|m| Engine::load(dict, &m, EngineOptions::default()).ok().map(|e| (m, e)))
+    let kind = scorer();
+    model_paths(model).into_iter().filter(|m| m.exists()).find_map(|m| {
+        Engine::load_with(dict, &m, EngineOptions::default(), kind, fluentim_runtime::Options::default())
+            .ok()
+            .map(|e| (m, e))
+    })
 }
 
 /// Finds the assets and loads the engine with the default model. Prints one
@@ -161,7 +204,12 @@ fn load_engine() -> Option<Engine> {
         eprintln!("fluentim: zenz model not found");
         return None;
     };
-    eprintln!("fluentim: zenz model loaded from {} (system.dict: {})", show(&model), show(&dict));
+    eprintln!(
+        "fluentim: zenz model loaded from {} ({}; system.dict: {})",
+        show(&model),
+        runtime_note(&engine),
+        show(&dict)
+    );
     let _ = DICT.set(dict);
     Some(engine)
 }
@@ -179,7 +227,7 @@ pub fn select_model(model: ZenzModel) {
     w.replace(model.key(), move || {
         match load_model(&dict, model) {
             Some((path, engine)) => {
-                eprintln!("fluentim: zenz model {} loaded from {}", model.key(), show(&path));
+                eprintln!("fluentim: zenz model {} loaded from {} ({})", model.key(), show(&path), runtime_note(&engine));
                 Some(engine)
             }
             None => {

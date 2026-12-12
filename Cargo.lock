@@ -85,6 +85,7 @@ name = "fluentim-rule"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "fluentim-runtime",
  "serde",
  "sweet-engine",
  "sweet-zenz",
@@ -287,6 +288,7 @@ dependencies = [
  "fluentim-input",
  "fluentim-log",
  "fluentim-rule",
+ "fluentim-runtime",
  "sweet-engine",
 ]
 
