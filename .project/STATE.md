@@ -5,7 +5,7 @@ milestone: own-runtime
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -99,3 +99,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — build recovery: {"base": "330e321f998ebeefe7e445583d90c09d24d48f08", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
+- 2026-12-12 — build — owner ruling 「1回・小さくする形で直す」 (「よく考えたら、これから使わんaarch64のためにはやくできないか検証するの無駄すぎるからなあ」): T004 speeds up x86_64 only (NEON untouched), aarch64 hash proven once at the end on a small subset, T003's qemu Verify no longer rerun at later landings; build plan repair
