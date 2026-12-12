@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: own-runtime
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -105,3 +105,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — plan — plan approved
 - 2026-12-12 — build — build started
 - 2026-12-13 — build — T004 quiet-host p95 own 96.09 ms > sweet-zenz 66.80 ms: owner ruling 「計画を直し int8 化を入れる（推奨）」 — add the INTENT scope-in int8-activation step with its own recalibration via build plan repair; T004 WIP preserved at refs/gsd-preserve/T004-wip
+- 2026-12-13 — plan — build plan repair requested
+- 2026-12-13 — plan — build recovery: {"base": "ebf25b84479c898b3430ce4bf940db17155b1ba7", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-13 — plan — plan approved
