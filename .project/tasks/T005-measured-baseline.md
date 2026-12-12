@@ -3,9 +3,9 @@ id: T005
 title: 今のエンジンの基準値を計ってリポジトリに入れる（x86_64 xsmall の質と遅延、small は未較正、縮めた部分集合の x86_64 と qemu-aarch64）
 wave: 3
 deps: [T003, T004]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 17a6e12f39b3b6f2580d02b694e60377279fd7cb
 worktree: null
 task_branch: null
 files:
@@ -69,3 +69,51 @@ Heavy: yes
 ## Log
 
 - 2026-12-11 — created by planner
+- 2026-12-12 — build_T005: measured the four baselines on AMD Ryzen 7 9800X3D from base 17a6e12 (tree dirty only in .project/, so header `commit: 17a6e12…-dirty`), with `unshare -rn` and the built `.#eval` (/nix/store/0sli99bir4sicmyc1qn85qbnrgrgy201-fluentim-eval-0.1.0) and `.#eval-aarch64` (/nix/store/hb0xy54xvf8wiphc48i0n0q4id38v1pb-fluentim-eval-aarch64); stdout saved unedited to eval/baseline/{x86_64-xsmall,x86_64-small,x86_64-xsmall-reduced,aarch64-xsmall-reduced-qemu}.txt. Timings: xsmall full+latency 03:32–03:51, small full+latency 03:51–04:57, x86 reduced 10 s, aarch64 reduced 04:57–06:05. Latency: xsmall p50 12.62 / p95 65.96 ms, 757 MiB; small p50 46.36 / p95 218.89 ms, 1312 MiB (3 passes, 8 threads, cpus 0-7). Machine state during latency passes: an unrelated Windows VM (qemu-system-x86_64, pid 953784, ~10% CPU) was running and was not stopped; load average 8.8–9.8 (mostly the eval's own 8 threads). Reduced x86_64 and aarch64 `== data ==` sections identical; the only differing comparable line is distributions `margin:` p10 (0.656 vs 0.657). docs/evaluation.md: added `## 基準（baseline）` part (files, commit/machine, commands, small uncalibrated, aarch64 emulated quality-only, AJIMEE caveat, `--compare`) and fixed the `reduced` UD GSD size 60 → 15 (T004 follow-up). No change under crates/, nix/, flake.nix, scripts/.
+- 2026-12-12 — build_T005: coder Verify (dispatch_driver verify) status pass, exit 0: four --compare runs printed `compare: identical` (x86_64 xsmall, small, xsmall-reduced; aarch64 qemu reduced), D-Bus harness ALL PASSED, workspace tests, check-nix-output, privacy (strict + test) and provenance passed.
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  ok   every preedit update: only underline and the leading highlight, no marks: []
+  ALL PASSED
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-12 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```

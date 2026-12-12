@@ -1,0 +1,106 @@
+== header ==
+tool: fluentim-eval
+commit: 17a6e12f39b3b6f2580d02b694e60377279fd7cb-dirty
+machine: AMD Ryzen 7 9800X3D 8-Core Processor
+isa: x86_64
+feature path: avx2+fma
+emulation: none
+model: zenz-v3.1-xsmall
+seed: 20261211
+subset: full
+args: --model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 3
+== data ==
+ud-gsd train sentences: 7050
+ud-gsd train excluded: 3078
+ud-gsd train excluded by missing-reading: 1
+ud-gsd train excluded by digits: 1828
+ud-gsd train excluded by latin: 455
+ud-gsd train excluded by symbol: 224
+ud-gsd train excluded by non-kana-reading: 0
+ud-gsd train excluded by stem-mismatch: 0
+ud-gsd train excluded by pron-mismatch: 570
+ud-gsd train excluded by untypable: 0
+ud-gsd train bunsetsu: 29398
+ud-gsd dev sentences: 507
+ud-gsd dev excluded: 223
+ud-gsd dev excluded by missing-reading: 0
+ud-gsd dev excluded by digits: 129
+ud-gsd dev excluded by latin: 40
+ud-gsd dev excluded by symbol: 21
+ud-gsd dev excluded by non-kana-reading: 0
+ud-gsd dev excluded by stem-mismatch: 0
+ud-gsd dev excluded by pron-mismatch: 33
+ud-gsd dev excluded by untypable: 0
+ud-gsd dev bunsetsu: 2106
+ud-gsd test sentences: 543
+ud-gsd test excluded: 215
+ud-gsd test excluded by missing-reading: 1
+ud-gsd test excluded by digits: 94
+ud-gsd test excluded by latin: 37
+ud-gsd test excluded by symbol: 29
+ud-gsd test excluded by non-kana-reading: 0
+ud-gsd test excluded by stem-mismatch: 0
+ud-gsd test excluded by pron-mismatch: 54
+ud-gsd test excluded by untypable: 0
+ud-gsd test bunsetsu: 2446
+ita recitation lines: 324, untypable: 0
+ita emotion lines: 100, untypable: 0
+ajimee items: 200, typable readings: 184
+mozc oss rows: 500
+mozc regression rows: 183
+keystroke lines: 5192, round-trip failures: 0
+reading sample: 48/50 agree (96.00%)
+== typing ==
+corpus: ud-gsd test, lines: 328
+keystrokes: 24812, judgments: 14244, dropped: 0
+implicit flushes: 683
+wrong-commit rate: 6.88%
+lines with a wrong commit: 47/328 (14.33%)
+hold rate: 73.42%
+tokens flushed on a gold prefix: 1598/6686
+keystrokes until flush: mean 34.800, p50 33.000, p95 52.000
+== conversion ==
+ajimee items: 200, judged: 184, untypable: 16
+ajimee exact match: 135/184 (73.37%)
+ajimee MinCER: 3.32%
+ajimee caveat: AJIMEE-Bench and the zenz training data both draw on Wikipedia, so these numbers are for comparison between runs, not absolute accuracy
+mozc rows: 683, judged: 393, untypable: 5, other commands: 285
+mozc excluded command Conversion Expected 12: 1
+mozc excluded command Conversion Expected 19: 1
+mozc excluded command Conversion Expected 2: 47
+mozc excluded command Conversion Expected 3: 2
+mozc excluded command Conversion Expected 5: 1
+mozc excluded command Conversion Expected 9: 91
+mozc excluded command Conversion Expected 99: 50
+mozc excluded command Conversion Expected 999: 23
+mozc excluded command Prediction Expected: 67
+mozc excluded command Suggestion Not Expected: 2
+mozc oss Conversion Expected: 152/216 (70.37%)
+mozc oss Conversion Match: 47/53 (88.68%)
+mozc oss Conversion Not Match: 37/37 (100.00%)
+mozc oss accuracy: 236/306 (77.12%)
+mozc regression Conversion Expected: 64/87 (73.56%)
+mozc regression Conversion Match: 0/0 (0.00%)
+mozc regression Conversion Not Match: 0/0 (0.00%)
+mozc regression accuracy: 64/87 (73.56%)
+mozc Conversion Expected: 216/303 (71.29%)
+mozc Conversion Match: 47/53 (88.68%)
+mozc Conversion Not Match: 37/37 (100.00%)
+mozc accuracy: 300/393 (76.34%)
+== distributions ==
+segments: 61619
+margin: count 60275, min 0.000, p10 0.778, p50 4.650, p90 10.512, max 39.398
+margin non-finite: 1344 (+inf 1344, -inf 0, nan 0)
+homophone gap: count 59333, min 0.000, p10 0.328, p50 2.196, p90 6.758, max 14.407
+homophone gap non-finite: 2286 (+inf 2286, -inf 0, nan 0)
+== latency ==
+passes: 3
+threads: 8
+cpus: 0-7
+judgments: 42732
+judgment p50: 12.62 ms
+judgment p95: 65.96 ms
+pass 1 judgment p95: 66.14 ms
+pass 2 judgment p95: 65.66 ms
+pass 3 judgment p95: 66.07 ms
+peak resident memory: 757 MiB

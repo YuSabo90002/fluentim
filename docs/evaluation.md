@@ -52,7 +52,7 @@ fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>
 | 名前 | 打鍵の再生 | AJIMEE | Mozc |
 |------|------------|--------|------|
 | `full` | UD GSD test の除外されない文すべて | 200 項目すべて | 全行 |
-| `reduced` | そのうち種で選んだ 60 文 | 種で選んだ 50 項目 | 種で選んだ 100 行 |
+| `reduced` | そのうち種で選んだ 15 文 | 種で選んだ 50 項目 | 種で選んだ 100 行 |
 | `smoke` | ITA コーパスの recitation の先頭 10 文 | 先頭 5 項目 | 先頭 10 行 |
 
 `reduced` の大きさは `crates/eval/src/subset.rs` の定数です。選び方は fluentim-eval 自身の splitmix64 で、コーパスごとに決まった salt を種に混ぜるので、同じ種ならどの機械でも同じ項目を選びます。選んだ項目はコーパスの並びのまま使います。`== data ==` の節は部分集合によらず、いつも全コーパスを数えます。
@@ -138,6 +138,44 @@ nix run .#eval -- --compare baseline.txt
 ```
 
 `--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
+
+## 基準（baseline）
+
+今のエンジン（main 2562180 の系統で、エンジンに手を入れていないもの）を測った報告を `eval/baseline/` に入れています。どれもコマンドの標準出力をそのまま保存したもので、手で直していません。
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/x86_64-xsmall.txt` | x86_64・xsmall・`full`。品質と遅延（3 回、8 スレッド） |
+| `eval/baseline/x86_64-small.txt` | x86_64・small・`full`。品質と遅延（3 回、8 スレッド）。small は判定の閾値を測ったモデルではないので、`model: zenz-v3.1-small (uncalibrated)`（未較正）です |
+| `eval/baseline/x86_64-xsmall-reduced.txt` | x86_64・xsmall・`reduced`。品質だけ（aarch64 と直接比べるため） |
+| `eval/baseline/aarch64-xsmall-reduced-qemu.txt` | aarch64・xsmall・`reduced`。Nix の qemu-aarch64 のユーザーエミュレーションで動かしたもので、品質だけ（`emulation: qemu-aarch64`、遅延の節なし）。エミュレーションなので遅延は測りません |
+
+測った環境: リポジトリのコミット `17a6e12`（wave 2 を入れた HEAD。報告の `commit:` は作業ツリーに `.project/` の変更があったため `17a6e12f39b3b6f2580d02b694e60377279fd7cb-dirty`。エンジンとコマンドのコードはこのコミットのまま）、機械は AMD Ryzen 7 9800X3D 8-Core Processor（x86_64、AVX2+FMA、`feature path: avx2+fma`）。通信を切って（`unshare -rn`）次のとおり動かしました。
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+a=$(nix build .#eval-aarch64 --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --model xsmall --subset full > eval/baseline/x86_64-xsmall.txt
+unshare -rn "$ev/bin/fluentim-eval" --model small --subset full > eval/baseline/x86_64-small.txt
+unshare -rn "$ev/bin/fluentim-eval" --model xsmall --subset reduced --latency-passes 0 > eval/baseline/x86_64-xsmall-reduced.txt
+unshare -rn "$a/bin/fluentim-eval-aarch64" --model xsmall --subset reduced --latency-passes 0 > eval/baseline/aarch64-xsmall-reduced-qemu.txt
+```
+
+注意:
+
+- 遅延（`== latency ==`）は x86_64 のこの機械だけのもので、回の数（`passes:`）とスレッド（`threads:`・`cpus:`）と一緒に記録しています。遅延と常駐メモリは実行ごとに違ってよく、比べる部分に入りません。遅延の p95 を比べるのは、同じ機械・同じコーパス・同じスレッドどうしだけです。
+- aarch64 は qemu のエミュレーションなので、品質の数だけを基準にします。`full` の再生はエミュレーションでは遅すぎるので、決まった `reduced`（種 `20261211`）を使い、同じ部分集合を x86_64 でも測っています（`== data ==` の節は同じです）。
+- aarch64 の報告の `machine:` は qemu が見せる CPU（`ARMv8 Processor rev 0 (v8l)`）で、`feature path:` は `generic` です。測った時点で、x86_64 の `reduced` と aarch64 の `reduced` の違いは `== distributions ==` の `margin:` の p10 の 1 行（`0.656` と `0.657`）だけでした。浮動小数点の計算の経路の違いによるもので、ISA ごとに基準を持つのはこのためです。
+- AJIMEE-Bench と zenz の学習データはどちらも Wikipedia を使っているので、AJIMEE の数は実行どうしを比べるためのもので、絶対の精度ではありません。
+
+基準と比べるときは、同じ ISA の基準のファイルに `--compare` を使います。
+
+```sh
+unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/x86_64-xsmall.txt
+unshare -rn "$a/bin/fluentim-eval-aarch64" --compare eval/baseline/aarch64-xsmall-reduced-qemu.txt
+```
+
+今のエンジンのままなら `compare: identical` が出ます。エンジンを替えたときは違う行が出るので、その数が悪くなっていないこと、遅延は別に遅延の回を付けて同じ機械で測り p95 が上がっていないことを確かめます。
 
 ## データの出典とライセンス
 
