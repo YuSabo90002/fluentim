@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/engine", "crates/dictc", "crates/cli", "crates/zenz", "crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval"]
+members = ["crates/engine", "crates/dictc", "crates/cli", "crates/zenz", "crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval", "crates/runtime"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,12 @@ fst = "0.4"
 memmap2 = "0.9"
 regex = "1"
 anyhow = "1"
+
+# The runtime's tests run whole forward passes of the pinned models; without
+# optimization they take minutes instead of seconds. Optimization never changes
+# the arithmetic: Rust does not contract or reorder float operations.
+[profile.dev.package.fluentim-runtime]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

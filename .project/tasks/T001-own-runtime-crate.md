@@ -3,9 +3,9 @@ id: T001
 title: 自前のランタイムのクレートを書く — safetensors を直接読み int8 に量子化、決定的な scalar・AVX2・NEON の計算、トークナイザ、候補の木の採点、族ごとの KV の枠、1024 トークンの上限
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 30662eab44e1b9d5a223cd7271be2a0162752a02
 worktree: null
 task_branch: null
 files:
@@ -71,3 +71,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-12 — created by planner
+- 2026-12-12 — build_T001 (coder): new crate `crates/runtime` (`fluentim-runtime`): safetensors mmap reader (BF16 LE decode), int8 per-output-column quantization in memory, pre-LN GPT-2 forward with `gelu_new` (libm::tanhf), libm expf/logf, one fixed 8-lane reduction order (scalar reference; AVX2 and NEON reproduce it, no FMA), column-split threading via a rayon pool, byte-level BPE tokenizer (per-character merges; load rejects merges crossing a character boundary), per-family LRU KV slots (`KV_SLOTS_PER_FAMILY` = 2) with longest-common-token-prefix reuse, single tree pass over the candidate trie, `TooLong` before any forward pass. Workspace member added; Cargo.lock gains libm 0.2.16 only; `[profile.dev.package.fluentim-runtime] opt-level = 3` so the model tests run in seconds. Tokenizer reference ids generated with HF tokenizers 0.22.2 from the pinned nixpkgs (command in tests/tokenizer.rs). Crate docs record sources (N1); from crates/zenz only the load/prompt/score interface, prompt format (lib.rs prompt fn) and EOS = `</s>`, no BOS were read.
+- 2026-12-12 — build_T001 (coder): Verify via `dispatch_driver.py verify`: pass (exit 0; nix build, check-nix-output ok, 14 runtime tests pass, grep clean, check-provenance ok, check-privacy all ok). Extra, not evidence: aarch64 test binaries cross-built from the pinned nixpkgs and run under qemu-aarch64 — NEON kernel == scalar bits unit test, tokenizer, scoring, length_bound and determinism (NEON vs scalar, threads 1/8, warm/cold, xsmall+small) tests pass; scores within ~0.007 of sweet-zenz on 3 sample prompts (scratch comparison).
+- 2026-12-12 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+       Running tests/scoring.rs (target/debug/deps/scoring-72be1f56abed239f)
+       Running tests/tokenizer.rs (target/debug/deps/tokenizer-3fa3a2109ea75f4e)
+     Doc-tests fluentim_runtime
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t001-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```
