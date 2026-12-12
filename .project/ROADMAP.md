@@ -25,7 +25,7 @@ Depends on: []
 Surfaces: evaluation command
 Status: shipped
 Archive: .project/archive/004-evaluation-baseline
-Integrated: null
+Integrated: 0f6c97728c62e70d91096a5afe55593dd27c8a2e
 
 Scope: in
 - A fluentim-owned evaluation crate that judges synchronously at every keystroke with the IME's request shape (`detect: false`, `cut: Some(reading.len())`), superseding the role of `sweet-cli eval`/`eval-ajimee`/`bench`
@@ -63,7 +63,7 @@ Open questions
 Goal: fluentim's own pure-Rust CPU GPT-2 runtime scores the pinned zenz-v3.1 weights deterministically on x86_64 and aarch64, becomes the default scorer at the current thresholds only after the evaluation shows it not worse with p95 not higher, and sweet-zenz, `sweet-zenz-pack` and `sweet-cli` are deleted.
 Depends on: [M004]
 Surfaces: evaluation command, fcitx5 IME
-Status: pending
+Status: active
 Archive: null
 Integrated: null
 
