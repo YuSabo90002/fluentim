@@ -33,6 +33,8 @@ pub struct Mock {
     /// Margin of a segment cut at a spelling's range (`None`: the word list's margin, or
     /// `fallback_margin`).
     pub spell_margin: Option<f64>,
+    /// `Response.length_bound` of every judgment (as if the scorer refused the prompt).
+    pub length_bound: bool,
 }
 
 impl Mock {
@@ -47,6 +49,7 @@ impl Mock {
             spelled: Vec::new(),
             spell_first: Vec::new(),
             spell_margin: None,
+            length_bound: false,
         }
     }
 
@@ -193,6 +196,7 @@ impl Judge for Mock {
             surviving_candidates: 1,
             memo: false,
             elapsed: Duration::ZERO,
+            length_bound: self.length_bound,
         })
     }
 

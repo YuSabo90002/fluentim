@@ -51,6 +51,18 @@ fn main() -> ExitCode {
         }
         Command::Run(o) => o,
     };
+    if let Some(a) = opts.against.clone() {
+        return match fluentim_eval::against::run(&a.quality, &a.latency, &a.report) {
+            Ok((text, ok)) => {
+                if write_out(&text).is_err() {
+                    eprintln!("fluentim-eval: error: cannot write the comparison");
+                    return ExitCode::from(1);
+                }
+                if ok { ExitCode::SUCCESS } else { ExitCode::from(1) }
+            }
+            Err(e) => error(e),
+        };
+    }
     if let Some(path) = opts.compare.clone() {
         return compare_run(&opts, &path);
     }

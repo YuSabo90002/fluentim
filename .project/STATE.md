@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: evaluation-baseline
+milestone: own-runtime
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M004
+branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/004-evaluation-baseline
+archive: .project/archive/005-own-runtime
 integration_default: direct
 integration: direct
 integration_source: default
@@ -87,3 +87,50 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-12 — ship — final gate passed; shipping approval pending
 - 2026-12-12 — ship — owner ruling 「番号を +3 して出荷を続ける」: ROADMAP ids renumbered M001–M008 → M004–M011 to match bound branch numbers
 - 2026-12-12 — shipped — archive preflight passed; shipment recorded
+- 2026-12-12 — inspect — next milestone bound: gsd-path/M005 at base 0f6c977; previous M004 archive .project/archive/004-evaluation-baseline, ship a6b330f, integration 0f6c977
+- 2026-12-12 — inspect — inspection artifacts passed
+- 2026-12-12 — define — define started (milestone + brownfield)
+- 2026-12-12 — define — milestone intent approved
+- 2026-12-12 — plan — planning started
+- 2026-12-12 — plan — plan approved
+- 2026-12-12 — build — build started
+- 2026-12-12 — build — T003 latency question: owner ruling 「計画を直して測定は後で（推奨）」 — move latency runs after a speed-up step via build plan repair; T003 WIP preserved at refs/gsd-preserve/T003-wip; next-boundary ruling: drop aarch64 from the program target
+- 2026-12-12 — plan — build plan repair requested
+- 2026-12-12 — plan — build recovery: {"base": "330e321f998ebeefe7e445583d90c09d24d48f08", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-12 — plan — plan approved
+- 2026-12-12 — build — build started
+- 2026-12-12 — build — owner ruling 「1回・小さくする形で直す」 (「よく考えたら、これから使わんaarch64のためにはやくできないか検証するの無駄すぎるからなあ」): T004 speeds up x86_64 only (NEON untouched), aarch64 hash proven once at the end on a small subset, T003's qemu Verify no longer rerun at later landings; build plan repair
+- 2026-12-12 — plan — build plan repair requested
+- 2026-12-12 — plan — build recovery: {"base": "ee20c04ee85c41859e95b9aea7094a04b97aa43d", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-12 — plan — plan approved
+- 2026-12-12 — build — build started
+- 2026-12-13 — build — T004 quiet-host p95 own 96.09 ms > sweet-zenz 66.80 ms: owner ruling 「計画を直し int8 化を入れる（推奨）」 — add the INTENT scope-in int8-activation step with its own recalibration via build plan repair; T004 WIP preserved at refs/gsd-preserve/T004-wip
+- 2026-12-13 — plan — build plan repair requested
+- 2026-12-13 — plan — build recovery: {"base": "ebf25b84479c898b3430ce4bf940db17155b1ba7", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-13 — plan — plan approved
+- 2026-12-13 — build — build started
+- 2026-12-13 — build — T004 int8 quality at 3.0/1.39 worse than baseline (wrong-commit 7.40% vs 6.88%, keystrokes 34.858 vs 34.800): owner ruling 「計画を直し精度＋しきい値（推奨）」 — plan repair for int8 accuracy work and recorded threshold re-fit; WIP at refs/gsd-preserve/T004-wip2
+- 2026-12-13 — plan — build plan repair requested
+- 2026-12-13 — plan — build recovery: {"base": "13b50680eb0ccce14f7fc2c961cce186839cbd71", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-13 — plan — plan approved
+- 2026-12-13 — build — build started
+- 2026-12-13 — build — T004 int8 at 3.0/1.39 fails only hold rate by 0.02 pt (73.44% vs 73.42%; wrong-commit 6.86%, keystrokes 34.711 better): owner ruling 「意図を直しわずかな差を許す（推奨）」 — build intent corrections; WIP at refs/gsd-preserve/T004-wip3
+- 2026-12-13 — define — build intent corrections requested
+- 2026-12-13 — define — build recovery: {"base": "41a37845b09da74424ef7e9167ece1e4d3595432", "branch": "gsd-path/M005", "kind": "define", "source": "build"}
+- 2026-12-13 — define — milestone intent approved
+- 2026-12-13 — plan — planning started
+- 2026-12-13 — plan — plan approved
+- 2026-12-13 — build — build started
+- 2026-12-13 — build — T005 Verify fails only at crates/eval/tests/report_determinism.rs:156 (pins old default args) outside T005 files after the not-worse --against verdict and default flip: plan repair to add the file to T005 files; WIP at refs/gsd-preserve/T005-wip
+- 2026-12-13 — plan — build plan repair requested
+- 2026-12-13 — plan — build recovery: {"base": "22fb6ed3e25d2d4c7aea61a957d3a9b6d658e4c8", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-13 — plan — plan approved
+- 2026-12-13 — build — build started
+- 2026-12-13 — build — T006 Verify fails only at scripts/privacy-tsv-allowlist.tsv:5 (names deleted crates/cli/data/terms.tsv) outside T006 files: plan repair to add the file to T006 files; WIP at refs/gsd-preserve/T006-wip
+- 2026-12-13 — plan — build plan repair requested
+- 2026-12-13 — plan — build recovery: {"base": "be7d0b5f7d8a4900a0dfc87df1ac3b0129c69ba6", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
+- 2026-12-13 — plan — plan approved
+- 2026-12-13 — build — build started
+- 2026-12-13 — ship — build done; final review pending
+- 2026-12-13 — ship — final gate passed; shipping approval pending
+- 2026-12-13 — shipped — archive preflight passed; shipment recorded

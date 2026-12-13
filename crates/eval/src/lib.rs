@@ -2,10 +2,12 @@
 //! on pinned public corpora (UD Japanese GSD, AJIMEE-Bench, Mozc
 //! quality_regression_test, ITA corpus).
 
+pub mod against;
 pub mod cli;
 pub mod compare;
 pub mod conversion;
 pub mod corpus;
+pub mod golden;
 pub mod keys;
 pub mod latency;
 pub mod machine;
@@ -58,14 +60,22 @@ pub fn sample_path() -> PathBuf {
     }
 }
 
+/// The header of a run with `o`. `feature path:` is the kernel the own
+/// runtime selects for `o.kernel` on this CPU.
 pub fn header_section(o: &Options) -> Section {
+    header_section_with(o, machine::own_feature_path(o.kernel))
+}
+
+/// [`header_section`] with the `feature path:` value `feature_path`.
+pub fn header_section_with(o: &Options, feature_path: &str) -> Section {
     let mut s = Section::new("header");
     s.line("tool: fluentim-eval");
     s.line(format!("commit: {}", machine::commit()));
     s.line(format!("machine: {}", machine::cpu_model()));
     s.line(format!("isa: {}", machine::isa()));
-    s.line(format!("feature path: {}", machine::feature_path()));
+    s.line(format!("feature path: {feature_path}"));
     s.line(format!("emulation: {}", machine::emulation()));
+    s.line("runtime: own");
     s.line(format!("model: {}", o.model.header()));
     s.line(format!("seed: {}", o.seed));
     s.line(format!("subset: {}", o.subset.label()));
@@ -147,21 +157,42 @@ pub struct Corpora {
 impl Corpora {
     /// Loads the corpora of `subset` (seeded by `seed`) from `data`.
     pub fn load(data: &Path, subset: Subset, seed: u64) -> anyhow::Result<Corpora> {
-        let lines = corpus::typing_lines(data, subset, seed)?;
+        Corpora::load_split(data, subset, seed, cli::TypingSplit::Test)
+    }
+
+    /// [`Corpora::load`] with the typing replay on the UD GSD `split`
+    /// (AJIMEE and Mozc unchanged).
+    pub fn load_split(data: &Path, subset: Subset, seed: u64, split: cli::TypingSplit) -> anyhow::Result<Corpora> {
+        let lines = corpus::typing_lines_of(data, subset, seed, split.label())?;
         let items = ajimee::load(data)?;
         let rows = mozc::load(data)?;
         let ajimee = subset::pick(subset, seed, Corpus::Ajimee, items.len()).into_iter().map(|i| items[i].clone()).collect();
         let mozc = subset::pick(subset, seed, Corpus::Mozc, rows.len()).into_iter().map(|i| rows[i].clone()).collect();
-        Ok(Corpora { typing_corpus: typing::corpus_label(subset), lines, ajimee, mozc })
+        Ok(Corpora { typing_corpus: typing::corpus_label_of(subset, split), lines, ajimee, mozc })
     }
 }
 
 /// The quality sections (`typing`, `conversion`, `distributions`), judged
 /// synchronously on this thread by `judge` with the IME's `cfg`.
 pub fn quality_sections(judge: &mut dyn Judge, cfg: InputConfig, corpora: &Corpora) -> anyhow::Result<Vec<Section>> {
+    quality_sections_with(judge, cfg, corpora, false)
+}
+
+/// [`quality_sections`]; with `length_bound`, `== typing ==` ends with the
+/// own runtime's `length-bound holds:` line.
+pub fn quality_sections_with(
+    judge: &mut dyn Judge,
+    cfg: InputConfig,
+    corpora: &Corpora,
+    length_bound: bool,
+) -> anyhow::Result<Vec<Section>> {
     let mut rec = stats::Recording::new(judge);
     let totals = typing::replay_lines(&mut rec, cfg, &corpora.lines)?;
-    let typing = typing::section(corpora.typing_corpus, &totals);
+    let typing = if length_bound {
+        typing::section_with_length_bound(corpora.typing_corpus, &totals, rec.length_bound)
+    } else {
+        typing::section(corpora.typing_corpus, &totals)
+    };
     let dist = stats::section(&rec.margins, &rec.gaps);
     let right = cfg.rule.right_context;
     let a = conversion::judge_ajimee(judge, right, &corpora.ajimee)?;
@@ -169,32 +200,48 @@ pub fn quality_sections(judge: &mut dyn Judge, cfg: InputConfig, corpora: &Corpo
     Ok(vec![typing, conversion::section(&a, &m), dist])
 }
 
-/// Runs the evaluation and returns the report text. First restricts the
+/// Runs the evaluation and returns the report text. The typing replay and
+/// the latency passes judge at `o`'s thresholds ([`Options::input_config`])
+/// on `o`'s UD GSD split. First restricts the
 /// process to `--threads` CPUs (before any engine loads); then the header,
-/// data and quality sections, and last the latency section: the peak
-/// resident memory after the quality passes and the latency passes, each on
-/// a freshly loaded engine.
+/// data and quality sections (with the score log on), then the golden
+/// section, and last the latency section: the peak resident memory
+/// after the quality passes and the latency passes, each on a freshly loaded
+/// engine.
 pub fn run(o: &Options) -> anyhow::Result<String> {
     let cpus = latency::pin(o.threads)?;
     let data = data_dir(o)?;
     let assets = assets_dir(o)?;
-    let mut sections = vec![header_section(o), data_section(&data, &sample_path())?];
-    let corpora = Corpora::load(&data, o.subset, o.seed)?;
-    let cfg = sweet_fcitx5::Settings::default().input;
-    {
+    let data_section = data_section(&data, &sample_path())?;
+    let corpora = Corpora::load_split(&data, o.subset, o.seed, o.typing_split)?;
+    let cfg = o.input_config();
+    let (header, quality, calls) = {
         eprintln!("fluentim-eval: loading the engine ({})", o.model.dir());
-        let mut engine = replay::load_engine(&assets, o.model)?;
-        sections.extend(quality_sections(&mut engine, cfg, &corpora)?);
-    }
+        let mut engine = replay::load_engine(&assets, o.model, o.runtime_options())?;
+        let header = header_section_with(o, engine.kernel().label());
+        engine.set_score_log(true);
+        let quality = quality_sections_with(&mut engine, cfg, &corpora, true)?;
+        (header, quality, engine.take_score_log())
+    };
     let peak_mib = memory::peak_resident_mib()?;
+    let mut sections = vec![header, data_section];
+    sections.extend(quality);
+    {
+        eprintln!("fluentim-eval: re-scoring {} calls from a cold cache", calls.len());
+        let mut rt = fluentim_runtime::Runtime::load(&assets.join(o.model.dir()), o.runtime_options())
+            .context("cannot load the own runtime for the cold-prefill hash")?;
+        let cold = golden::rescore_cold(&mut rt, &calls);
+        sections.push(golden::section(&calls, &cold));
+    }
+    drop(calls);
     if o.latency_passes > 0 {
         let mut passes = Vec::with_capacity(o.latency_passes);
         for i in 0..o.latency_passes {
             eprintln!("fluentim-eval: latency pass {}/{}: loading a fresh engine", i + 1, o.latency_passes);
-            let mut engine = replay::load_engine(&assets, o.model)?;
+            let mut engine = replay::load_engine(&assets, o.model, o.runtime_options())?;
             passes.push(latency::pass(&mut engine, cfg, &corpora.lines)?);
         }
-        sections.push(latency::section(&cpus, &passes, peak_mib));
+        sections.push(latency::section_with_threads(o.threads, &cpus, &passes, peak_mib));
     }
     Ok(report::render(&sections))
 }

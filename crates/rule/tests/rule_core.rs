@@ -45,6 +45,7 @@ fn resp_with(f: impl Fn(&mut [SegmentView])) -> Response {
         surviving_candidates: 0,
         memo: false,
         elapsed: Duration::ZERO,
+        length_bound: false,
     }
 }
 

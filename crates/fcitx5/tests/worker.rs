@@ -79,6 +79,7 @@ impl Judge for SlowMock {
             surviving_candidates: 1,
             memo: false,
             elapsed: self.delay,
+            length_bound: false,
         })
     }
 

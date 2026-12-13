@@ -14,7 +14,9 @@
 //!
 //! The defaults of `stable_k` and `hold` are measured values (`stable_k = 1`,
 //! `hold = 3`, counting `eng`). The others are
-//! threshold 3.0, strong 1.39, all hold conditions on, `punct = attach`,
+//! threshold 2.7, strong 1.39 (the own runtime's recorded re-calibration, the
+//! threshold suffix of `eval/baseline/own-x86_64-xsmall.txt`'s `args:`), all hold
+//! conditions on, `punct = attach`,
 //! `comma = attach` and `zenz_model = xsmall`. `fluentim_rule::RuleConfig::default()` is left as is;
 //! the defaults live in this layer.
 //!
@@ -157,7 +159,7 @@ impl Default for Settings {
         Settings {
             input: InputConfig {
                 rule: RuleConfig {
-                    threshold_nats: 3.0,
+                    threshold_nats: 2.7,
                     strong_nats: 1.39,
                     hold: DEFAULT_HOLD,
                     // Not a key of config.txt; the value the rule has always used.

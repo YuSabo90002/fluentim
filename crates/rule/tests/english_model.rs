@@ -1,6 +1,6 @@
 //! `Judge::judge_spelled`. The asset-free test fixes the default
 //! implementation; the ignored tests need `FLUENTIM_DICT` (a system dictionary) and
-//! `FLUENTIM_ZENZ` (a zenz model directory or `.swz`) and print one `finding:` line per
+//! `FLUENTIM_ZENZ` (a zenz model directory) and print one `finding:` line per
 //! scene for the words readable both as English and as romaji (made, kite, hello). The
 //! sentences are made-up neutral ones.
 
@@ -41,6 +41,7 @@ impl Judge for Plain {
             surviving_candidates: 1,
             memo: false,
             elapsed: Duration::from_millis(3),
+            length_bound: false,
         })
     }
 

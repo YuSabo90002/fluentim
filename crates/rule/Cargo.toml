@@ -10,6 +10,6 @@ path = "src/lib.rs"
 
 [dependencies]
 sweet-engine = { path = "../engine" }
-sweet-zenz = { path = "../zenz" }
+fluentim-runtime = { path = "../runtime" }
 anyhow.workspace = true
 serde = { version = "1", features = ["derive"] }

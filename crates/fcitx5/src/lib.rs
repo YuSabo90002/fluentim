@@ -13,10 +13,10 @@
 //! [`InputMachine::apply_judgment`] (a result for an older reading is dropped).
 //!
 //! The zenz model is xsmall at start; [`select_model`] switches it without
-//! blocking the main loop. A result judged by the model in
-//! use before a switch is dropped in `sweet_apply_live` and the reading is
-//! judged again, so every judgment applied after the switch is the new
-//! model's.
+//! blocking the main loop. Every model loads on fluentim's own runtime. A
+//! result judged by the model in use before a switch is dropped in
+//! `sweet_apply_live` and the reading is judged again, so every judgment
+//! applied after the switch is the new model's.
 //!
 //! Settings come from `config.txt` ([`config`]). Each context compares the
 //! file's mtime with the one it last read at the start of every key event
@@ -139,15 +139,21 @@ fn model_paths(model: ZenzModel) -> Vec<PathBuf> {
     v
 }
 
+/// `runtime: own, kernel: <label>`.
+fn runtime_note(engine: &Engine) -> String {
+    format!("runtime: own, kernel: {}", engine.kernel().label())
+}
+
 /// The system dictionary the process loaded at start (reused for later models).
 static DICT: OnceLock<PathBuf> = OnceLock::new();
 
 /// Loads the engine with `model`; `None` when no candidate path loads.
 fn load_model(dict: &Path, model: ZenzModel) -> Option<(PathBuf, Engine)> {
-    model_paths(model)
-        .into_iter()
-        .filter(|m| m.exists())
-        .find_map(|m| Engine::load(dict, &m, EngineOptions::default()).ok().map(|e| (m, e)))
+    model_paths(model).into_iter().filter(|m| m.exists()).find_map(|m| {
+        Engine::load_with(dict, &m, EngineOptions::default(), fluentim_runtime::Options::default())
+            .ok()
+            .map(|e| (m, e))
+    })
 }
 
 /// Finds the assets and loads the engine with the default model. Prints one
@@ -161,7 +167,12 @@ fn load_engine() -> Option<Engine> {
         eprintln!("fluentim: zenz model not found");
         return None;
     };
-    eprintln!("fluentim: zenz model loaded from {} (system.dict: {})", show(&model), show(&dict));
+    eprintln!(
+        "fluentim: zenz model loaded from {} ({}; system.dict: {})",
+        show(&model),
+        runtime_note(&engine),
+        show(&dict)
+    );
     let _ = DICT.set(dict);
     Some(engine)
 }
@@ -179,7 +190,7 @@ pub fn select_model(model: ZenzModel) {
     w.replace(model.key(), move || {
         match load_model(&dict, model) {
             Some((path, engine)) => {
-                eprintln!("fluentim: zenz model {} loaded from {}", model.key(), show(&path));
+                eprintln!("fluentim: zenz model {} loaded from {} ({})", model.key(), show(&path), runtime_note(&engine));
                 Some(engine)
             }
             None => {

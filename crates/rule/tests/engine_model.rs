@@ -1,5 +1,5 @@
 //! Judges a short reading with real assets. Needs `FLUENTIM_DICT` (a
-//! system dictionary) and `FLUENTIM_ZENZ` (a zenz model directory or `.swz`); run with
+//! system dictionary) and `FLUENTIM_ZENZ` (a zenz model directory); run with
 //! `cargo test -- --ignored`.
 
 use std::path::PathBuf;

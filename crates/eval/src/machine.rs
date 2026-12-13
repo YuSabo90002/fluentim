@@ -19,17 +19,14 @@ pub fn isa() -> &'static str {
     std::env::consts::ARCH
 }
 
-/// The matmul path sweet-zenz takes on this CPU: it uses its AVX2+FMA kernel
-/// when both features are detected on x86_64 and the generic kernel otherwise
-/// (`crates/zenz/src/kernels.rs`). This mirrors the check; it does not call it.
-pub fn feature_path() -> &'static str {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
-            return "avx2+fma";
-        }
+/// The kernel the own runtime selects for `choice` on this CPU
+/// (`fluentim_runtime::Kernel::label`): `avx2`, `neon` or `scalar`. A run
+/// prints the loaded runtime's kernel; this is the same selection.
+pub fn own_feature_path(choice: fluentim_runtime::KernelChoice) -> &'static str {
+    match choice {
+        fluentim_runtime::KernelChoice::Auto => fluentim_runtime::Kernel::detect().label(),
+        fluentim_runtime::KernelChoice::Scalar => fluentim_runtime::Kernel::Scalar.label(),
     }
-    "generic"
 }
 
 /// `FLUENTIM_EVAL_EMULATION`, or `none` when unset or empty.

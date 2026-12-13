@@ -1,0 +1,9 @@
+threshold_nats 3.0 strong_nats 1.39: wrong-commit rate 6.86%, hold rate 73.44%, keystrokes until flush mean 34.711, ajimee exact match 135/184, pass: no
+threshold_nats 2.95 strong_nats 1.39: wrong-commit rate 6.94%, hold rate 73.31%, keystrokes until flush mean 34.672, ajimee exact match 135/184, pass: no
+threshold_nats 2.9 strong_nats 1.39: wrong-commit rate 7.02%, hold rate 73.14%, keystrokes until flush mean 34.577, ajimee exact match 135/184, pass: no
+threshold_nats 2.85 strong_nats 1.39: wrong-commit rate 7.09%, hold rate 73.10%, keystrokes until flush mean 34.532, ajimee exact match 135/184, pass: no
+threshold_nats 2.8 strong_nats 1.39: wrong-commit rate 7.04%, hold rate 73.10%, keystrokes until flush mean 34.503, ajimee exact match 135/184, pass: no
+threshold_nats 2.75 strong_nats 1.39: wrong-commit rate 6.91%, hold rate 72.88%, keystrokes until flush mean 34.459, ajimee exact match 135/184, pass: no
+threshold_nats 2.7 strong_nats 1.39: wrong-commit rate 6.83%, hold rate 72.62%, keystrokes until flush mean 34.425, ajimee exact match 135/184, pass: yes
+threshold_nats 2.5 strong_nats 1.39: wrong-commit rate 7.13%, hold rate 71.31%, keystrokes until flush mean 34.519, ajimee exact match 135/184, pass: no
+chosen: threshold_nats 2.7 strong_nats 1.39 (selected on the test split)

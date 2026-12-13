@@ -112,10 +112,10 @@ FCITX_ADDON_DIRS="$HOME/.nix-profile/lib/fcitx5:${FCITX_ADDON_DIRS:-}" XDG_DATA_
 ログに次の行が出ることを見ます。`<out>` は 1. の `$out` で、NixOS では system の closure の中の同じストアパスです。
 
 ```text
-fluentim: zenz model loaded from <out>/share/fluentim/zenz-v3.1-xsmall (system.dict: <out>/share/fluentim/system.dict)
+fluentim: zenz model loaded from <out>/share/fluentim/zenz-v3.1-xsmall (runtime: own, kernel: avx2; system.dict: <out>/share/fluentim/system.dict)
 ```
 
-この行が出れば、モデルはリポジトリでなく、導入済みの addon の出力から読まれています。
+この行が出れば、モデルはリポジトリでなく、導入済みの addon の出力から読まれています。`runtime:` は採点に使っている実装（fluentim の自前のランタイム `own`。ほかの採点器は M005 で消したので、選べません）、`kernel:` は選ばれた計算の経路（`scalar`・`avx2`・`neon`）です。
 
 ### 5. fluentim を有効にする
 
@@ -350,7 +350,7 @@ zenz_model = xsmall
 
 | key | 値の範囲 | 既定値 | 意味 |
 |-----|----------|--------|------|
-| `threshold_nats` | 有限で 0 以上の数 | `3.0` | 文節の確信度の閾値（nats） |
+| `threshold_nats` | 有限で 0 以上の数 | `2.7` | 文節の確信度の閾値（nats） |
 | `strong_nats` | 有限で 0 以上の数 | `1.39` | 同音異義語の差がこれ以下なら強い同音異義語として保留する（nats） |
 | `hold` | 1〜4 の整数 | `3`（測定で決めた値） | 文節を流すのに右に要る入力の文節の数 |
 | `homophones` | `true`・`false` | `true` | 保留条件: 同音異義語 |
@@ -372,7 +372,7 @@ zenz_model = xsmall
 - 読み直すたびに、fcitx5 のログ（`fcitx5 -rd` の端末）に、効いている値の 1 行が出ます。打った文字はログに出ません。
 
 ```text
-fluentim: config: threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, zenz_model = xsmall, log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
+fluentim: config: threshold_nats = 2.7, strong_nats = 1.39, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, zenz_model = xsmall, log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
 ```
 
 ### 書き間違えたとき
@@ -395,7 +395,7 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 
 - small は導入済みの出力の `share/fluentim/zenz-v3.1-small/` から読みます（`FLUENTIM_ZENZ` を設定しているときはそのパス）。
 - 読み込みは主ループの外で行います。読み込みの間も打鍵は止まらず、前のモデル（xsmall）で判定が続きます。
-- 読み込みが終わると、ログに `fluentim: zenz model small loaded from <out>/share/fluentim/zenz-v3.1-small` の 1 行が出て、それ以後に反映される判定はすべて small のものになります。
+- 読み込みが終わると、ログに `fluentim: zenz model small loaded from <out>/share/fluentim/zenz-v3.1-small (runtime: own, kernel: …)` の 1 行が出て、それ以後に反映される判定はすべて small のものになります。
 - small が見つからない・読めないときは、ログに `fluentim: zenz model small not found; keeping the current model` の 1 行が出て、前のモデルのまま動きます。
 - `zenz_model = xsmall` に戻すか行を消すと、同じように xsmall に戻ります。
 
@@ -698,7 +698,7 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 | ログに `Could not locate library fluentim.so` が出る | `nix profile` で入れた fluentim を fcitx5 が見つけていません。`FCITX_ADDON_DIRS` に `$HOME/.nix-profile/lib/fcitx5` を含めて fcitx5 を起動します（「導入」の 4.）。 |
 | 端末から起動したアプリがすぐ消える | 末尾の `&` で後ろに回したアプリは、端末や一度きりのシェルが終わると殺されます。`setsid -f env … ` の形の起動の行を使います。 |
 | xterm で IM がまったく効かない | fcitx5 の既定（`UseOnTheSpot` がオフ）のまま `-xrm 'XTerm*preeditType: OnTheSpot'` を付けています。外して既定の over-the-spot で起動します（「XIM」の節）。 |
-| 打った英字がそのまま入る（ログに `fluentim: system.dict not found` か `fluentim: zenz model not found`） | 資産が見つかっていません。`$out/share/fluentim/` を確かめます。試しに別の場所の資産を使うときは、`FLUENTIM_DICT`（ファイル）と `FLUENTIM_ZENZ`（ディレクトリか `.swz`）で指定できます。 |
+| 打った英字がそのまま入る（ログに `fluentim: system.dict not found` か `fluentim: zenz model not found`） | 資産が見つかっていません。`$out/share/fluentim/` を確かめます。試しに別の場所の資産を使うときは、`FLUENTIM_DICT`（ファイル）と `FLUENTIM_ZENZ`（モデルのディレクトリ）で指定できます。 |
 | X11 のアプリで英字が直接入る | XIM の経路が使えていません。`XMODIFIERS=@im=fcitx` を付けて起動したか、fcitx5 の `xim` addon が有効かを確かめます。GTK のアプリでは `GDK_BACKEND=x11` を忘れると、ネイティブ Wayland で動いてしまいます。 |
 | Hyprland で preedit が見えない | アプリが text-input-v3 を使っていません。`GTK_IM_MODULE`・`QT_IM_MODULE` を外して起動します。繋がった方式は「text-input-v3（GTK4・Qt 6・Firefox）」の `tiproto` で確かめます。 |
 | Chromium で日本語が入らない | Wayland の IME が有効になっていません。`--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=1` を付けて起動したかを `chrome://version` で確かめます。 |

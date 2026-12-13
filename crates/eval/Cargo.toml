@@ -21,4 +21,5 @@ libc = "0.2"
 sweet-engine = { path = "../engine" }
 fluentim-input = { path = "../input" }
 fluentim-rule = { path = "../rule" }
+fluentim-runtime = { path = "../runtime" }
 sweet-fcitx5 = { path = "../fcitx5" }

@@ -77,9 +77,10 @@ pub fn replay_keys(judge: &mut dyn Judge, cfg: InputConfig, keys: &str) -> anyho
 }
 
 /// Loads the engine the way the IME does: `system.dict` and the model's
-/// directory under `assets`, `EngineOptions::default()`.
-pub fn load_engine(assets: &Path, model: Model) -> anyhow::Result<Engine> {
+/// directory under `assets`, `EngineOptions::default()`, with the own
+/// runtime's options `runtime`.
+pub fn load_engine(assets: &Path, model: Model, runtime: fluentim_runtime::Options) -> anyhow::Result<Engine> {
     let dict = assets.join("system.dict");
     let dir = assets.join(model.dir());
-    Engine::load(&dict, &dir, EngineOptions::default()).context("cannot load the engine")
+    Engine::load_with(&dict, &dir, EngineOptions::default(), runtime).context("cannot load the engine")
 }
