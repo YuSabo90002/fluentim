@@ -63,8 +63,8 @@ Open questions
 Goal: fluentim's own pure-Rust CPU GPT-2 runtime scores the pinned zenz-v3.1 weights deterministically on x86_64 and aarch64, becomes the default scorer at the current thresholds only after the evaluation shows it not worse with p95 not higher, and sweet-zenz, `sweet-zenz-pack` and `sweet-cli` are deleted.
 Depends on: [M004]
 Surfaces: evaluation command, fcitx5 IME
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/005-own-runtime
 Integrated: null
 
 Scope: in
