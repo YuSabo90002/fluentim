@@ -153,7 +153,7 @@ fn compare_ignores_the_header_and_latency_and_reports_a_changed_line() {
     assert_eq!(d.len(), 2);
     assert!(d[0].starts_with("-hold rate: ") && d[1].starts_with("+hold rate: 1"));
     assert_eq!(compare::recorded_args(&a).unwrap(), Options { subset: Subset::Smoke, latency_passes: 1, ..Options::default() }.canonical_args());
-    assert!(compare::recorded_args(&a).unwrap().ends_with(" --kernel auto"));
+    assert!(compare::recorded_args(&a).unwrap().ends_with(" --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"));
 }
 
 #[test]

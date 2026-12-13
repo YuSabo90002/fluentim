@@ -35,7 +35,7 @@ pub mod values;
 
 pub use engine::{
     Engine, EngineOptions, EngineStats, FixedSpan, HOMOPHONE_CAP, Judge, MEMO_CAP, Request, Response, SEGMENT_CANDS_CAP,
-    ScoreCall, ScorerKind, SegmentView, SpanCandidate,
+    ScoreCall, ScorerKind, SegmentView, SpanCandidate, sweet_zenz_scores,
 };
 pub use rule::{
     COMMAS, Conditions, Counting, HoldReason, PERIODS, RuleConfig, flush_count, hold_reasons, is_period, right_counts,

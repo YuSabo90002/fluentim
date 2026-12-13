@@ -11,7 +11,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--runtime own|sweet-zenz] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--compare <file>]";
+pub const USAGE: &str = "usage: fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--runtime own|sweet-zenz] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--typing-split test|dev] [--score-delta] [--data <dir>] [--assets <dir>] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
@@ -115,6 +115,20 @@ pub struct Options {
     pub data: Option<PathBuf>,
     pub assets: Option<PathBuf>,
     pub compare: Option<PathBuf>,
+    /// `--score-delta`: the `== score delta ==` section (own runtime only).
+    pub score_delta: bool,
+    /// `--against`, `--latency-against`, `--report`: compare three reports
+    /// instead of running ([`crate::against`]).
+    pub against: Option<Against>,
+}
+
+/// The three files of `--against <quality> --latency-against <latency>
+/// --report <report>`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Against {
+    pub quality: PathBuf,
+    pub latency: PathBuf,
+    pub report: PathBuf,
 }
 
 impl Default for Options {
@@ -134,6 +148,8 @@ impl Default for Options {
             data: None,
             assets: None,
             compare: None,
+            score_delta: false,
+            against: None,
         }
     }
 }
@@ -173,9 +189,16 @@ fn nats(opt: &str, v: &str) -> Result<f64, UsageError> {
 pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageError> {
     let mut o = Options::default();
     let mut it = args.into_iter();
+    let mut seen: Vec<String> = Vec::new();
+    let (mut quality, mut latency, mut report) = (None, None, None);
     while let Some(arg) = it.next() {
         if arg == "-h" || arg == "--help" {
             return Ok(Command::Help);
+        }
+        if arg == "--score-delta" {
+            o.score_delta = true;
+            seen.push(arg);
+            continue;
         }
         let (name, inline) = match arg.split_once('=') {
             Some((n, v)) if n.starts_with("--") => (n.to_string(), Some(v.to_string())),
@@ -196,10 +219,14 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--data",
             "--assets",
             "--compare",
+            "--against",
+            "--latency-against",
+            "--report",
         ];
         if !known.contains(&name.as_str()) {
             return Err(UsageError(format!("unknown argument: {arg}")));
         }
+        seen.push(name.clone());
         let value = match inline {
             Some(v) => v,
             None => it.next().ok_or_else(|| UsageError(format!("{name} needs a value")))?,
@@ -255,8 +282,25 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--data" => o.data = Some(PathBuf::from(value)),
             "--assets" => o.assets = Some(PathBuf::from(value)),
             "--compare" => o.compare = Some(PathBuf::from(value)),
+            "--against" => quality = Some(PathBuf::from(value)),
+            "--latency-against" => latency = Some(PathBuf::from(value)),
+            "--report" => report = Some(PathBuf::from(value)),
             _ => unreachable!(),
         }
+    }
+    if quality.is_some() || latency.is_some() || report.is_some() {
+        let (Some(quality), Some(latency), Some(report)) = (quality, latency, report) else {
+            return Err(UsageError("--against, --latency-against and --report go together".to_string()));
+        };
+        let allowed = ["--against", "--latency-against", "--report", "--data", "--assets"];
+        if let Some(other) = seen.iter().find(|n| !allowed.contains(&n.as_str())) {
+            return Err(UsageError(format!("{other} cannot be used with --against")));
+        }
+        o.against = Some(Against { quality, latency, report });
+        return Ok(Command::Run(o));
+    }
+    if o.score_delta && o.runtime != ScorerKind::Own {
+        return Err(UsageError("--score-delta needs --runtime own".to_string()));
     }
     if o.runtime == ScorerKind::SweetZenz && o.kernel != KernelChoice::Auto {
         return Err(UsageError("--kernel scalar needs --runtime own".to_string()));
@@ -277,7 +321,7 @@ impl Options {
     /// kernel is followed by `--activations <int8|f32>`; sweet-zenz reports
     /// have none. `--threshold-nats <x> --strong-nats <y>` follow when the
     /// thresholds are not 3.0 / 1.39, then `--typing-split dev` for the dev
-    /// split.
+    /// split, and `--score-delta` last when given.
     pub fn canonical_args(&self) -> String {
         let mut args = format!(
             "--model {} --subset {} --seed {} --threads {} --latency-passes {} --kernel {}",
@@ -297,6 +341,9 @@ impl Options {
         }
         if self.typing_split == TypingSplit::Dev {
             args.push_str(" --typing-split dev");
+        }
+        if self.score_delta {
+            args.push_str(" --score-delta");
         }
         args
     }

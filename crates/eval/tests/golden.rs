@@ -164,10 +164,14 @@ fn runtime_and_kernel_options_parse_and_kernel_scalar_needs_the_own_runtime() {
     assert_eq!((o.runtime, o.kernel), (ScorerKind::Own, KernelChoice::Scalar));
     assert_eq!(
         o.canonical_args(),
-        "--model xsmall --subset full --seed 20261211 --threads 1 --latency-passes 3 --kernel scalar --activations int8"
+        "--model xsmall --subset full --seed 20261211 --threads 1 --latency-passes 3 --kernel scalar --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
     );
+    // The default runtime is the own one (T005), at the IME's recorded
+    // re-calibration thresholds.
     let Command::Run(o) = parse(args(&[])).unwrap() else { panic!() };
-    assert_eq!((o.runtime, o.kernel), (ScorerKind::DEFAULT, KernelChoice::Auto));
+    assert_eq!(ScorerKind::DEFAULT, ScorerKind::Own);
+    assert_eq!((o.runtime, o.kernel), (ScorerKind::Own, KernelChoice::Auto));
+    assert!(o.canonical_args().ends_with(" --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"));
     assert!(parse(args(&["--runtime", "sweet-zenz", "--kernel", "scalar"])).is_err());
     assert!(parse(args(&["--runtime", "zenz"])).is_err());
     assert!(parse(args(&["--runtime", "own", "--kernel", "avx2"])).is_err());
@@ -192,13 +196,13 @@ fn activations_option_parses_ends_own_args_and_f32_needs_the_own_runtime() {
     // `args:` of an own run ends with --activations right after --kernel.
     assert_eq!(
         run(&["--runtime", "own", "--subset", "smoke", "--latency-passes", "0"]).canonical_args(),
-        "--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8"
+        "--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
     );
-    assert!(run(&["--runtime", "own", "--activations", "f32"]).canonical_args().ends_with(" --kernel auto --activations f32"));
+    assert!(run(&["--runtime", "own", "--activations", "f32"]).canonical_args().ends_with(" --kernel auto --activations f32 --threshold-nats 2.7 --strong-nats 1.39"));
     // Sweet-zenz: args unchanged (no --activations), f32 is a usage error.
     assert_eq!(
         run(&["--runtime", "sweet-zenz", "--subset", "smoke"]).canonical_args(),
-        "--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 3 --kernel auto"
+        "--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 3 --kernel auto --threshold-nats 2.7 --strong-nats 1.39"
     );
     assert!(parse(args(&["--runtime", "sweet-zenz", "--activations", "f32"])).is_err());
     assert!(parse(args(&["--runtime", "own", "--activations", "int4"])).is_err());
@@ -266,15 +270,16 @@ fn args_carry_thresholds_only_when_not_the_recorded_ones_and_the_split_only_for_
         canon(&with(&["--threshold-nats", "3.2"])),
         "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 3.2 --strong-nats 1.39"
     );
-    assert!(canon(&with(&["--strong-nats", "1"])).ends_with(" --activations int8 --threshold-nats 3.0 --strong-nats 1.0"));
+    assert!(canon(&with(&["--strong-nats", "1"])).ends_with(" --activations int8 --threshold-nats 2.7 --strong-nats 1.0"));
     // Then the dev split.
     assert!(canon(&with(&["--strong-nats", "0.99", "--typing-split", "dev"]))
-        .ends_with(" --activations int8 --threshold-nats 3.0 --strong-nats 0.99 --typing-split dev"));
-    assert!(canon(&with(&["--typing-split", "dev"])).ends_with(" --kernel auto --activations int8 --typing-split dev"));
+        .ends_with(" --activations int8 --threshold-nats 2.7 --strong-nats 0.99 --typing-split dev"));
+    assert!(canon(&with(&["--typing-split", "dev"]))
+        .ends_with(" --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39 --typing-split dev"));
     // Sweet-zenz: right after --kernel.
     assert_eq!(
         canon(&["--runtime", "sweet-zenz", "--latency-passes", "0", "--typing-split", "dev"]),
-        "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --typing-split dev"
+        "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --threshold-nats 2.7 --strong-nats 1.39 --typing-split dev"
     );
     assert!(canon(&["--runtime", "sweet-zenz", "--threshold-nats", "2.6"])
         .ends_with(" --kernel auto --threshold-nats 2.6 --strong-nats 1.39"));

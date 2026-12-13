@@ -71,7 +71,7 @@ fn e7_defaults_are_the_measured_values() {
     let d = Settings::default();
     assert_eq!(d.input.stable_k.get(), k);
     assert_eq!(d.input.rule.hold, h);
-    assert_eq!(d.input.rule.threshold_nats, 3.0);
+    assert_eq!(d.input.rule.threshold_nats, 2.7);
     assert_eq!(d.input.rule.strong_nats, 1.39);
     let c = d.input.rule.conditions;
     assert!(c.homophones && c.reselected && c.disagreement && c.unknown_word);
@@ -195,7 +195,7 @@ fn summary_names_every_key_and_value() {
 
 /// The line of the defaults in effect (the D-Bus check's `DEFAULT_LINE` without the
 /// `fluentim: config: ` prefix).
-const DEFAULT_SUMMARY: &str = "threshold_nats = 3.0, strong_nats = 1.39, hold = 3, homophones = true, \
+const DEFAULT_SUMMARY: &str = "threshold_nats = 2.7, strong_nats = 1.39, hold = 3, homophones = true, \
 reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, \
 zenz_model = xsmall";
 

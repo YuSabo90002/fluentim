@@ -8,6 +8,7 @@ use sweet_fcitx5::{RUNTIME_ENV, scorer_from_env};
 #[test]
 fn runtime_env_values() {
     assert_eq!(RUNTIME_ENV, "FLUENTIM_RUNTIME");
+    assert_eq!(ScorerKind::DEFAULT, ScorerKind::Own);
     assert_eq!(scorer_from_env(None), (ScorerKind::DEFAULT, None));
     assert_eq!(scorer_from_env(Some("")), (ScorerKind::DEFAULT, None));
     assert_eq!(scorer_from_env(Some("own")), (ScorerKind::Own, None));

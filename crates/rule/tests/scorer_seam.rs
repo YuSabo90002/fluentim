@@ -76,7 +76,7 @@ fn prompt_matches_sweet_zenz_byte_for_byte() {
 
 #[test]
 fn scorer_kind_parse_and_key_round_trip() {
-    assert_eq!(ScorerKind::DEFAULT, ScorerKind::SweetZenz);
+    assert_eq!(ScorerKind::DEFAULT, ScorerKind::Own);
     for k in [ScorerKind::SweetZenz, ScorerKind::Own] {
         assert_eq!(ScorerKind::parse(k.key()), Some(k));
     }
@@ -190,10 +190,9 @@ fn own_engine_judges_with_families_and_agrees_with_sweet_zenz() {
 }
 
 #[test]
-fn sweet_zenz_engine_logs_scores_and_load_is_sweet_zenz() {
+fn sweet_zenz_engine_logs_scores_and_load_is_own() {
     let root = assets();
-    let mut old = Engine::load(&root.join("system.dict"), &root.join("zenz-v3.1-xsmall"), EngineOptions::default())
-        .expect("load");
+    let mut old = load(ScorerKind::SweetZenz);
     assert_eq!(old.scorer(), ScorerKind::SweetZenz);
     assert_eq!(old.kernel(), None);
     old.set_score_log(true);
@@ -203,14 +202,27 @@ fn sweet_zenz_engine_logs_scores_and_load_is_sweet_zenz() {
     assert!(log.iter().all(|c| matches!(c.scored, Scored::Scores(_))));
     assert!(a.iter().all(|r| !r.length_bound));
 
-    // `load_with(SweetZenz)` judges exactly like `load`.
-    let mut same = load(ScorerKind::SweetZenz);
-    let b = judge_all(&mut same);
+    // `load` is the own runtime with its default options, and judges exactly
+    // like `load_with(Own, Options::default())`.
+    let mut dflt = Engine::load(&root.join("system.dict"), &root.join("zenz-v3.1-xsmall"), EngineOptions::default())
+        .expect("load");
+    assert_eq!(dflt.scorer(), ScorerKind::Own);
+    assert!(dflt.kernel().is_some());
+    let b = judge_all(&mut dflt);
+    let mut same = Engine::load_with(
+        &root.join("system.dict"),
+        &root.join("zenz-v3.1-xsmall"),
+        EngineOptions::default(),
+        ScorerKind::Own,
+        fluentim_runtime::Options::default(),
+    )
+    .expect("load_with");
+    let c = judge_all(&mut same);
     let strip = |v: Vec<fluentim_rule::Response>| {
         v.into_iter().map(|mut r| {
             r.elapsed = std::time::Duration::ZERO;
             r
         }).collect::<Vec<_>>()
     };
-    assert_eq!(strip(a), strip(b));
+    assert_eq!(strip(b), strip(c));
 }

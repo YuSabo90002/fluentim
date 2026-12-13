@@ -2,10 +2,12 @@
 //! on pinned public corpora (UD Japanese GSD, AJIMEE-Bench, Mozc
 //! quality_regression_test, ITA corpus).
 
+pub mod against;
 pub mod cli;
 pub mod compare;
 pub mod conversion;
 pub mod corpus;
+pub mod delta;
 pub mod golden;
 pub mod keys;
 pub mod latency;
@@ -209,7 +211,8 @@ pub fn quality_sections_with(
 /// on `o`'s UD GSD split. First restricts the
 /// process to `--threads` CPUs (before any engine loads); then the header,
 /// data and quality sections (own runtime: with the score log on, then the
-/// golden section), and last the latency section: the peak resident memory
+/// golden section and, with `--score-delta`, the score-delta section), and
+/// last the latency section: the peak resident memory
 /// after the quality passes and the latency passes, each on a freshly loaded
 /// engine.
 pub fn run(o: &Options) -> anyhow::Result<String> {
@@ -240,6 +243,12 @@ pub fn run(o: &Options) -> anyhow::Result<String> {
             .context("cannot load the own runtime for the cold-prefill hash")?;
         let cold = golden::rescore_cold(&mut rt, &calls);
         sections.push(golden::section(&calls, &cold));
+        if o.score_delta {
+            eprintln!("fluentim-eval: re-scoring {} calls on sweet-zenz for the score delta", calls.len());
+            let old = fluentim_rule::sweet_zenz_scores(&assets.join(o.model.dir()), &calls)
+                .context("cannot score the calls on sweet-zenz")?;
+            sections.push(delta::section(&delta::deltas(&calls, &old)));
+        }
     }
     drop(calls);
     if o.latency_passes > 0 {

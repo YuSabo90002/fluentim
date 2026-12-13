@@ -106,7 +106,7 @@ pub enum ScorerKind {
 
 impl ScorerKind {
     /// The scorer [`Engine::load`] uses.
-    pub const DEFAULT: ScorerKind = ScorerKind::SweetZenz;
+    pub const DEFAULT: ScorerKind = ScorerKind::Own;
 
     /// `sweet-zenz` or `own`.
     pub fn key(self) -> &'static str {
@@ -133,6 +133,21 @@ pub struct ScoreCall {
     pub prompt: String,
     pub candidates: Vec<String>,
     pub scored: Scored,
+}
+
+/// Re-scores the `calls` of an own-runtime score log on the sweet-zenz scorer loaded
+/// from `model`, in call order, for the evaluation's `--score-delta` (removed with
+/// sweet-zenz). The own prompt is the sweet-zenz prompt byte for byte. `None` for a
+/// [`Scored::TooLong`] entry, which is not scored.
+pub fn sweet_zenz_scores(model: &Path, calls: &[ScoreCall]) -> anyhow::Result<Vec<Option<Vec<f32>>>> {
+    let z = Zenz::load(model).with_context(|| format!("zenz モデルを読めません: {}", model.display()))?;
+    Ok(calls
+        .iter()
+        .map(|c| match c.scored {
+            Scored::Scores(_) => Some(z.score(&c.prompt, &c.candidates)),
+            Scored::TooLong { .. } => None,
+        })
+        .collect())
 }
 
 /// Most scorings the memo keeps.
