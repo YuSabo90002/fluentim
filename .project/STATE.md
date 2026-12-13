@@ -5,7 +5,7 @@ milestone: own-runtime
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -126,3 +126,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-13 — plan — build recovery: {"base": "22fb6ed3e25d2d4c7aea61a957d3a9b6d658e4c8", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
 - 2026-12-13 — plan — plan approved
 - 2026-12-13 — build — build started
+- 2026-12-13 — build — T006 Verify fails only at scripts/privacy-tsv-allowlist.tsv:5 (names deleted crates/cli/data/terms.tsv) outside T006 files: plan repair to add the file to T006 files; WIP at refs/gsd-preserve/T006-wip
