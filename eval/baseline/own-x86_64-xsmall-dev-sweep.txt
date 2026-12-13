@@ -1,0 +1,20 @@
+reference sweet-zenz threshold_nats 3.0 strong_nats 1.39: wrong-commit rate 6.13%, hold rate 70.27%, keystrokes until flush mean 36.223
+threshold_nats 2.6 strong_nats 1.39: wrong-commit rate 6.11%, hold rate 68.64%, keystrokes until flush mean 35.551, feasible: yes, min slack 0.003
+threshold_nats 2.8 strong_nats 1.39: wrong-commit rate 6.28%, hold rate 69.62%, keystrokes until flush mean 35.919, feasible: no, min slack -0.024
+threshold_nats 3.0 strong_nats 1.39: wrong-commit rate 6.12%, hold rate 70.21%, keystrokes until flush mean 36.202, feasible: yes, min slack 0.001
+threshold_nats 3.2 strong_nats 1.39: wrong-commit rate 6.11%, hold rate 71.15%, keystrokes until flush mean 36.302, feasible: no, min slack -0.013
+threshold_nats 3.4 strong_nats 1.39: wrong-commit rate 5.90%, hold rate 72.06%, keystrokes until flush mean 36.711, feasible: no, min slack -0.025
+threshold_nats 3.6 strong_nats 1.39: wrong-commit rate 5.66%, hold rate 72.75%, keystrokes until flush mean 36.968, feasible: no, min slack -0.035
+threshold_nats 3.8 strong_nats 1.39: wrong-commit rate 5.76%, hold rate 73.32%, keystrokes until flush mean 36.676, feasible: no, min slack -0.043
+threshold_nats 4.0 strong_nats 1.39: wrong-commit rate 5.95%, hold rate 73.99%, keystrokes until flush mean 36.700, feasible: no, min slack -0.053
+threshold_nats 2.6 strong_nats 0.99: wrong-commit rate 6.11%, hold rate 68.64%, keystrokes until flush mean 35.551, feasible: yes, min slack 0.003
+threshold_nats 2.6 strong_nats 1.19: wrong-commit rate 6.11%, hold rate 68.64%, keystrokes until flush mean 35.551, feasible: yes, min slack 0.003
+threshold_nats 2.6 strong_nats 1.59: wrong-commit rate 6.11%, hold rate 68.64%, keystrokes until flush mean 35.551, feasible: yes, min slack 0.003
+threshold_nats 2.6 strong_nats 1.79: wrong-commit rate 6.11%, hold rate 68.64%, keystrokes until flush mean 35.551, feasible: yes, min slack 0.003
+threshold_nats 3.0 strong_nats 0.99: wrong-commit rate 6.12%, hold rate 70.21%, keystrokes until flush mean 36.202, feasible: yes, min slack 0.001
+threshold_nats 3.0 strong_nats 1.19: wrong-commit rate 6.12%, hold rate 70.21%, keystrokes until flush mean 36.202, feasible: yes, min slack 0.001
+threshold_nats 3.0 strong_nats 1.59: wrong-commit rate 6.12%, hold rate 70.21%, keystrokes until flush mean 36.202, feasible: yes, min slack 0.001
+threshold_nats 3.0 strong_nats 1.79: wrong-commit rate 6.12%, hold rate 70.21%, keystrokes until flush mean 36.202, feasible: yes, min slack 0.001
+threshold_nats 2.5 strong_nats 1.39: wrong-commit rate 6.02%, hold rate 68.01%, keystrokes until flush mean 35.515, feasible: yes, min slack 0.018
+threshold_nats 2.7 strong_nats 1.39: wrong-commit rate 6.19%, hold rate 69.39%, keystrokes until flush mean 35.747, feasible: no, min slack -0.010
+chosen: threshold_nats 2.5 strong_nats 1.39

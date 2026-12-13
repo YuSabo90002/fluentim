@@ -28,8 +28,22 @@
 //! # Numerics
 //!
 //! Weights are quantized in memory at load to int8 per output column with one
-//! f32 scale; activations stay f32. Nothing is written to disk. Every inner
-//! product follows one reduction order fixed by the scalar code (see
+//! f32 scale. Nothing is written to disk. By default ([`Activations::Int8`])
+//! the activations entering attention QKV, MLP up and down and the vocabulary
+//! projection are quantized in groups of [`INT8_GROUP`] (8) consecutive values
+//! of one row: one f32 scale per group from that group's largest magnitude,
+//! values rounded to −127..=127 (never −128) by [`quantize_row`]; each
+//! group's int8 products are summed exactly in int32, scaled back as
+//! `p = (acc as f32) · group_scale`, the groups' `p` added in group order
+//! (separate multiply and add), and the sum taken to
+//! `sum · column_scale + bias`. The attention output projection keeps f32
+//! activations (it was the measure that lowered the int8 score error at the
+//! smallest cost; see docs/evaluation.md 「int8 化と再較正」). A scale never
+//! depends on another row. [`Activations::F32`] keeps f32 activations against
+//! the int8 weights in every projection (the scores of the first own-runtime
+//! baselines). Attention, softmax, layer norms, `gelu_new` and the log-sum-exp
+//! stay f32 either way. Every inner
+//! f32 inner product follows one reduction order fixed by the scalar code (see
 //! [`Kernel`]); the AVX2 and NEON kernels reproduce it bit for bit. There is no
 //! fused multiply-add, and `exp`, `tanh` and `ln` come from the pure-Rust
 //! `libm` crate on every ISA. Parallel work is split by output element only, so
@@ -44,9 +58,31 @@
 //! values (least recently used evicted first), reuses the longest common token
 //! prefix, prefills the rest and scores every candidate in one pass over the
 //! candidates' token trie, where each trie node attends to the prompt and its
-//! own ancestors only. A prompt whose tokens plus the longest candidate's
-//! tokens exceed `n_positions` is refused with [`Scored::TooLong`]; positions
-//! are never clamped.
+//! own ancestors only. A candidate's score therefore depends only on the
+//! prompt and the candidate: the runtime also remembers the scores of up to
+//! [`SCORE_MEMO_PROMPTS`] recent prompts (least recently used evicted first,
+//! at most [`SCORE_MEMO_PER_PROMPT`] candidates each) and runs only the
+//! candidates it has not scored for that prompt; [`Runtime::clear_cache`]
+//! forgets them with the key/value slots. A prompt whose tokens plus the
+//! longest candidate's tokens exceed `n_positions` is refused with
+//! [`Scored::TooLong`]; positions are never clamped.
+//!
+//! # Speed
+//!
+//! The order of every float operation is fixed per output element; only the
+//! number of independent elements in flight changes. The AVX2 path computes
+//! tiles of rows times columns with one eight-lane sum per element (see
+//! [`Kernel::dots`]), widening each weight column to f32 once per call instead
+//! of once per row; work is split by output column (projections), by row
+//! (layer norms, log-sum-exp) or by (row, head) (attention) on a persistent
+//! pool; `gelu_new` visits its elements grouped by the sign and exponent of the
+//! `tanh` argument so the branches inside `libm::tanhf` are predictable. With
+//! int8 activations, on a CPU with AVX-512 VNNI the weights are packed at
+//! load so one 512-bit `vpdpbusd` updates 16 columns' group sums and the
+//! dequantization runs 16 columns at a time (see [`Kernel::groups_i8`]);
+//! otherwise each group's integer products run through AVX-VNNI or AVX2
+//! `vpmaddubsw`/`vpmaddwd` (see [`Kernel::dots_i8_part`]). Integer sums are
+//! exact and the float steps are the same, so every path gives the same bits.
 
 // Sums are written `a = a + b` so the order of every float operation reads
 // directly off the code.
@@ -62,12 +98,21 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-pub use kernel::Kernel;
+pub use kernel::{Kernel, offset_i8};
+pub use model::{INT8_GROUP, quantize_row};
 use model::{Memory, Model, Row};
 use tokenizer::Tokenizer;
 
 /// Remembered sequences kept per prompt family.
 pub const KV_SLOTS_PER_FAMILY: usize = 2;
+
+/// Prompts whose candidate scores [`Runtime::score`] keeps, per family
+/// together (least recently used evicted first).
+pub const SCORE_MEMO_PROMPTS: usize = 64;
+
+/// Candidate scores kept per prompt; a full entry is emptied before it takes
+/// another.
+pub const SCORE_MEMO_PER_PROMPT: usize = 1024;
 
 /// Characters of left context kept in a conversion prompt.
 pub const LEFT_CONTEXT_CHARS: usize = 40;
@@ -86,12 +131,34 @@ pub enum KernelChoice {
     Scalar,
 }
 
+/// What enters the weight matrices (see the crate's Numerics section).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Activations {
+    /// Groups of [`INT8_GROUP`] values of each input row quantized on their
+    /// own to −127..=127 with int32 accumulation (the default; the attention
+    /// output projection keeps f32 activations).
+    Int8,
+    /// f32 activations against the int8 weights.
+    F32,
+}
+
+impl Activations {
+    /// `int8` or `f32`.
+    pub fn label(self) -> &'static str {
+        match self {
+            Activations::Int8 => "int8",
+            Activations::F32 => "f32",
+        }
+    }
+}
+
 /// Load options.
 #[derive(Clone, Debug)]
 pub struct Options {
     /// Worker threads (0 is taken as 1).
     pub threads: usize,
     pub kernel: KernelChoice,
+    pub activations: Activations,
 }
 
 impl Default for Options {
@@ -103,6 +170,7 @@ impl Default for Options {
         Options {
             threads,
             kernel: KernelChoice::Auto,
+            activations: Activations::Int8,
         }
     }
 }
@@ -132,12 +200,19 @@ struct Slot {
     used: u64,
 }
 
+/// Scores already computed for one prompt, by candidate token ids.
+struct Memo {
+    scores: HashMap<Vec<u32>, f32>,
+    used: u64,
+}
+
 /// A loaded model with its tokenizer and remembered prefixes.
 pub struct Runtime {
     model: Model,
     tokenizer: Tokenizer,
     end_of_text: u32,
     slots: HashMap<Family, Vec<Slot>>,
+    memo: HashMap<(Family, Vec<u32>), Memo>,
     clock: u64,
 }
 
@@ -157,7 +232,7 @@ impl Runtime {
         let end_of_text = *vocab
             .get(END_OF_TEXT)
             .with_context(|| format!("vocab.json has no {END_OF_TEXT}"))?;
-        let model = Model::load(model_dir, kernel, opts.threads.max(1))
+        let model = Model::load(model_dir, kernel, opts.activations, opts.threads.max(1))
             .with_context(|| format!("load model from {}", model_dir.display()))?;
         if tokenizer.vocab_size() > model.dims.vocab {
             anyhow::bail!(
@@ -171,6 +246,7 @@ impl Runtime {
             tokenizer,
             end_of_text,
             slots: HashMap::new(),
+            memo: HashMap::new(),
             clock: 0,
         })
     }
@@ -190,9 +266,11 @@ impl Runtime {
         self.tokenizer.encode(text)
     }
 
-    /// Drops every remembered sequence; the next [`score`](Self::score) prefills from scratch.
+    /// Drops every remembered sequence and every remembered score; the next
+    /// [`score`](Self::score) prefills from scratch.
     pub fn clear_cache(&mut self) {
         self.slots.clear();
+        self.memo.clear();
     }
 
     /// Scores each candidate as a continuation of `prompt`.
@@ -214,17 +292,83 @@ impl Runtime {
             // Nothing to condition the first token on.
             return Scored::Scores(vec![f32::NEG_INFINITY; candidates.len()]);
         }
+
+        // A candidate's score depends only on the prompt and that candidate
+        // (each trie node attends to the prompt and its own ancestors), so a
+        // score remembered from an earlier call is the value scoring it again
+        // would give. Only the candidates not remembered (each once) go
+        // through the model.
+        self.clock += 1;
+        let clock = self.clock;
+        let key = (family, prompt_ids);
+        let mut out: Vec<Option<f32>> = match self.memo.get_mut(&key) {
+            Some(m) => {
+                m.used = clock;
+                cands.iter().map(|c| m.scores.get(c).copied()).collect()
+            }
+            None => vec![None; cands.len()],
+        };
+        let mut todo: Vec<Vec<u32>> = Vec::new();
+        for (c, o) in cands.iter().zip(&out) {
+            if o.is_none() && !todo.contains(c) {
+                todo.push(c.clone());
+            }
+        }
+        if !todo.is_empty() {
+            let fresh = self.score_ids(family, &key.1, &todo, clock);
+            for (o, c) in out.iter_mut().zip(&cands) {
+                if o.is_none()
+                    && let Some(i) = todo.iter().position(|t| t == c)
+                {
+                    *o = Some(fresh[i]);
+                }
+            }
+            if !self.memo.contains_key(&key)
+                && self.memo.len() >= SCORE_MEMO_PROMPTS
+                && let Some(old) = self
+                    .memo
+                    .iter()
+                    .min_by_key(|(_, m)| m.used)
+                    .map(|(k, _)| k.clone())
+            {
+                self.memo.remove(&old);
+            }
+            let memo = self.memo.entry(key).or_insert_with(|| Memo {
+                scores: HashMap::new(),
+                used: clock,
+            });
+            for (c, v) in todo.into_iter().zip(fresh) {
+                if memo.scores.len() >= SCORE_MEMO_PER_PROMPT {
+                    memo.scores.clear();
+                }
+                memo.scores.insert(c, v);
+            }
+        }
+        Scored::Scores(
+            out.into_iter()
+                .map(|o| o.expect("every candidate is remembered or scored"))
+                .collect(),
+        )
+    }
+
+    /// Scores each of `cands` (distinct, non-empty prompt) through the model,
+    /// reusing and updating the family's remembered sequences.
+    fn score_ids(
+        &mut self,
+        family: Family,
+        prompt_ids: &[u32],
+        cands: &[Vec<u32>],
+        clock: u64,
+    ) -> Vec<f32> {
         let e = self.model.dims.embd;
         let p = prompt_ids.len();
 
         // Pick the remembered sequence sharing the longest prefix.
-        self.clock += 1;
-        let clock = self.clock;
         let slots = self.slots.entry(family).or_default();
         let shared = |m: &Memory| {
             m.tokens
                 .iter()
-                .zip(&prompt_ids)
+                .zip(prompt_ids)
                 .take_while(|(a, b)| a == b)
                 .count()
         };
@@ -274,7 +418,7 @@ impl Runtime {
         let mut nodes: Vec<(Option<usize>, u32, usize)> = Vec::new();
         let mut children: HashMap<(Option<usize>, u32), usize> = HashMap::new();
         let mut paths: Vec<Vec<usize>> = Vec::with_capacity(cands.len());
-        for c in &cands {
+        for c in cands {
             let mut parent = None;
             let mut path = Vec::with_capacity(c.len());
             for (depth, &tok) in c.iter().enumerate() {
@@ -339,17 +483,15 @@ impl Runtime {
         let mut all_hidden = last;
         all_hidden.extend_from_slice(&tree_hidden);
         let lp = self.model.log_probs(&all_hidden, &picks);
-        Scored::Scores(
-            plan.iter()
-                .map(|steps| {
-                    let mut s = 0.0f32;
-                    for &(row, k) in steps {
-                        s = s + lp[row][k];
-                    }
-                    s
-                })
-                .collect(),
-        )
+        plan.iter()
+            .map(|steps| {
+                let mut s = 0.0f32;
+                for &(row, k) in steps {
+                    s = s + lp[row][k];
+                }
+                s
+            })
+            .collect()
     }
 }
 

@@ -2,7 +2,7 @@
 
 mod support;
 
-use fluentim_runtime::{Family, KernelChoice, Options, Scored, prompt};
+use fluentim_runtime::{Activations, Family, KernelChoice, Options, Scored, prompt};
 
 fn scores(s: Scored) -> Vec<f32> {
     match s {
@@ -12,7 +12,14 @@ fn scores(s: Scored) -> Vec<f32> {
 }
 
 fn trie_equals_alone(size: &str) {
-    let mut rt = support::load(size, 8, KernelChoice::Auto);
+    for activations in [Activations::Int8, Activations::F32] {
+        trie_equals_alone_with(size, activations);
+    }
+}
+
+fn trie_equals_alone_with(size: &str, activations: Activations) {
+    let mut rt = support::load_with(size, 8, KernelChoice::Auto, activations);
+    let size = format!("{size} {}", activations.label());
     let p = prompt("きしゃのきしゃ", "");
     // Shared prefixes, one candidate a prefix of others, a duplicate, an empty one.
     let cands = support::strings(&[
@@ -61,17 +68,19 @@ fn small_loads_and_scores_trie_as_alone() {
 
 #[test]
 fn model_prefers_the_right_conversion() {
-    let mut rt = support::load("xsmall", 8, KernelChoice::Auto);
-    let s = scores(rt.score(
-        Family::Context,
-        &prompt("きょうはいいてんきですね", ""),
-        &support::strings(&[
-            "今日はいい天気ですね",
-            "京はいい天気ですね",
-            "今日歯いい天気ですね",
-        ]),
-    ));
-    assert!(s[0] > s[1] && s[0] > s[2], "{s:?}");
+    for activations in [Activations::Int8, Activations::F32] {
+        let mut rt = support::load_with("xsmall", 8, KernelChoice::Auto, activations);
+        let s = scores(rt.score(
+            Family::Context,
+            &prompt("きょうはいいてんきですね", ""),
+            &support::strings(&[
+                "今日はいい天気ですね",
+                "京はいい天気ですね",
+                "今日歯いい天気ですね",
+            ]),
+        ));
+        assert!(s[0] > s[1] && s[0] > s[2], "{} {s:?}", activations.label());
+    }
 }
 
 #[test]
@@ -105,6 +114,11 @@ fn options_default() {
     let o = Options::default();
     assert!((1..=8).contains(&o.threads), "{}", o.threads);
     assert_eq!(o.kernel, KernelChoice::Auto);
+    assert_eq!(o.activations, Activations::Int8);
+    assert_eq!(
+        (Activations::Int8.label(), Activations::F32.label()),
+        ("int8", "f32")
+    );
     // threads == 0 is taken as 1.
     let mut rt = support::load("xsmall", 0, KernelChoice::Scalar);
     let s = scores(rt.score(

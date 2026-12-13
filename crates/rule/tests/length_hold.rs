@@ -66,7 +66,11 @@ fn own_engine_past_the_bound_returns_length_bound() {
         &root.join("zenz-v3.1-xsmall"),
         EngineOptions::default(),
         ScorerKind::Own,
-        fluentim_runtime::Options { threads: 4, kernel: fluentim_runtime::KernelChoice::Auto },
+        fluentim_runtime::Options {
+            threads: 4,
+            kernel: fluentim_runtime::KernelChoice::Auto,
+            activations: fluentim_runtime::Activations::Int8,
+        },
     )
     .expect("load");
     engine.set_score_log(true);

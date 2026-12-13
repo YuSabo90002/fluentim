@@ -4,9 +4,9 @@ title: 自前のランタイムを速くし、活性を int8 にして誤差を�
 wave: 2
 deps: [T003]
 supersedes: [T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 638a4b9a5b7040d0a00cbcf1992f709126a74b11
 worktree: null
 task_branch: null
 files:
@@ -160,3 +160,80 @@ Heavy: yes
 - 2026-12-13 — build_T004 NEEDS-ORCHESTRATOR: at the dev-chosen thresholds 2.5 / 1.39 the int8 runtime's test quality is worse than eval/baseline/x86_64-xsmall.txt (at 3.0 / 1.39: wrong-commit rate 6.86% vs 6.88%, hold rate 73.44% vs 73.42% FAIL, keystrokes until flush mean 34.711 vs 34.800, ajimee exact match 135/184 (73.37%) vs 135/184 (73.37%); at 2.5 / 1.39: wrong-commit rate 7.13% vs 6.88% FAIL, hold rate 71.31% vs 73.42%, keystrokes until flush mean 34.519 vs 34.800, ajimee exact match 135/184 (73.37%) vs 135/184 (73.37%); dev sweep eval/baseline/own-x86_64-xsmall-dev-sweep.txt: sz dev reference 6.13 / 70.27 / 36.223; feasible only threshold 2.5 (min slack 0.018), 2.6 (0.003, any strong) and 3.0 (0.001, any strong); 2.7, 2.8, 3.2–4.0 infeasible) — readings: (a) owner ruling to revise the plan, (b) owner ruling to change the intent through $gsd-path-define
 - 2026-12-13 — Orchestrator answer: int8 (groups of 8, attention output on f32) at 3.0 / 1.39 passes wrong-commit 6.86% vs 6.88%, keystrokes 34.711 vs 34.800 and AJIMEE 135/184 but fails hold rate 73.44% vs 73.42% by 0.02 points; the dev re-fit point 2.5 / 1.39 failed wrong-commit on test (7.13%). Owner ruling 「意図を直しわずかな差を許す（推奨）」 (option text: 「誤確定と打鍵数が基準以下なら、保留率は 0.1 ポイントまで高くてよい」など; thresholds stay 3.0 / 1.39) — build intent corrections (define). Work preserved at `refs/gsd-preserve/T004-wip3` (7947fe45ab67c2f8318b00bc8e709dbf08dca11d, parent 355efcf) and `~/.gsd-path/preserve/fluentim-M005-T004-wip3.patch`; docs draft at `~/.gsd-path/preserve/fluentim-M005-T004-docs_int8.md`.
 - 2026-12-13 — plan build-repair 5 (planner): owner ruling 「うーん。現状で実用できるので正直検証を打ち切りたい」 / 「大変面倒くさい言い方だが、gsdの手続き回避のために無駄な時間を使うのは大変もったいないなあ」 (intent unchanged; orchestrator option 「しきい値を 3.0 近くで細かく試す」) — accuracy work closed at wip3 (g8 + attention output f32); remaining steps: apply wip3, fixed threshold_nats grid 2.95…2.55 at strong 1.39 on the test split stopping at the first pass (recorded as selected on the test split, `eval/baseline/own-x86_64-xsmall-test-sweep.txt`), int8 hashes + one qemu smoke, VM-stop then quiet-host p95, docs. Dev files kept as informational records; Verify no longer checks them.
+- 2026-12-13 — build_T004 (repair 5) step 1: base 638a4b9; `git diff 355efcf refs/gsd-preserve/T004-wip3 | git apply` applied cleanly (no hunk redone). Re-check: `cargo test --locked -p fluentim-runtime -p fluentim-eval -p fluentim-rule` with FLUENTIM_TEST_ASSETS: 130 passed, 0 failed, 6 ignored. `nix build .#eval` of this tree → /nix/store/k21z3jadhf0vzkl2ll38vqgm1651cqpl-fluentim-eval-0.1.0. Host: no qemu-system process of mine, load average ≈ 2.1 at start.
+- 2026-12-13 — build_T004 step 2 (threshold fine grid, test split, strong_nats 1.39, grid fixed in the Approach; runs two side by side under `taskset -c 0-7` / `8-15`, `--threads 8` each), each `unshare -rn "$ev/bin/fluentim-eval" --runtime own --subset full --threads 8 --latency-passes 0 --threshold-nats <x> --strong-nats 1.39` vs `eval/baseline/x86_64-xsmall.txt` (6.88 % / 73.42 % / 34.800 / 135/184): 2.95 → wrong-commit 6.94 % (FAIL), hold 73.31 %, keystrokes mean 34.672, ajimee 135/184 — no (hash 3b59803828c68d90); 2.90 → 7.02 % (FAIL), 73.14 %, 34.577, 135/184 — no (6c0553d77d294932); 2.85 → 7.09 % (FAIL), 73.10 %, 34.532, 135/184 — no (1b4959cc49c81549); 2.80 → 7.04 % (FAIL), 73.10 %, 34.503, 135/184 — no (0a3553028b5db2ab); 2.75 → 6.91 % (FAIL), 72.88 %, 34.459, 135/184 — no (ac0116f2f1f2072f); 2.70 → 6.83 %, 72.62 %, 34.425, 135/184 (73.37 %) — pass (score-dump = cold-prefill 9f1421d1cce4bf95). First passing point in grid order: threshold_nats 2.7, strong_nats 1.39 (args suffix ` --threshold-nats 2.7 --strong-nats 1.39`). A 2.65 run started side by side was killed unfinished once 2.70 passed (no result read or recorded); 2.60, 2.55 not run. `eval/baseline/own-x86_64-xsmall-test-sweep.txt` written from the runs' stdout plus the Log's 3.0 and 2.5 lines; last line `chosen: threshold_nats 2.7 strong_nats 1.39 (selected on the test split)`.
+- 2026-12-13 — build_T004 step 3 (int8 hashes at 2.7 / 1.39, same `$ev` build of this tree): `eval/baseline/own-x86_64-xsmall-reduced-int8.txt` (`--runtime own --subset reduced --latency-passes 0 --threshold-nats 2.7 --strong-nats 1.39`, stdout unedited) `score-dump hash: 4c396d84eb45a662` = `cold-prefill hash:`; the same with `--kernel auto|scalar` × `--threads 1|8` gives 4c396d84eb45a662 = cold in all four (feature path avx2 / scalar), `== data ==` onward equal to the committed report; differs from f32 bfceb4f8fd0daa2f. `eval/baseline/own-x86_64-xsmall-smoke.txt` (`--runtime own --subset smoke --latency-passes 0` + suffix) `score-dump hash: d5cbd696b3cc708f` = cold; `--kernel scalar --threads 1` the same. One qemu run: `unshare -rn "$ea/bin/fluentim-eval-aarch64" --runtime own --subset smoke --latency-passes 0 --threshold-nats 2.7 --strong-nats 1.39` (`nix build .#eval-aarch64` → /nix/store/dgxxbn9rpbplqr2zjhqb96syh0j1jszw-fluentim-eval-aarch64; 09:07:07–09:33:45, 26 min 38 s) → `feature path: neon`, `emulation: qemu-aarch64`, `score-dump hash: d5cbd696b3cc708f` = cold, saved unedited as `eval/baseline/own-aarch64-xsmall-smoke-qemu.txt`; `== data ==` onward identical to the x86_64 smoke report. The smoke hash equals the 3.0 / 1.39 smoke hash of step 2 of repair 4 (the 10 smoke lines' judgments do not change between 3.0 and 2.7). Other checks on this tree: `--activations f32 --subset smoke --threshold-nats 3.0 --strong-nats 1.39` → 1fcb198368c457a5 = cold, `args:` ends ` --activations f32`; `--compare eval/baseline/own-x86_64-xsmall-reduced.txt` and `--compare eval/baseline/x86_64-xsmall-reduced.txt` → `compare: identical`; usage errors (`--runtime sweet-zenz --activations f32`, `--subset smoke --typing-split dev`, `--threshold-nats -1`) → exit 2; forbidden-pattern grep on crates/runtime/src: no match; kernel.rs vs 9a3e33a insertions only; `CHECK_PRIVACY_SCOPE=generated scripts/check-privacy.sh`: すべて ok.
+- 2026-12-13 — build_T004 step 5 (docs, done before step 4 at the orchestrator's order): `docs/evaluation.md` — the old smoke paragraph replaced; new `### M005 の基準のファイル` (every file of this task with hashes, dates and conditions; `own-x86_64-xsmall.txt` described as the quiet-host int8 run still to be measured, no p95 number written) and `### int8 化と再較正` (from the preserved draft: final scheme, accuracy-step table, derivation not in the repository (archive 004), dev re-fit and why it failed on test, owner ruling verbatim, fixed fine grid selected on the test split stated as weaker than held-out, quality lines of baseline / f32 / first int8 / final int8 at 3.0, 2.5 and 2.7 with margin/gap distributions, test sweep table, decision 「`2.7 / 1.39` に選び直し、T005 で切り替える（re-fit to 2.7 / 1.39, switched in by T005）」). Verify's docs word list: all present. Not run: step 4 (quiet-host p95) and therefore the full Verify (`eval/baseline/own-x86_64-xsmall.txt` does not exist). No eval or qemu process left running.
+- 2026-12-13 — build_T004 NEEDS-ORCHESTRATOR: the owner must stop the unrelated Windows VM (and other heavy work) for the latency runs — readings: (a) stopped, proceed; (b) not now, wait
+- 2026-12-13 — build_T004 step 4 (orchestrator ruling: reading (a), owner stopped the Windows VM and heavy work): host before start 98 % idle (vmstat), no qemu-system process, nothing else of mine running. `unshare -rn "$ev/bin/fluentim-eval" --runtime own --subset full --threads 8 --latency-passes 3 --threshold-nats 2.7 --strong-nats 1.39 > eval/baseline/own-x86_64-xsmall.txt` (same build /nix/store/k21z3jadhf0vzkl2ll38vqgm1651cqpl-fluentim-eval-0.1.0 of this tree, no code change since step 1; 10:34:39–10:59:46): `judgment p95: 60.46 ms` (passes 60.52 / 60.29 / 60.63 ms, p50 12.94 ms, judgments 42885, peak resident memory 865 MiB); comparable part (`== data ==` to `== latency ==`) identical to the 2.70 grid run's stdout. p95 verdict: own int8 60.46 ms vs sweet-zenz 66.80 ms (eval/baseline/x86_64-xsmall-remeasured.txt) — not higher. The VM may run again. docs/evaluation.md `own-x86_64-xsmall.txt` row now states the measured date, quality lines and p95.
+- 2026-12-13 — build_T004 Verify (coder run, `dispatch_driver.py verify --task-id T004`, not evidence): status pass, exit 0; printed `thresholds: 2.7 / 1.39`, quality w 6.88→6.83, h 73.42→72.62, k 34.800→34.425, a 73.37→73.37, `judgment p95: own int8 60.46 ms vs sweet-zenz 66.80 ms`. No eval or qemu process left running.
+- 2026-12-13 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: cold-prefill call 257/763
+  fluentim-eval: cold-prefill call 513/763
+  fluentim-eval: cold-prefill call 763/763
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-13 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+       Running tests/scoring.rs (target/debug/deps/scoring-72be1f56abed239f)
+       Running tests/tokenizer.rs (target/debug/deps/tokenizer-3fa3a2109ea75f4e)
+     Doc-tests fluentim_runtime
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-13 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify' is dirty
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-13 — orchestrator regression Verify of T003 retired: superseded by T004

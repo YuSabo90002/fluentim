@@ -8,14 +8,15 @@
 //! it is unset) and scores a fixed prompt set — conversion-context prompts with
 //! and without left context, homophone prompts, several candidates each,
 //! prompts sharing a prefix so the cache is reused, then a cold call after
-//! `clear_cache()` — with `KernelChoice::Scalar` and `Auto` at 1 and 8 threads.
-//! Every score's `f32::to_bits` must agree, and so must the golden hash of the
-//! whole set.
+//! `clear_cache()` — with `KernelChoice::Scalar` and `Auto` at 1 and 8 threads,
+//! for both activation modes (int8, the default, and f32). Within one mode
+//! every score's `f32::to_bits` must agree, and so must the golden hash of the
+//! whole set; the two modes give different hashes.
 
 use std::path::PathBuf;
 
 use fluentim_eval::golden::Fnv1a;
-use fluentim_runtime::{Family, Kernel, KernelChoice, Options, Runtime, Scored, prompt};
+use fluentim_runtime::{Activations, Family, Kernel, KernelChoice, Options, Runtime, Scored, prompt};
 
 const ASSETS_VAR: &str = "FLUENTIM_TEST_ASSETS";
 
@@ -50,8 +51,8 @@ fn calls() -> Vec<(Family, String, Vec<String>)> {
 /// Scores every call (the cache warms as it goes), then the first call again
 /// after `clear_cache()` (a cold prefill); returns the bits of every score in
 /// call order.
-fn run(threads: usize, kernel: KernelChoice) -> (Kernel, Vec<u32>, Fnv1a) {
-    let mut rt = Runtime::load(&model_dir(), Options { threads, kernel }).expect("load zenz-v3.1-xsmall");
+fn run(threads: usize, kernel: KernelChoice, activations: Activations) -> (Kernel, Vec<u32>, Fnv1a) {
+    let mut rt = Runtime::load(&model_dir(), Options { threads, kernel, activations }).expect("load zenz-v3.1-xsmall");
     let mut bits = Vec::new();
     let mut hash = Fnv1a::default();
     let mut all = calls();
@@ -76,18 +77,26 @@ fn run(threads: usize, kernel: KernelChoice) -> (Kernel, Vec<u32>, Fnv1a) {
 
 #[test]
 fn scalar_and_simd_paths_give_the_same_bits_at_any_thread_count() {
-    let (k, reference, hash) = run(1, KernelChoice::Scalar);
+    let int8 = same_bits(Activations::Int8);
+    let f32 = same_bits(Activations::F32);
+    assert_ne!(int8, f32, "int8 activations change the hash");
+}
+
+fn same_bits(activations: Activations) -> Fnv1a {
+    let a = activations.label();
+    let (k, reference, hash) = run(1, KernelChoice::Scalar, activations);
     assert_eq!(k, Kernel::Scalar);
     assert!(reference.iter().all(|b| f32::from_bits(*b).is_finite() && f32::from_bits(*b) < 0.0));
     // The cold call repeats the first: same bits as its warm-up scoring.
     let first = calls()[0].2.len();
     assert_eq!(reference[..first], reference[reference.len() - first..]);
     for (threads, kernel) in [(8, KernelChoice::Scalar), (1, KernelChoice::Auto), (8, KernelChoice::Auto)] {
-        let (k, bits, h) = run(threads, kernel);
+        let (k, bits, h) = run(threads, kernel, activations);
         if kernel == KernelChoice::Auto {
             assert_eq!(k, Kernel::detect());
         }
-        assert_eq!(bits, reference, "kernel {} at {threads} threads differs from scalar at 1 thread", k.label());
-        assert_eq!(h, hash);
+        assert_eq!(bits, reference, "{a}: kernel {} at {threads} threads differs from scalar at 1 thread", k.label());
+        assert_eq!(h, hash, "{a}");
     }
+    hash
 }

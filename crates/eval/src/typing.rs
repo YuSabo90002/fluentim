@@ -30,6 +30,7 @@
 use fluentim_input::InputConfig;
 use fluentim_rule::Judge;
 
+use crate::cli::TypingSplit;
 use crate::corpus::TypedLine;
 use crate::keys;
 use crate::replay::{self, LineRun};
@@ -150,11 +151,18 @@ pub fn nearest_rank(values: &[u64], p: u64) -> u64 {
     v[(rank - 1) as usize]
 }
 
-/// The corpus the typing section replays for `subset`.
+/// The corpus the typing section replays for `subset` (UD GSD test split).
 pub fn corpus_label(subset: Subset) -> &'static str {
-    match subset {
-        Subset::Smoke => "ita recitation",
-        Subset::Full | Subset::Reduced => "ud-gsd test",
+    corpus_label_of(subset, TypingSplit::Test)
+}
+
+/// The corpus the typing section replays for `subset` and the UD GSD
+/// `split` (`dev` only with the full subset).
+pub fn corpus_label_of(subset: Subset, split: TypingSplit) -> &'static str {
+    match (subset, split) {
+        (Subset::Smoke, _) => "ita recitation",
+        (Subset::Full | Subset::Reduced, TypingSplit::Test) => "ud-gsd test",
+        (Subset::Full | Subset::Reduced, TypingSplit::Dev) => "ud-gsd dev",
     }
 }
 

@@ -55,6 +55,13 @@ impl TypedLine {
 /// recitation sentences. Corpus order; lines that fail the round trip are
 /// left out (the data section counts them).
 pub fn typing_lines(data: &Path, subset: Subset, seed: u64) -> anyhow::Result<Vec<TypedLine>> {
+    typing_lines_of(data, subset, seed, "test")
+}
+
+/// [`typing_lines`] with the UD GSD split `split` (`test` or `dev`) for the
+/// full and reduced subsets; `dev` takes every non-excluded dev sentence that
+/// round-trips (the full subset).
+pub fn typing_lines_of(data: &Path, subset: Subset, seed: u64, split: &str) -> anyhow::Result<Vec<TypedLine>> {
     let lines: Vec<TypedLine> = match subset {
         Subset::Smoke => {
             let ita = ita::load(data)?;
@@ -66,7 +73,7 @@ pub fn typing_lines(data: &Path, subset: Subset, seed: u64) -> anyhow::Result<Ve
                 .collect()
         }
         Subset::Full | Subset::Reduced => {
-            let split = ud_gsd::load_split(data, "test")?;
+            let split = ud_gsd::load_split(data, split)?;
             let ok: Vec<TypedLine> = split.lines.into_iter().filter(TypedLine::round_trips).collect();
             subset::pick(subset, seed, Corpus::UdGsdTest, ok.len())
                 .into_iter()

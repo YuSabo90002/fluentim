@@ -4,7 +4,12 @@
 //! The comparable part of a report is every line after the header section up
 //! to the `== latency ==` line (or the end). The rerun uses the scorer the
 //! header's `runtime:` line names; a header without one (every M004 report)
-//! means sweet-zenz.
+//! means sweet-zenz. An own-runtime report whose `args:` has no
+//! `--activations` (every own report made before int8 activations) reruns with
+//! `--activations f32`. A report whose `args:` has no `--threshold-nats` /
+//! `--strong-nats` reruns at 3.0 / 1.39, and one without `--typing-split` on
+//! the UD GSD test split, whatever the current defaults (every report made
+//! before T004 and the sweet-zenz baselines).
 
 use anyhow::Context;
 use fluentim_rule::ScorerKind;
@@ -40,13 +45,27 @@ pub fn recorded_runtime(report: &str) -> anyhow::Result<ScorerKind> {
     }
 }
 
-/// The options to rerun `report` with: its recorded runtime and args, `data`
-/// and `assets` from the current command line, no latency pass.
+/// The options to rerun `report` with: its recorded runtime and args (an own
+/// report without `--activations` means `f32`; no thresholds mean 3.0 /
+/// 1.39, no split the test split), `data` and `assets` from the
+/// current command line, no latency pass.
 pub fn rerun_options(report: &str, current: &Options) -> anyhow::Result<Options> {
     let args = recorded_args(report)?;
     let runtime = recorded_runtime(report)?;
+    let f32_before_int8 = runtime == ScorerKind::Own
+        && !args.split_whitespace().any(|a| a == "--activations" || a.starts_with("--activations="));
+    let recorded_thresholds = [
+        "--threshold-nats".to_string(),
+        format!("{:?}", cli::RECORDED_THRESHOLD_NATS),
+        "--strong-nats".to_string(),
+        format!("{:?}", cli::RECORDED_STRONG_NATS),
+        "--typing-split".to_string(),
+        "test".to_string(),
+    ];
     let argv = ["--runtime".to_string(), runtime.key().to_string()]
         .into_iter()
+        .chain(recorded_thresholds)
+        .chain(f32_before_int8.then(|| ["--activations".to_string(), "f32".to_string()]).into_iter().flatten())
         .chain(args.split_whitespace().map(str::to_string));
     let mut o = match cli::parse(argv) {
         Ok(Command::Run(o)) => o,

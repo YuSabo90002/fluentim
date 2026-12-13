@@ -161,12 +161,18 @@ pub struct Corpora {
 impl Corpora {
     /// Loads the corpora of `subset` (seeded by `seed`) from `data`.
     pub fn load(data: &Path, subset: Subset, seed: u64) -> anyhow::Result<Corpora> {
-        let lines = corpus::typing_lines(data, subset, seed)?;
+        Corpora::load_split(data, subset, seed, cli::TypingSplit::Test)
+    }
+
+    /// [`Corpora::load`] with the typing replay on the UD GSD `split`
+    /// (AJIMEE and Mozc unchanged).
+    pub fn load_split(data: &Path, subset: Subset, seed: u64, split: cli::TypingSplit) -> anyhow::Result<Corpora> {
+        let lines = corpus::typing_lines_of(data, subset, seed, split.label())?;
         let items = ajimee::load(data)?;
         let rows = mozc::load(data)?;
         let ajimee = subset::pick(subset, seed, Corpus::Ajimee, items.len()).into_iter().map(|i| items[i].clone()).collect();
         let mozc = subset::pick(subset, seed, Corpus::Mozc, rows.len()).into_iter().map(|i| rows[i].clone()).collect();
-        Ok(Corpora { typing_corpus: typing::corpus_label(subset), lines, ajimee, mozc })
+        Ok(Corpora { typing_corpus: typing::corpus_label_of(subset, split), lines, ajimee, mozc })
     }
 }
 
@@ -198,7 +204,9 @@ pub fn quality_sections_with(
     Ok(vec![typing, conversion::section(&a, &m), dist])
 }
 
-/// Runs the evaluation and returns the report text. First restricts the
+/// Runs the evaluation and returns the report text. The typing replay and
+/// the latency passes judge at `o`'s thresholds ([`Options::input_config`])
+/// on `o`'s UD GSD split. First restricts the
 /// process to `--threads` CPUs (before any engine loads); then the header,
 /// data and quality sections (own runtime: with the score log on, then the
 /// golden section), and last the latency section: the peak resident memory
@@ -209,8 +217,8 @@ pub fn run(o: &Options) -> anyhow::Result<String> {
     let data = data_dir(o)?;
     let assets = assets_dir(o)?;
     let data_section = data_section(&data, &sample_path())?;
-    let corpora = Corpora::load(&data, o.subset, o.seed)?;
-    let cfg = sweet_fcitx5::Settings::default().input;
+    let corpora = Corpora::load_split(&data, o.subset, o.seed, o.typing_split)?;
+    let cfg = o.input_config();
     let own = o.runtime == ScorerKind::Own;
     let (header, quality, calls) = {
         eprintln!("fluentim-eval: loading the engine ({}, {})", o.model.dir(), o.runtime.key());

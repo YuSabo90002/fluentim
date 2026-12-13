@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use fluentim_runtime::{KernelChoice, Options, Runtime};
+use fluentim_runtime::{Activations, KernelChoice, Options, Runtime};
 
 pub const ASSETS_VAR: &str = "FLUENTIM_TEST_ASSETS";
 
@@ -34,9 +34,26 @@ pub fn model_dir(size: &str) -> PathBuf {
     dir
 }
 
+/// The model with the default activations ([`Activations::Int8`]).
 pub fn load(size: &str, threads: usize, kernel: KernelChoice) -> Runtime {
-    Runtime::load(&model_dir(size), Options { threads, kernel })
-        .unwrap_or_else(|e| panic!("load zenz-v3.1-{size}: {e:#}"))
+    load_with(size, threads, kernel, Activations::Int8)
+}
+
+pub fn load_with(
+    size: &str,
+    threads: usize,
+    kernel: KernelChoice,
+    activations: Activations,
+) -> Runtime {
+    Runtime::load(
+        &model_dir(size),
+        Options {
+            threads,
+            kernel,
+            activations,
+        },
+    )
+    .unwrap_or_else(|e| panic!("load zenz-v3.1-{size} ({}): {e:#}", activations.label()))
 }
 
 pub fn strings(items: &[&str]) -> Vec<String> {

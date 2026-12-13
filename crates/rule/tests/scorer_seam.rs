@@ -26,7 +26,14 @@ fn assets() -> PathBuf {
 
 fn load(kind: ScorerKind) -> Engine {
     let root = assets();
-    let opts = fluentim_runtime::Options { threads: 4, kernel: fluentim_runtime::KernelChoice::Auto };
+    // f32 activations: the 0.05-nat agreement with sweet-zenz below is about
+    // the f32 numerics (int8 activations move scores further, measured by the
+    // evaluation's distributions instead).
+    let opts = fluentim_runtime::Options {
+        threads: 4,
+        kernel: fluentim_runtime::KernelChoice::Auto,
+        activations: fluentim_runtime::Activations::F32,
+    };
     Engine::load_with(&root.join("system.dict"), &root.join("zenz-v3.1-xsmall"), EngineOptions::default(), kind, opts)
         .unwrap_or_else(|e| panic!("load {kind:?}: {e:#}"))
 }
