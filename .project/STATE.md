@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: own-runtime
-phase: plan
+phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: done
+status: active
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -125,3 +125,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-13 — plan — build plan repair requested
 - 2026-12-13 — plan — build recovery: {"base": "22fb6ed3e25d2d4c7aea61a957d3a9b6d658e4c8", "branch": "gsd-path/M005", "kind": "plan", "source": "build"}
 - 2026-12-13 — plan — plan approved
+- 2026-12-13 — build — build started
