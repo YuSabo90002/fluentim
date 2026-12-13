@@ -5,7 +5,7 @@ milestone: own-runtime
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M005
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -121,3 +121,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-13 — plan — planning started
 - 2026-12-13 — plan — plan approved
 - 2026-12-13 — build — build started
+- 2026-12-13 — build — T005 Verify fails only at crates/eval/tests/report_determinism.rs:156 (pins old default args) outside T005 files after the not-worse --against verdict and default flip: plan repair to add the file to T005 files; WIP at refs/gsd-preserve/T005-wip
