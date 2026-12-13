@@ -7,7 +7,6 @@ pub mod cli;
 pub mod compare;
 pub mod conversion;
 pub mod corpus;
-pub mod delta;
 pub mod golden;
 pub mod keys;
 pub mod latency;
@@ -29,7 +28,7 @@ use anyhow::Context;
 use cli::Options;
 use corpus::{ajimee, ita, mozc, ud_gsd};
 use fluentim_input::InputConfig;
-use fluentim_rule::{Judge, ScorerKind};
+use fluentim_rule::Judge;
 use subset::{Corpus, Subset};
 use reading::Exclusion;
 use report::Section;
@@ -62,14 +61,9 @@ pub fn sample_path() -> PathBuf {
 }
 
 /// The header of a run with `o`. `feature path:` is the kernel the own
-/// runtime selects for `o.kernel` on this CPU, or the sweet-zenz mirror
-/// ([`machine::feature_path`]).
+/// runtime selects for `o.kernel` on this CPU.
 pub fn header_section(o: &Options) -> Section {
-    let path = match o.runtime {
-        ScorerKind::SweetZenz => machine::feature_path(),
-        ScorerKind::Own => machine::own_feature_path(o.kernel),
-    };
-    header_section_with(o, path)
+    header_section_with(o, machine::own_feature_path(o.kernel))
 }
 
 /// [`header_section`] with the `feature path:` value `feature_path`.
@@ -81,7 +75,7 @@ pub fn header_section_with(o: &Options, feature_path: &str) -> Section {
     s.line(format!("isa: {}", machine::isa()));
     s.line(format!("feature path: {feature_path}"));
     s.line(format!("emulation: {}", machine::emulation()));
-    s.line(format!("runtime: {}", o.runtime.key()));
+    s.line("runtime: own");
     s.line(format!("model: {}", o.model.header()));
     s.line(format!("seed: {}", o.seed));
     s.line(format!("subset: {}", o.subset.label()));
@@ -210,9 +204,8 @@ pub fn quality_sections_with(
 /// the latency passes judge at `o`'s thresholds ([`Options::input_config`])
 /// on `o`'s UD GSD split. First restricts the
 /// process to `--threads` CPUs (before any engine loads); then the header,
-/// data and quality sections (own runtime: with the score log on, then the
-/// golden section and, with `--score-delta`, the score-delta section), and
-/// last the latency section: the peak resident memory
+/// data and quality sections (with the score log on), then the golden
+/// section, and last the latency section: the peak resident memory
 /// after the quality passes and the latency passes, each on a freshly loaded
 /// engine.
 pub fn run(o: &Options) -> anyhow::Result<String> {
@@ -222,47 +215,33 @@ pub fn run(o: &Options) -> anyhow::Result<String> {
     let data_section = data_section(&data, &sample_path())?;
     let corpora = Corpora::load_split(&data, o.subset, o.seed, o.typing_split)?;
     let cfg = o.input_config();
-    let own = o.runtime == ScorerKind::Own;
     let (header, quality, calls) = {
-        eprintln!("fluentim-eval: loading the engine ({}, {})", o.model.dir(), o.runtime.key());
-        let mut engine = replay::load_engine(&assets, o.model, o.runtime, o.runtime_options())?;
-        let header = match engine.kernel() {
-            Some(k) => header_section_with(o, k.label()),
-            None => header_section(o),
-        };
-        engine.set_score_log(own);
-        let quality = quality_sections_with(&mut engine, cfg, &corpora, own)?;
+        eprintln!("fluentim-eval: loading the engine ({})", o.model.dir());
+        let mut engine = replay::load_engine(&assets, o.model, o.runtime_options())?;
+        let header = header_section_with(o, engine.kernel().label());
+        engine.set_score_log(true);
+        let quality = quality_sections_with(&mut engine, cfg, &corpora, true)?;
         (header, quality, engine.take_score_log())
     };
     let peak_mib = memory::peak_resident_mib()?;
     let mut sections = vec![header, data_section];
     sections.extend(quality);
-    if own {
+    {
         eprintln!("fluentim-eval: re-scoring {} calls from a cold cache", calls.len());
         let mut rt = fluentim_runtime::Runtime::load(&assets.join(o.model.dir()), o.runtime_options())
             .context("cannot load the own runtime for the cold-prefill hash")?;
         let cold = golden::rescore_cold(&mut rt, &calls);
         sections.push(golden::section(&calls, &cold));
-        if o.score_delta {
-            eprintln!("fluentim-eval: re-scoring {} calls on sweet-zenz for the score delta", calls.len());
-            let old = fluentim_rule::sweet_zenz_scores(&assets.join(o.model.dir()), &calls)
-                .context("cannot score the calls on sweet-zenz")?;
-            sections.push(delta::section(&delta::deltas(&calls, &old)));
-        }
     }
     drop(calls);
     if o.latency_passes > 0 {
         let mut passes = Vec::with_capacity(o.latency_passes);
         for i in 0..o.latency_passes {
             eprintln!("fluentim-eval: latency pass {}/{}: loading a fresh engine", i + 1, o.latency_passes);
-            let mut engine = replay::load_engine(&assets, o.model, o.runtime, o.runtime_options())?;
+            let mut engine = replay::load_engine(&assets, o.model, o.runtime_options())?;
             passes.push(latency::pass(&mut engine, cfg, &corpora.lines)?);
         }
-        let threads = match o.runtime {
-            ScorerKind::SweetZenz => cpus.len().min(latency::ZENZ_POOL_CAP),
-            ScorerKind::Own => o.threads,
-        };
-        sections.push(latency::section_with_threads(threads, &cpus, &passes, peak_mib));
+        sections.push(latency::section_with_threads(o.threads, &cpus, &passes, peak_mib));
     }
     Ok(report::render(&sections))
 }

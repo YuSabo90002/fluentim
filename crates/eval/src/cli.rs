@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use fluentim_rule::ScorerKind;
 use fluentim_runtime::{Activations, KernelChoice};
 
 use crate::subset::Subset;
@@ -11,7 +10,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--runtime own|sweet-zenz] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--typing-split test|dev] [--score-delta] [--data <dir>] [--assets <dir>] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
+pub const USAGE: &str = "usage: fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
@@ -93,12 +92,9 @@ pub fn kernel_label(k: KernelChoice) -> &'static str {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
-    /// The scorer the engine uses (`--runtime`; not part of `args:`).
-    pub runtime: ScorerKind,
-    /// The own runtime's kernel (`--kernel`); only `Auto` with sweet-zenz.
+    /// The own runtime's kernel (`--kernel`).
     pub kernel: KernelChoice,
-    /// The own runtime's activations (`--activations`); only `Int8` with
-    /// sweet-zenz.
+    /// The own runtime's activations (`--activations`).
     pub activations: Activations,
     /// The replay's and latency passes' `threshold_nats` (`--threshold-nats`).
     pub threshold_nats: f64,
@@ -115,8 +111,6 @@ pub struct Options {
     pub data: Option<PathBuf>,
     pub assets: Option<PathBuf>,
     pub compare: Option<PathBuf>,
-    /// `--score-delta`: the `== score delta ==` section (own runtime only).
-    pub score_delta: bool,
     /// `--against`, `--latency-against`, `--report`: compare three reports
     /// instead of running ([`crate::against`]).
     pub against: Option<Against>,
@@ -134,7 +128,6 @@ pub struct Against {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            runtime: ScorerKind::DEFAULT,
             kernel: KernelChoice::Auto,
             activations: Activations::Int8,
             threshold_nats: ime_thresholds().0,
@@ -148,7 +141,6 @@ impl Default for Options {
             data: None,
             assets: None,
             compare: None,
-            score_delta: false,
             against: None,
         }
     }
@@ -195,17 +187,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         if arg == "-h" || arg == "--help" {
             return Ok(Command::Help);
         }
-        if arg == "--score-delta" {
-            o.score_delta = true;
-            seen.push(arg);
-            continue;
-        }
         let (name, inline) = match arg.split_once('=') {
             Some((n, v)) if n.starts_with("--") => (n.to_string(), Some(v.to_string())),
             _ => (arg.clone(), None),
         };
         let known = [
-            "--runtime",
             "--kernel",
             "--activations",
             "--threshold-nats",
@@ -232,10 +218,6 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             None => it.next().ok_or_else(|| UsageError(format!("{name} needs a value")))?,
         };
         match name.as_str() {
-            "--runtime" => {
-                o.runtime = ScorerKind::parse(&value)
-                    .ok_or_else(|| UsageError(format!("--runtime: expected own or sweet-zenz, got {value}")))?
-            }
             "--kernel" => {
                 o.kernel = match value.as_str() {
                     "auto" => KernelChoice::Auto,
@@ -299,15 +281,6 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         o.against = Some(Against { quality, latency, report });
         return Ok(Command::Run(o));
     }
-    if o.score_delta && o.runtime != ScorerKind::Own {
-        return Err(UsageError("--score-delta needs --runtime own".to_string()));
-    }
-    if o.runtime == ScorerKind::SweetZenz && o.kernel != KernelChoice::Auto {
-        return Err(UsageError("--kernel scalar needs --runtime own".to_string()));
-    }
-    if o.runtime == ScorerKind::SweetZenz && o.activations != Activations::Int8 {
-        return Err(UsageError("--activations f32 needs --runtime own".to_string()));
-    }
     if o.typing_split == TypingSplit::Dev && o.subset != Subset::Full {
         return Err(UsageError("--typing-split dev needs --subset full".to_string()));
     }
@@ -316,12 +289,10 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
 
 impl Options {
     /// The canonical options that reproduce the run: every option spelled
-    /// out in a fixed order, without --runtime (the header's `runtime:` line
-    /// names it), --data, --assets and --compare. With the own runtime the
-    /// kernel is followed by `--activations <int8|f32>`; sweet-zenz reports
-    /// have none. `--threshold-nats <x> --strong-nats <y>` follow when the
-    /// thresholds are not 3.0 / 1.39, then `--typing-split dev` for the dev
-    /// split, and `--score-delta` last when given.
+    /// out in a fixed order, without --data, --assets and --compare. The
+    /// kernel is followed by `--activations <int8|f32>`.
+    /// `--threshold-nats <x> --strong-nats <y>` follow when the thresholds
+    /// are not 3.0 / 1.39, then `--typing-split dev` for the dev split.
     pub fn canonical_args(&self) -> String {
         let mut args = format!(
             "--model {} --subset {} --seed {} --threads {} --latency-passes {} --kernel {}",
@@ -332,18 +303,13 @@ impl Options {
             self.latency_passes,
             kernel_label(self.kernel)
         );
-        if self.runtime == ScorerKind::Own {
-            args.push_str(" --activations ");
-            args.push_str(activations_label(self.activations));
-        }
+        args.push_str(" --activations ");
+        args.push_str(activations_label(self.activations));
         if (self.threshold_nats, self.strong_nats) != (RECORDED_THRESHOLD_NATS, RECORDED_STRONG_NATS) {
             args.push_str(&format!(" --threshold-nats {:?} --strong-nats {:?}", self.threshold_nats, self.strong_nats));
         }
         if self.typing_split == TypingSplit::Dev {
             args.push_str(" --typing-split dev");
-        }
-        if self.score_delta {
-            args.push_str(" --score-delta");
         }
         args
     }

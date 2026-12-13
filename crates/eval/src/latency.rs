@@ -2,12 +2,10 @@
 //! sections.
 //!
 //! At start, before any engine loads, the process CPU affinity is restricted
-//! to the first `--threads` allowed CPUs ([`pin`]); sweet-zenz sizes its pool
-//! from `available_parallelism()` (which follows the affinity) capped at 8,
-//! so the pool has that many threads. Each latency pass loads a fresh engine
-//! and replays the same typing lines, timing every `judge_spelled` call with
-//! [`Instant`]. The own runtime runs `--threads` worker threads on the same
-//! pinned CPUs. The run's peak resident memory is printed here too. Only
+//! to the first `--threads` allowed CPUs ([`pin`]). Each latency pass loads a
+//! fresh engine and replays the same typing lines, timing every
+//! `judge_spelled` call with [`Instant`]. The own runtime runs `--threads`
+//! worker threads on the pinned CPUs. The run's peak resident memory is printed here too. Only
 //! this section may differ between runs.
 
 use std::time::{Duration, Instant};
@@ -18,9 +16,6 @@ use fluentim_rule::{Judge, Request, Response, SpanCandidate};
 use crate::corpus::TypedLine;
 use crate::replay;
 use crate::report::Section;
-
-/// sweet-zenz caps its pool at this many threads.
-pub const ZENZ_POOL_CAP: usize = 8;
 
 /// The CPUs the process may run on, ascending.
 pub fn allowed_cpus() -> anyhow::Result<Vec<usize>> {
@@ -123,13 +118,13 @@ pub fn ms2(d: Duration) -> String {
 
 /// The `== latency ==` section of `passes` (judgment durations per pass) run
 /// on `cpus`, with `peak_mib`, the run's peak resident memory after the
-/// quality passes (INTENT C1: measured, not compared).
+/// quality passes (INTENT C1: measured, not compared), with one worker
+/// thread per CPU.
 pub fn section(cpus: &[usize], passes: &[Vec<Duration>], peak_mib: u64) -> Section {
-    section_with_threads(cpus.len().min(ZENZ_POOL_CAP), cpus, passes, peak_mib)
+    section_with_threads(cpus.len(), cpus, passes, peak_mib)
 }
 
-/// [`section`] with the scorer's worker `threads` (sweet-zenz: the CPUs
-/// capped at [`ZENZ_POOL_CAP`]; the own runtime: `--threads`).
+/// [`section`] with the runtime's worker `threads` (`--threads`).
 pub fn section_with_threads(threads: usize, cpus: &[usize], passes: &[Vec<Duration>], peak_mib: u64) -> Section {
     let mut s = Section::new("latency");
     let all: Vec<Duration> = passes.iter().flatten().copied().collect();

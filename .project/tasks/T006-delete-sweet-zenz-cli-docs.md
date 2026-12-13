@@ -4,9 +4,9 @@ title: 旧採点器を消す — sweet-zenz・sweet-zenz-pack・sweet-cli と採
 wave: 4
 deps: [T005]
 supersedes: [T002, T003, T004, T005]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: d07291cb0263cc61fb47580b766b830487e922a3
 worktree: null
 task_branch: null
 files:
@@ -120,3 +120,54 @@ Heavy: yes
 - 2026-12-13 — build_T006 (coder): deleted crates/zenz and crates/cli (plain rm -r) and their workspace members; dropped sweet-zenz from crates/rule; Cargo.lock updated offline by cargo (sweet-zenz, sweet-cli removed; rayon stays, crates/runtime uses it). Engine has one backend (own Runtime): no ScorerKind, no sweet_zenz_scores; `Engine::load_with(dict, model, opts, runtime)`; `Engine::kernel() -> Kernel`. IME no longer reads the old env var; runtime_env.rs deleted; load line keeps `(runtime: own, kernel: <label>; …)`. Eval: --runtime and the score-delta option are unknown arguments (exit 2); delta.rs, the sweet-zenz feature-path mirror and ZENZ_POOL_CAP removed; header always `runtime: own`; `args:` always carries `--activations`; `--compare` of a report without `runtime: own` fails in `compare::ensure_own` with one stderr line, exit 1 (new test `the_command_refuses_the_deleted_scorer`). scorer_seam.rs keeps family/score-log and load==load_with checks; sweet-zenz comparisons removed. Docs: evaluation.md (options, header, compare, sweet-zenz records vs own baselines, removed score-delta section, #5 reading-sample wording from its header naming build_t001 and the owner's spot-check), walkthrough.md (env var section removed; FLUENTIM_ZENZ is a model directory), README #4 (measured `du -sh` of share/fluentim/zenz-v3.1-small in /nix/store/gm9aljhq0kf6ancdxs17l5cyirbkpv6k-fluentim-0.1.0: 173M), nix/eval.nix, check-privacy.sh comment only, both PR templates.
 - 2026-12-13 — build_T006 (coder run, not evidence): dispatch_driver verify — fail, exit 1. Every step up to the privacy strict-scope test passed (absence greps, nix build + check-nix-output, workspace tests, D-Bus harness with the old env var set, three `--compare` identical, smoke hash equalities, scalar f32 reduced hash, `--runtime` exit 2, `--against` not worse, du/README, build_t001, walkthrough). `scripts/tests/check-privacy-test.sh` then failed 6/55 because `scripts/privacy-tsv-allowlist.tsv` line 5 still names `crates/cli/data/terms.tsv` (deleted with crates/cli; not read by anything else). That file is outside `files` and on the orchestrator's do-not-edit list: NEEDS-ORCHESTRATOR.
 - 2026-12-13 — Orchestrator answer: the fix needs a task contract change (`files`), so build plan repair: add `scripts/privacy-tsv-allowlist.tsv` to `files` (only its line naming the deleted `crates/cli/data/terms.tsv` is removed). Orchestrator probe with that line removed and the deletions staged in a temporary index: `check-privacy-test.sh` 55/55, `CHECK_PRIVACY_SCOPE=generated check-privacy.sh` すべて ok, `check-provenance.sh` ok. Work preserved at `refs/gsd-preserve/T006-wip` (fc4efaefdc3eded869e7f3651c1be98b2edc4728, parent f0ced02) and `~/.gsd-path/preserve/fluentim-M005-T006-wip.patch`.
+- 2026-12-13 — build_T006 (coder run, not evidence): restored `git diff f0ced02 refs/gsd-preserve/T006-wip -- . ':!.project'` onto base d07291c (deletions unstaged, real index == HEAD); removed only the `crates/cli/data/terms.tsv` row from `scripts/privacy-tsv-allowlist.tsv`. Cheap checks with the changes staged in a scratch index: `check-privacy-test.sh` 55/55 ok; `CHECK_PRIVACY_SCOPE=generated check-privacy.sh` すべて ok (a first run reused the scratch index after check-privacy-test.sh had written its fixture paths into it via the inherited GIT_INDEX_FILE and failed on `nested/.project/archive/...`; rerun on a fresh scratch index passed); `check-provenance.sh` ok; `cargo check --workspace --tests --offline --locked` ok. Full task Verify not run (orchestrator's isolated landing reruns it).
+- 2026-12-13 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t006-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t006-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-13 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+       Running tests/scoring.rs (target/debug/deps/scoring-72be1f56abed239f)
+       Running tests/tokenizer.rs (target/debug/deps/tokenizer-3fa3a2109ea75f4e)
+     Doc-tests fluentim_runtime
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t006-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（7 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-13 — orchestrator regression Verify of T002 retired: superseded by T006
+- 2026-12-13 — orchestrator regression Verify of T003 retired: superseded by T006
+- 2026-12-13 — orchestrator regression Verify of T004 retired: superseded by T006
+- 2026-12-13 — orchestrator regression Verify of T005 retired: superseded by T006

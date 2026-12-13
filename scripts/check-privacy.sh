@@ -30,8 +30,8 @@
 #      - Command::new は下の CODE_COMMAND_ALLOW（ファイル・箇所数・理由）の外にない。
 #      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）、状態機械（crates/input/src）、
 #        規則の共有クレート（crates/rule/src）に ZenzReranker・with_reranker・with_history・
-#        with_user_dict・correct_with_gain・note_typed_word・UndoCommit の参照がない（crates/zenz の ZenzReranker の
-#        ソースは上流との差分を小さくするため残す）。ファイルへの書き込みの API（fs::write・
+#        with_user_dict・correct_with_gain・note_typed_word・UndoCommit の参照がない（ZenzReranker を持っていた
+#        crates/zenz は M005 で消した。再び入らないように調べ続ける）。ファイルへの書き込みの API（fs::write・
 #        File::create・OpenOptions・fs::create_dir・fs::create_dir_all・fs::rename・fs::remove_file・
 #        fs::copy・fs::hard_link・fs::set_permissions・fopen・ofstream）もない。config.txt を読む
 #        部分も含めて、打った内容をディスクに書かない。許可の行は置かない。

@@ -1,14 +1,12 @@
 //! `--against` (yes/no per line, equality, a missing line, model or subset
-//! mismatch, the worse verdict's exit 1) and `--score-delta` (options and the
-//! `== score delta ==` section).
+//! mismatch, the worse verdict's exit 1), and the deleted scorer selection
+//! (`--runtime` is a usage error; `--compare` of a
+//! sweet-zenz record is one stderr line and exit 1).
 
 use std::process::Command as Process;
 
 use fluentim_eval::against;
 use fluentim_eval::cli::{Command, parse};
-use fluentim_eval::delta;
-use fluentim_rule::ScoreCall;
-use fluentim_runtime::{Family, Scored};
 
 fn report(model: &str, subset: &str, wc: &str, hold: &str, ku: &str, aj: &str, p95: &str) -> String {
     format!(
@@ -95,7 +93,7 @@ fn against_options_go_together_and_alone() {
     assert_eq!((a.quality.to_str(), a.latency.to_str(), a.report.to_str()), (Some("a"), Some("b"), Some("c")));
     let with = |extra: &[&'static str]| -> Vec<&'static str> { three.iter().chain(extra).copied().collect() };
     assert!(parse(args(&with(&["--data", "d", "--assets", "e"]))).is_ok());
-    for extra in [&["--subset", "smoke"][..], &["--runtime", "own"], &["--score-delta"], &["--compare", "x"]] {
+    for extra in [&["--subset", "smoke"][..], &["--compare", "x"]] {
         assert!(parse(args(&with(extra))).is_err(), "{extra:?}");
     }
     assert!(parse(args(&["--against", "a", "--report", "c"])).is_err());
@@ -137,40 +135,32 @@ fn the_command_exits_1_for_worse_and_for_a_missing_line() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The built command: the deleted selection options exit 2, and `--compare`
+/// of a report recorded with sweet-zenz exits 1 with one stderr line.
 #[test]
-fn score_delta_is_an_own_runtime_option_and_ends_args() {
-    let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let Ok(Command::Run(o)) = parse(args(&["--runtime", "own", "--score-delta", "--subset", "reduced"])) else { panic!() };
-    assert!(o.score_delta);
-    assert!(o.canonical_args().ends_with(" --score-delta"));
-    assert!(parse(args(&["--runtime", "sweet-zenz", "--score-delta"])).is_err());
-    let Ok(Command::Run(o)) = parse(args(&[])) else { panic!() };
-    assert!(!o.score_delta && !o.canonical_args().contains("--score-delta"));
-}
-
-#[test]
-fn the_score_delta_section_skips_too_long_and_prints_three_decimals() {
-    let call = |scored: Scored, n: usize| ScoreCall {
-        family: Family::Context,
-        prompt: "p".to_string(),
-        candidates: (0..n).map(|i| i.to_string()).collect(),
-        scored,
-    };
-    let calls = [
-        call(Scored::Scores(vec![-1.0, -2.0]), 2),
-        call(Scored::TooLong { tokens: 1025 }, 1),
-        call(Scored::Scores(vec![-3.5]), 1),
-    ];
-    let old = [Some(vec![-1.25, -2.0]), None, Some(vec![-3.0])];
-    let d = delta::deltas(&calls, &old);
-    assert_eq!(d, vec![0.25, 0.0, -0.5]);
-    assert_eq!(
-        delta::section(&d).lines,
-        [
-            "scored candidates: 3",
-            "nonzero deltas: 2",
-            "delta (own - sweet-zenz): min -0.500, p10 -0.500, p50 0.000, p90 0.250, max 0.250",
-            "abs delta: p50 0.250, p95 0.500, max 0.500",
-        ]
-    );
+fn the_command_refuses_the_deleted_scorer() {
+    let run = |args: &[&std::ffi::OsStr]| Process::new(env!("CARGO_BIN_EXE_fluentim-eval")).args(args).output().unwrap();
+    for bad in [&["--runtime", "own"][..], &["--runtime", "sweet-zenz", "--subset", "smoke"]] {
+        let args: Vec<&std::ffi::OsStr> = bad.iter().map(|s| s.as_ref()).collect();
+        let out = run(&args);
+        assert_eq!(out.status.code(), Some(2), "{bad:?}");
+        assert!(out.stdout.is_empty());
+    }
+    let dir = std::env::temp_dir().join(format!("fluentim-deleted-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for header in ["", "runtime: sweet-zenz\n"] {
+        let p = dir.join("sz.txt");
+        std::fs::write(
+            &p,
+            format!("== header ==\ntool: fluentim-eval\nemulation: none\n{header}model: zenz-v3.1-xsmall\nargs: --model xsmall --subset smoke\n== data ==\nx: 1\n"),
+        )
+        .unwrap();
+        let out = run(&["--compare".as_ref(), p.as_os_str()]);
+        assert_eq!(out.status.code(), Some(1), "{header:?}");
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(err.lines().count(), 1, "{err}");
+        assert!(err.contains("deleted sweet-zenz scorer"), "{err}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }

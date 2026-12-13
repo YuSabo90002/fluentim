@@ -9,7 +9,7 @@
 # bin/fluentim-eval-aarch64, which runs it under qemu-aarch64 user emulation
 # (no host binfmt registration) with FLUENTIM_EVAL_EMULATION=qemu-aarch64.
 # system.dict and the zenz safetensors are read with explicit little-endian
-# decoding (crates/engine/src/dict.rs, crates/zenz/src/model/weights.rs), so
+# decoding (crates/engine/src/dict.rs, crates/runtime/src/safetensors.rs), so
 # the x86_64-built assets are reused unchanged.
 {
   lib,

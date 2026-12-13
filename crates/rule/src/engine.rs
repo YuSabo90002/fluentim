@@ -4,14 +4,13 @@
 //!
 //! Only `Dictionary::open`, `Converter::new`, `configure(false, false)`,
 //! `set_english_words(false, false)`, `convert`, `segment_candidates` and
-//! `Dictionary::lookup` are called on the dictionary side. The scorer is one of two
-//! backends ([`ScorerKind`]): sweet-zenz (`Zenz::load`/`prompt`/`score`) or fluentim's
-//! own runtime (`fluentim_runtime::Runtime::load`/`score` and `fluentim_runtime::prompt`,
+//! `Dictionary::lookup` are called on the dictionary side. The scorer is fluentim's own
+//! runtime (`fluentim_runtime::Runtime::load`/`score` and `fluentim_runtime::prompt`,
 //! with [`Family::Context`] for the full, truncated and detect prompts and
 //! [`Family::Homophone`] for the context-free homophone prompts). The model is one
 //! instance scored serially in a fixed order.
 //!
-//! Length bound: when a scoring returns [`Scored::TooLong`] (own runtime only), the
+//! Length bound: when a scoring returns [`Scored::TooLong`], the
 //! judgment stops scoring and returns the draft conversion's segmentation with
 //! [`Response::length_bound`] set; [`crate::hold_reasons`] then holds every segment.
 //!
@@ -34,7 +33,6 @@ use std::time::{Duration, Instant};
 use anyhow::Context as _;
 use fluentim_runtime::{Family, Kernel, Runtime, Scored};
 use sweet_engine::{Conversion, Converter, Dictionary};
-use sweet_zenz::Zenz;
 
 use crate::logic::{self, Cand};
 
@@ -95,37 +93,6 @@ pub struct Response {
     pub length_bound: bool,
 }
 
-/// Which scorer an [`Engine`] uses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScorerKind {
-    /// The sweet-zenz scorer (`sweet_zenz::Zenz`).
-    SweetZenz,
-    /// fluentim's own runtime (`fluentim_runtime::Runtime`).
-    Own,
-}
-
-impl ScorerKind {
-    /// The scorer [`Engine::load`] uses.
-    pub const DEFAULT: ScorerKind = ScorerKind::Own;
-
-    /// `sweet-zenz` or `own`.
-    pub fn key(self) -> &'static str {
-        match self {
-            ScorerKind::SweetZenz => "sweet-zenz",
-            ScorerKind::Own => "own",
-        }
-    }
-
-    /// The scorer whose [`key`](Self::key) is `s`.
-    pub fn parse(s: &str) -> Option<ScorerKind> {
-        match s {
-            "sweet-zenz" => Some(ScorerKind::SweetZenz),
-            "own" => Some(ScorerKind::Own),
-            _ => None,
-        }
-    }
-}
-
 /// One scorer call actually made (see [`Engine::set_score_log`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScoreCall {
@@ -133,21 +100,6 @@ pub struct ScoreCall {
     pub prompt: String,
     pub candidates: Vec<String>,
     pub scored: Scored,
-}
-
-/// Re-scores the `calls` of an own-runtime score log on the sweet-zenz scorer loaded
-/// from `model`, in call order, for the evaluation's `--score-delta` (removed with
-/// sweet-zenz). The own prompt is the sweet-zenz prompt byte for byte. `None` for a
-/// [`Scored::TooLong`] entry, which is not scored.
-pub fn sweet_zenz_scores(model: &Path, calls: &[ScoreCall]) -> anyhow::Result<Vec<Option<Vec<f32>>>> {
-    let z = Zenz::load(model).with_context(|| format!("zenz モデルを読めません: {}", model.display()))?;
-    Ok(calls
-        .iter()
-        .map(|c| match c.scored {
-            Scored::Scores(_) => Some(z.score(&c.prompt, &c.candidates)),
-            Scored::TooLong { .. } => None,
-        })
-        .collect())
 }
 
 /// Most scorings the memo keeps.
@@ -197,11 +149,6 @@ impl<K: Hash + Eq + Clone, V> Lru<K, V> {
     fn clear(&mut self) {
         self.map.clear();
     }
-}
-
-enum Backend {
-    SweetZenz(Zenz),
-    Own(Runtime),
 }
 
 pub trait Judge {
@@ -265,7 +212,7 @@ struct Decision {
 
 pub struct Engine {
     converter: Converter,
-    backend: Backend,
+    runtime: Runtime,
     opts: EngineOptions,
     memo_on: bool,
     memo: Lru<(String, Vec<String>), Scored>,
@@ -279,37 +226,28 @@ pub struct Engine {
 
 impl Engine {
     /// Opens the system dictionary at `dict` and the zenz model at `model` (a Hugging
-    /// Face style directory or a `.swz` file) with the [`ScorerKind::DEFAULT`] scorer.
+    /// Face style directory) with the default runtime options.
     /// The caller finds the assets; this crate does not search for them.
     pub fn load(dict: &Path, model: &Path, opts: EngineOptions) -> anyhow::Result<Engine> {
-        Engine::load_with(dict, model, opts, ScorerKind::DEFAULT, fluentim_runtime::Options::default())
+        Engine::load_with(dict, model, opts, fluentim_runtime::Options::default())
     }
 
-    /// [`Engine::load`] with the scorer `scorer`. `runtime` sets up the own runtime
-    /// (`model` must then be a Hugging Face style directory); it is ignored for
-    /// [`ScorerKind::SweetZenz`].
+    /// [`Engine::load`] with the runtime options `runtime`.
     pub fn load_with(
         dict: &Path,
         model: &Path,
         opts: EngineOptions,
-        scorer: ScorerKind,
         runtime: fluentim_runtime::Options,
     ) -> anyhow::Result<Engine> {
         let d = Dictionary::open(dict).with_context(|| format!("system.dict を開けません: {}", dict.display()))?;
         let converter = Converter::new(d);
         converter.configure(false, false);
         converter.set_english_words(false, false);
-        let backend = match scorer {
-            ScorerKind::SweetZenz => Backend::SweetZenz(
-                Zenz::load(model).with_context(|| format!("zenz モデルを読めません: {}", model.display()))?,
-            ),
-            ScorerKind::Own => Backend::Own(
-                Runtime::load(model, runtime).with_context(|| format!("zenz モデルを読めません: {}", model.display()))?,
-            ),
-        };
+        let runtime =
+            Runtime::load(model, runtime).with_context(|| format!("zenz モデルを読めません: {}", model.display()))?;
         Ok(Engine {
             converter,
-            backend,
+            runtime,
             opts: EngineOptions { nbest: opts.nbest.max(1), segment_k: opts.segment_k },
             memo_on: false,
             memo: Lru::new(MEMO_CAP),
@@ -321,20 +259,9 @@ impl Engine {
         })
     }
 
-    /// The scorer in use.
-    pub fn scorer(&self) -> ScorerKind {
-        match self.backend {
-            Backend::SweetZenz(_) => ScorerKind::SweetZenz,
-            Backend::Own(_) => ScorerKind::Own,
-        }
-    }
-
-    /// The own runtime's kernel; `None` for sweet-zenz.
-    pub fn kernel(&self) -> Option<Kernel> {
-        match &self.backend {
-            Backend::SweetZenz(_) => None,
-            Backend::Own(rt) => Some(rt.kernel()),
-        }
+    /// The runtime's kernel.
+    pub fn kernel(&self) -> Kernel {
+        self.runtime.kernel()
     }
 
     /// Turns the score log on or off (off by default). While on, every scorer call
@@ -370,12 +297,9 @@ impl Engine {
         self.opts
     }
 
-    /// The conversion prompt of the scorer in use.
+    /// The conversion prompt.
     fn prompt(&self, reading: &str, left_context: &str) -> String {
-        match self.backend {
-            Backend::SweetZenz(_) => Zenz::prompt(reading, left_context),
-            Backend::Own(_) => fluentim_runtime::prompt(reading, left_context),
-        }
+        fluentim_runtime::prompt(reading, left_context)
     }
 
     /// Scores `cands` after `prompt`. A [`Scored::TooLong`] sets the judgment's length
@@ -408,10 +332,7 @@ impl Engine {
 
     fn call_scorer(&mut self, family: Family, prompt: &str, cands: &[String]) -> Scored {
         self.stats.score_calls += 1;
-        let scored = match &mut self.backend {
-            Backend::SweetZenz(z) => Scored::Scores(z.score(prompt, cands)),
-            Backend::Own(rt) => rt.score(family, prompt, cands),
-        };
+        let scored = self.runtime.score(family, prompt, cands);
         if let Some(log) = &mut self.score_log {
             log.push(ScoreCall {
                 family,

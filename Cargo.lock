@@ -89,7 +89,6 @@ dependencies = [
  "fluentim-runtime",
  "serde",
  "sweet-engine",
- "sweet-zenz",
 ]
 
 [[package]]
@@ -253,18 +252,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sweet-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "regex",
- "serde",
- "serde_json",
- "sweet-engine",
- "sweet-zenz",
-]
-
-[[package]]
 name = "sweet-dictc"
 version = "0.1.0"
 dependencies = [
@@ -290,16 +277,6 @@ dependencies = [
  "fluentim-log",
  "fluentim-rule",
  "fluentim-runtime",
- "sweet-engine",
-]
-
-[[package]]
-name = "sweet-zenz"
-version = "0.1.0"
-dependencies = [
- "memmap2",
- "rayon",
- "serde_json",
  "sweet-engine",
 ]
 

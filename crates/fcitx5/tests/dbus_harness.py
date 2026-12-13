@@ -308,7 +308,7 @@ with open(LOG, encoding="utf-8", errors="replace") as f:
 loaded = [line for line in log.splitlines() if want_line in line]
 check("model loaded from the addon output", bool(loaded) and all(
     (line.split(want_line, 1)[1][:1] in ("", " ")) for line in loaded), True)
-# (1a) Without FLUENTIM_RUNTIME the IME scores with the own runtime (the default).
+# (1a) The IME scores with the own runtime (the only scorer).
 check("start-up load line names the own runtime", bool(loaded) and "(runtime: own, kernel: " in loaded[0], True)
 for line in log.splitlines():
     if line.startswith("fluentim:"):

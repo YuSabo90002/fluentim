@@ -1,11 +1,11 @@
 //! The `== golden ==` hash encoding on hand-built score-log entries, and the
-//! `--compare` runtime rule (a header without a `runtime:` line means
-//! sweet-zenz).
+//! `--compare` runtime rule (only a header with `runtime: own` reruns; every
+//! other report was recorded with the deleted sweet-zenz scorer).
 
 use fluentim_eval::cli::Options;
 use fluentim_eval::golden::{self, Fnv1a};
 use fluentim_eval::compare;
-use fluentim_rule::{ScoreCall, ScorerKind};
+use fluentim_rule::ScoreCall;
 use fluentim_runtime::{Activations, Family, KernelChoice, Scored};
 
 fn kisha() -> ScoreCall {
@@ -121,64 +121,61 @@ fn report(header_extra: &str, args: &str) -> String {
 }
 
 #[test]
-fn compare_reruns_with_the_recorded_runtime_and_sweet_zenz_without_one() {
+fn compare_reruns_own_reports_and_refuses_old_scorer_records() {
     let current = Options::default();
-    // Every M004 baseline: no runtime line, no --kernel.
+    // Every M004 baseline (no runtime line) and every sweet-zenz record is refused.
     let m004 = report("", "--model xsmall --subset reduced --seed 20261211 --threads 8 --latency-passes 0");
-    assert_eq!(compare::recorded_runtime(&m004).unwrap(), ScorerKind::SweetZenz);
-    let o = compare::rerun_options(&m004, &current).unwrap();
-    assert_eq!(o.runtime, ScorerKind::SweetZenz);
-    assert_eq!(o.kernel, KernelChoice::Auto);
+    let sz = report("runtime: sweet-zenz\n", "--model xsmall --subset smoke --seed 1 --threads 8 --latency-passes 3 --kernel auto");
+    for r in [&m004, &sz, &report("runtime: other\n", "--model xsmall")] {
+        let e = compare::rerun_options(r, &current).unwrap_err();
+        assert!(format!("{e:#}").contains("deleted sweet-zenz scorer"), "{e:#}");
+        assert!(compare::ensure_own(r).is_err());
+    }
     let own = report(
         "runtime: own\n",
         "--model xsmall --subset reduced --seed 20261211 --threads 1 --latency-passes 0 --kernel scalar",
     );
+    assert!(compare::ensure_own(&own).is_ok());
     let o = compare::rerun_options(&own, &current).unwrap();
-    assert_eq!((o.runtime, o.kernel, o.threads), (ScorerKind::Own, KernelChoice::Scalar, 1));
+    assert_eq!((o.kernel, o.threads), (KernelChoice::Scalar, 1));
     // An own report made before int8 activations (no --activations) reruns with f32.
     assert_eq!(o.activations, Activations::F32);
     assert!(o.canonical_args().ends_with(" --kernel scalar --activations f32"));
     for (recorded, want) in [("int8", Activations::Int8), ("f32", Activations::F32)] {
         let r = report(
             "runtime: own\n",
-            &format!("--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations {recorded}"),
+            &format!("--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 3 --kernel auto --activations {recorded}"),
         );
-        assert_eq!(compare::rerun_options(&r, &current).unwrap().activations, want);
+        let o = compare::rerun_options(&r, &current).unwrap();
+        assert_eq!((o.activations, o.latency_passes), (want, 0));
     }
-    let sz = report("runtime: sweet-zenz\n", "--model xsmall --subset smoke --seed 1 --threads 8 --latency-passes 3 --kernel auto");
-    let o = compare::rerun_options(&sz, &current).unwrap();
-    assert_eq!((o.runtime, o.latency_passes), (ScorerKind::SweetZenz, 0));
-    assert!(!o.canonical_args().contains("--activations"));
-    let o = compare::rerun_options(&m004, &current).unwrap();
-    assert!(!o.canonical_args().contains("--activations"));
-    assert!(compare::rerun_options(&report("runtime: other\n", "--model xsmall"), &current).is_err());
 }
 
 #[test]
-fn runtime_and_kernel_options_parse_and_kernel_scalar_needs_the_own_runtime() {
+fn kernel_option_parses_and_runtime_is_unknown() {
     use fluentim_eval::cli::{Command, parse};
     let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let Command::Run(o) = parse(args(&["--runtime", "own", "--kernel=scalar", "--threads", "1"])).unwrap() else {
-        panic!()
-    };
-    assert_eq!((o.runtime, o.kernel), (ScorerKind::Own, KernelChoice::Scalar));
+    let Command::Run(o) = parse(args(&["--kernel=scalar", "--threads", "1"])).unwrap() else { panic!() };
+    assert_eq!(o.kernel, KernelChoice::Scalar);
     assert_eq!(
         o.canonical_args(),
         "--model xsmall --subset full --seed 20261211 --threads 1 --latency-passes 3 --kernel scalar --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
     );
-    // The default runtime is the own one (T005), at the IME's recorded
-    // re-calibration thresholds.
+    // Defaults, at the IME's recorded re-calibration thresholds.
     let Command::Run(o) = parse(args(&[])).unwrap() else { panic!() };
-    assert_eq!(ScorerKind::DEFAULT, ScorerKind::Own);
-    assert_eq!((o.runtime, o.kernel), (ScorerKind::Own, KernelChoice::Auto));
+    assert_eq!(o.kernel, KernelChoice::Auto);
     assert!(o.canonical_args().ends_with(" --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"));
-    assert!(parse(args(&["--runtime", "sweet-zenz", "--kernel", "scalar"])).is_err());
-    assert!(parse(args(&["--runtime", "zenz"])).is_err());
-    assert!(parse(args(&["--runtime", "own", "--kernel", "avx2"])).is_err());
+    assert!(parse(args(&["--kernel", "avx2"])).is_err());
+    // The scorer selection is deleted with sweet-zenz.
+    for bad in [&["--runtime", "own"][..], &["--runtime=sweet-zenz"]] {
+        let e = parse(args(bad)).unwrap_err();
+        assert!(e.0.starts_with("unknown argument: "), "{bad:?}: {e}");
+    }
+    assert!(!fluentim_eval::cli::USAGE.contains("--runtime"));
 }
 
 #[test]
-fn activations_option_parses_ends_own_args_and_f32_needs_the_own_runtime() {
+fn activations_option_parses_and_ends_args() {
     use fluentim_eval::cli::{Command, parse};
     let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let run = |v: &[&str]| match parse(args(v)) {
@@ -187,26 +184,20 @@ fn activations_option_parses_ends_own_args_and_f32_needs_the_own_runtime() {
     };
     // Default int8; both spellings; last one wins.
     assert_eq!(run(&[]).activations, Activations::Int8);
-    assert_eq!(run(&["--runtime", "own", "--activations", "f32"]).activations, Activations::F32);
-    assert_eq!(run(&["--runtime", "own", "--activations=f32", "--activations", "int8"]).activations, Activations::Int8);
+    assert_eq!(run(&["--activations", "f32"]).activations, Activations::F32);
+    assert_eq!(run(&["--activations=f32", "--activations", "int8"]).activations, Activations::Int8);
     // The own runtime gets the mode.
-    let o = run(&["--runtime", "own", "--activations", "f32", "--threads", "3", "--kernel", "scalar"]);
+    let o = run(&["--activations", "f32", "--threads", "3", "--kernel", "scalar"]);
     let ro = o.runtime_options();
     assert_eq!((ro.threads, ro.kernel, ro.activations), (3, KernelChoice::Scalar, Activations::F32));
-    // `args:` of an own run ends with --activations right after --kernel.
+    // `args:` ends with --activations right after --kernel.
     assert_eq!(
-        run(&["--runtime", "own", "--subset", "smoke", "--latency-passes", "0"]).canonical_args(),
+        run(&["--subset", "smoke", "--latency-passes", "0"]).canonical_args(),
         "--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
     );
-    assert!(run(&["--runtime", "own", "--activations", "f32"]).canonical_args().ends_with(" --kernel auto --activations f32 --threshold-nats 2.7 --strong-nats 1.39"));
-    // Sweet-zenz: args unchanged (no --activations), f32 is a usage error.
-    assert_eq!(
-        run(&["--runtime", "sweet-zenz", "--subset", "smoke"]).canonical_args(),
-        "--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 3 --kernel auto --threshold-nats 2.7 --strong-nats 1.39"
-    );
-    assert!(parse(args(&["--runtime", "sweet-zenz", "--activations", "f32"])).is_err());
-    assert!(parse(args(&["--runtime", "own", "--activations", "int4"])).is_err());
-    assert!(parse(args(&["--runtime", "own", "--activations"])).is_err());
+    assert!(run(&["--activations", "f32"]).canonical_args().ends_with(" --kernel auto --activations f32 --threshold-nats 2.7 --strong-nats 1.39"));
+    assert!(parse(args(&["--activations", "int4"])).is_err());
+    assert!(parse(args(&["--activations"])).is_err());
     assert!(fluentim_eval::cli::USAGE.contains("[--activations int8|f32]"));
 }
 
@@ -258,7 +249,7 @@ fn args_carry_thresholds_only_when_not_the_recorded_ones_and_the_split_only_for_
         Ok(Command::Run(o)) => o.canonical_args(),
         other => panic!("{v:?}: {other:?}"),
     };
-    let own = ["--runtime", "own", "--latency-passes", "0"];
+    let own = ["--latency-passes", "0"];
     let with = |extra: &[&'static str]| -> Vec<&'static str> { own.iter().chain(extra).copied().collect() };
     // 3.0 / 1.39 and the test split: nothing appended.
     assert_eq!(
@@ -276,13 +267,6 @@ fn args_carry_thresholds_only_when_not_the_recorded_ones_and_the_split_only_for_
         .ends_with(" --activations int8 --threshold-nats 2.7 --strong-nats 0.99 --typing-split dev"));
     assert!(canon(&with(&["--typing-split", "dev"]))
         .ends_with(" --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39 --typing-split dev"));
-    // Sweet-zenz: right after --kernel.
-    assert_eq!(
-        canon(&["--runtime", "sweet-zenz", "--latency-passes", "0", "--typing-split", "dev"]),
-        "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --threshold-nats 2.7 --strong-nats 1.39 --typing-split dev"
-    );
-    assert!(canon(&["--runtime", "sweet-zenz", "--threshold-nats", "2.6"])
-        .ends_with(" --kernel auto --threshold-nats 2.6 --strong-nats 1.39"));
 }
 
 #[test]
@@ -290,10 +274,9 @@ fn compare_without_recorded_thresholds_reruns_at_3_0_1_39_on_the_test_split() {
     use fluentim_eval::cli::TypingSplit;
     // Whatever the current options say.
     let current = Options { threshold_nats: 2.0, strong_nats: 0.5, typing_split: TypingSplit::Dev, ..Options::default() };
-    for (extra, runtime) in [("", ScorerKind::SweetZenz), ("runtime: own\n", ScorerKind::Own)] {
-        let r = report(extra, "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 3 --kernel auto");
+    {
+        let r = report("runtime: own\n", "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 3 --kernel auto");
         let o = compare::rerun_options(&r, &current).unwrap();
-        assert_eq!(o.runtime, runtime);
         assert_eq!((o.threshold_nats, o.strong_nats, o.typing_split), (3.0, 1.39, TypingSplit::Test));
         assert!(!o.canonical_args().contains("--threshold-nats") && !o.canonical_args().contains("--typing-split"));
     }

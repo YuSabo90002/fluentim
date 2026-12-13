@@ -43,7 +43,7 @@ nix build .#default        # = .#fluentim
 - `lib/fcitx5/fluentim.so`、`share/fcitx5/addon/fluentim.conf`、`share/fcitx5/inputmethod/fluentim.conf`
 - `share/fluentim/system.dict`（ビルド時に Mozc OSS 辞書と SudachiDict から生成）
 - `share/fluentim/zenz-v3.1-xsmall/`（zenz のモデル。Nix の固定出力で取得）
-- `share/fluentim/zenz-v3.1-small/`（zenz の small のモデル。xsmall と同じく Nix の固定出力で取得。導入の大きさは約 173M 増えます。既定は xsmall です）
+- `share/fluentim/zenz-v3.1-small/`（zenz の small のモデル。xsmall と同じく Nix の固定出力で取得。導入の大きさは 173M 増えます（`nix build .#fluentim` の出力の `share/fluentim/zenz-v3.1-small` を `du -sh` で測った値）。既定は xsmall です）
 - `share/fluentim/licenses/`
 
 NixOS では flake の input にして、fcitx5 の addon に `packages.<system>.fluentim`（または `overlays.default` の `fluentim`）を足し、fcitx5 を再起動して入力メソッド `fluentim` を有効にします。

@@ -2,7 +2,6 @@
 # UTF-8、タブ区切り。列: path reason。1 行 1 ファイル。ワイルドカード・ディレクトリ単位の行は書かない。reason は空にしない。
 # ここにない *.tsv を追跡すると落ちる。ここにあって追跡されていない行も落ちる。2 つの許可リスト自身は台本が許す。
 # eval/ud-gsd-reading-sample.tsv のほかは上流 sweet-ime aff073b から取り込んだ手書きの同梱データ。どれも打った内容ではない。
-crates/cli/data/terms.tsv	上流の同梱データ: 技術用語・ネットの言い回し・数の変換の評価用の手書きの例文（Mozc の evaluation.tsv の列）で、engine の build.rs と dictc が読む
 crates/dictc/src/compounds.tsv	上流の同梱データ: dictc が辞書に足す複合語の手書きの読みと表記とコスト
 crates/dictc/src/cost_adjustments.tsv	上流の同梱データ: dictc がシステム辞書の語のコストを直す手書きの補正値
 crates/engine/src/emoji.tsv	上流の同梱データ: engine の special.rs が読む絵文字・顔文字の手書きの読みの表

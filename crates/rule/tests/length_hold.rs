@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use fluentim_rule::{
-    Engine, EngineOptions, HoldReason, Judge, Request, Response, RuleConfig, ScorerKind, SegmentView, hold_reasons,
+    Engine, EngineOptions, HoldReason, Judge, Request, Response, RuleConfig, SegmentView, hold_reasons,
 };
 
 fn seg(start: usize, end: usize, margin: f64) -> SegmentView {
@@ -65,7 +65,6 @@ fn own_engine_past_the_bound_returns_length_bound() {
         &root.join("system.dict"),
         &root.join("zenz-v3.1-xsmall"),
         EngineOptions::default(),
-        ScorerKind::Own,
         fluentim_runtime::Options {
             threads: 4,
             kernel: fluentim_runtime::KernelChoice::Auto,

@@ -6,7 +6,7 @@
 
 ## Affected areas
 
-<!-- fcitx5 addon (crates/fcitx5) / engine (crates/engine, crates/zenz, crates/dictc) / judgment rule (crates/rule) / input (crates/input) / input log (crates/log) / Nix packaging (flake.nix, nix/) / documentation -->
+<!-- fcitx5 addon (crates/fcitx5) / engine (crates/engine, crates/runtime, crates/dictc) / judgment rule (crates/rule) / input (crates/input) / input log (crates/log) / Nix packaging (flake.nix, nix/) / documentation -->
 
 ## How you tested it
 
