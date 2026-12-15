@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: own-composer-english
-phase: define
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: done
 branch: gsd-path/M007
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -150,3 +150,6 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — inspect — inspection artifacts passed
 - 2026-12-16 — define — milestone define started
 - 2026-12-16 — define — program roadmap re-slice approved
+- 2026-12-16 — define — milestone intent approved
+- 2026-12-16 — plan — planning started
+- 2026-12-16 — plan — plan approved

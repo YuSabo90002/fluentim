@@ -702,8 +702,8 @@ Scope reason: every `.claude/` path above except `.claude/CLAUDE.md` belongs to 
 | 4 | fix-doc | fix-doc（測った値に直す）（推奨） | T005 |
 | 5 | fix-doc | fix-doc（実際のやり方を書く）（推奨） | T005 |
 | 6 | accept-drift | accept-drift（記録はリポジトリ外）（推奨） | n/a (accept-drift) |
-| 7 | fix-doc | fix-doc（M007 で文書を直す）(推奨) | no |
-| 8 | fix-doc | fix-doc（M007 で文書を直す）(推奨) | no |
+| 7 | fix-doc | fix-doc（M007 で文書を直す）(推奨) | T002 |
+| 8 | fix-doc | fix-doc（M007 で文書を直す）(推奨) | T002 |
 
 ## Remediation queue
 

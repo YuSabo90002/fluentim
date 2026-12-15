@@ -26,7 +26,7 @@ The owner (single developer and daily user of fluentim on x86_64-linux fcitx5). 
 ## Success criteria
 
 1. The committed equality report from the evaluation command shows the own composer's readings identical to the old composer's over every keystroke stream of the four corpora, and English/Japanese classes identical except the listed words that came only from the dropped `english.tsv`, `tech_terms.tsv` and `vrchat.tsv`, with the count per table.
-2. The evaluation command's report on the same machine is identical to the previous default's in the non-latency sections, or differs only by the reported effect of the dropped tables with wrong-commit rate not higher and AJIMEE accuracy not lower, and judgment latency p95 not higher.
+2. The evaluation command's report on the same machine is identical to the previous default's in the non-latency sections, or differs only by the reported effect of the dropped tables with wrong-commit rate at most 0.10 percentage points higher and AJIMEE accuracy not lower, and judgment latency p95, measured back to back with the previous composer on the same quiet host, at most 5% higher.
 3. In the fcitx5 IME, typing romaji and English words shows the same preedit and commits as before (D-Bus harness passes), and `fluentim-input` and `fluentim-eval` contain no `sweet_engine` import.
 4. The SCOWL notice stays installed, and workspace tests, the Nix output, privacy and provenance checks pass.
 
@@ -103,7 +103,7 @@ The owner (single developer and daily user of fluentim on x86_64-linux fcitx5). 
 
 ## Open questions
 
-- [NEEDS-USER] E6/E7 loosen ROADMAP M007 SC2 ("wrong-commit rate not higher", "judgment latency p95 not higher"); the roadmap entry binds, so a `/gsd-path-roadmap` re-slice of M007 SC2 is needed before this intent can be approved
+- None
 
 ## Corrections
 
@@ -117,4 +117,5 @@ The owner (single developer and daily user of fluentim on x86_64-linux fcitx5). 
 - C8 2026-12-16: "fix-doc（M007 で文書を直す）(推奨)" (DOCS-AUDIT #7, #8)
 - C9 2026-12-16: "誤確定率だけ 0.1 ポイントまで許す — 捨てた表の影響でわずかに動いても通す" (E6)
 - C10 2026-12-16: "続けて測り、5% まで許す — 測定のぶれで落ちないようにする。ロードマップの「高くならない」を少し緩めるので、文面との差を Corrections に記録する" (E7)
-- C11 2026-12-16: "承認して計画へ (推奨)" — given together with C9/C10; held until the ROADMAP M007 SC2 conflict is resolved
+- C11 2026-12-16: "承認して計画へ (推奨)" — given together with C9/C10; held until the ROADMAP M007 SC2 conflict was resolved
+- C12 2026-12-16: "1" — ROADMAP re-slice of M007 SC2 to carry E6/E7 (approved "承認して M007 を再開 (推奨)", checkpoint 85b2180); SC2 above now matches the roadmap text
