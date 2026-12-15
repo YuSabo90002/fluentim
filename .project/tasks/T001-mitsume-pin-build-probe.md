@@ -3,11 +3,11 @@ id: T001
 title: Mitsume を評価の中だけに固定して組み込む — Nix の固定取得、ggml のビルド、1 スレッドで同じ結果、周辺確率に届く、IME には入らない、flake は x86_64 だけ
 wave: 1
 deps: []
-status: failed
-agent: build_T001
-base: 61887d2f61c7edc7415b34b54dec470c6daac809
-worktree: /home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/task/T001
-task_branch: gsd-path-task/T001
+status: pending
+agent: null
+base: null
+worktree: null
+task_branch: null
 files:
   - flake.nix
   - nix/eval.nix
@@ -119,3 +119,4 @@ Heavy: yes
   ```
 - 2026-12-15 — orchestrator: attempt 1 rejected at landing Verify (finish, sidecar gsd-path-verify/task-t001-verify, exit 1): every step passed up to `check-privacy.sh`, which failed only `NG tree: git status --porcelain が空ではありません` because a task Verify runs on the uncommitted task patch — the strict tree check cannot pass inside any task Verify. Evidence: .git/gsd-path/dispatch/gsd-path-M006/T001/manual-2026-12-15T132808+0000/verify.json. Rejected diff: 17 paths (/tmp/T001-attempt1.paths), binary patch sha256 a9abf684305e7aefa048823bb3b81cd30ea7731d09bea73f73de10a0a6b0e592, preserved at /home/yuta/.gsd-path/preserve/T001-attempt1.patch.
 - 2026-12-15 — orchestrator: plan defect repair (Verify only): `nix develop -c bash scripts/check-privacy.sh` → `CHECK_PRIVACY_SCOPE=generated nix develop -c bash scripts/check-privacy.sh`, the M005 task-Verify convention (archive 005 T001/T005 Verify); the strict tree check stays in PLAN.md Project verify at ship. T001 does not modify scripts/check-privacy.sh (LESSONS 001 condition not met).
+- 2026-12-15 — orchestrator: retry after Verify repair; returned to pending (reconcile: resumable, no retained isolate). The retry re-applies the preserved attempt-1 patch at the new base.
