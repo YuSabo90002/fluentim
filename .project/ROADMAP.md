@@ -138,8 +138,8 @@ Open questions
 Goal: The evaluation command measures the pinned mitsume-v1-nano against zenz-v3.1-xsmall under identical conditions, prototypes a per-segment cut-off confidence from Mitsume's marginals against today's margin, and sweeps the fixed `hold` rule, with the outcome committed as a report, while the IME stays unchanged and the aarch64 target is removed.
 Depends on: [M005]
 Surfaces: evaluation command, fcitx5 IME
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/006-prefix-cutoff
 Integrated: null
 
 Scope: in
