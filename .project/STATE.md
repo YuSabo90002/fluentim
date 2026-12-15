@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: prefix-cutoff
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -143,3 +143,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-15 — plan — plan approved
 - 2026-12-15 — build — build started
 - 2026-12-15 — build — T001 landing Verify failed only at strict check-privacy tree check (uncommitted task patch): plan defect repair of T001 Verify to CHECK_PRIVACY_SCOPE=generated; attempt 1 patch preserved
+- 2026-12-16 — ship — build done; final review pending
