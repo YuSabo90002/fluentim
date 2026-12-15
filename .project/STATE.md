@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: prefix-cutoff
-phase: shipped
+milestone: own-composer-english
+phase: define
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: done
-branch: gsd-path/M006
+status: active
+branch: gsd-path/M007
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/006-prefix-cutoff
+archive: null
 integration_default: direct
 integration: direct
 integration_source: default
@@ -146,3 +146,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — ship — build done; final review pending
 - 2026-12-16 — ship — final gate passed; shipping approval pending
 - 2026-12-16 — shipped — archive preflight passed; shipment recorded
+- 2026-12-16 — inspect — next milestone bound: base 383113d98543dc7050a73a52ee01f2f42142a2e1, previous archive .project/archive/006-prefix-cutoff, ship 4affcb884dfa63e5463b79cc0d7c847feb14600e, integration 383113d98543dc7050a73a52ee01f2f42142a2e1, previous branch gsd-path/M006
+- 2026-12-16 — inspect — inspection artifacts passed
+- 2026-12-16 — define — milestone define started
+- 2026-12-16 — define — program roadmap re-slice approved

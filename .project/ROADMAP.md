@@ -48,7 +48,11 @@
        decisions "Candidate source", "Dictionary structure and compiler",
        "Cut-off judgment formulation", "Cut-off calibration" (zenz-specific
        parts) and "Replacement order" are superseded where the 2026-12-15
-       correction conflicts. -->
+       correction conflicts.
+     - Re-slice at the M007 boundary (2026-12-16, owner tolerance rulings at define:
+       "誤確定率だけ 0.1 ポイントまで許す — 捨てた表の影響でわずかに動いても通す",
+       "続けて測り、5% まで許す — 測定のぶれで落ちないようにする"): only M007
+       success criterion 2 changes (wrong-commit +0.10 pt, back-to-back p95 +5%). -->
 
 ## Milestones
 
@@ -140,7 +144,7 @@ Depends on: [M005]
 Surfaces: evaluation command, fcitx5 IME
 Status: shipped
 Archive: .project/archive/006-prefix-cutoff
-Integrated: null
+Integrated: 383113d98543dc7050a73a52ee01f2f42142a2e1
 
 Scope: in
 - Pinning mitsume-engine (commit plus hash, with its ggml) and the mitsume-v1-nano weights (plus the lexicon and data files the engine needs) through Nix fixed-output fetches, built and run only inside the evaluation crate/command (2026-12-15 veto exception "評価だけ先に許可 (推奨)"); nothing in the IME, the C ABI or any installed run-time path
@@ -184,7 +188,7 @@ Open questions
 Goal: fluentim's own romaji composer and English/Japanese word-class handling, reading the third-party SCOWL list, replace sweet-engine's for `fluentim-input` and `fluentim-eval`, proven by identical readings and classes over every corpus keystroke stream.
 Depends on: [M005]
 Surfaces: evaluation command, fcitx5 IME
-Status: pending
+Status: active
 Archive: null
 Integrated: null
 
@@ -204,7 +208,7 @@ Scope: out
 
 Success criteria
 1. The committed equality report from the evaluation command shows the own composer's readings identical to the old composer's over every keystroke stream of the four corpora, and English/Japanese classes identical except the listed words that came only from the dropped `english.tsv`, `tech_terms.tsv` and `vrchat.tsv`, with the count per table.
-2. The evaluation command's report on the same machine is identical to the previous default's in the non-latency sections, or differs only by the reported effect of the dropped tables with wrong-commit rate not higher and AJIMEE accuracy not lower, and judgment latency p95 not higher.
+2. The evaluation command's report on the same machine is identical to the previous default's in the non-latency sections, or differs only by the reported effect of the dropped tables with wrong-commit rate at most 0.10 percentage points higher and AJIMEE accuracy not lower, and judgment latency p95, measured back to back with the previous composer on the same quiet host, at most 5% higher.
 3. In the fcitx5 IME, typing romaji and English words shows the same preedit and commits as before (D-Bus harness passes), and `fluentim-input` and `fluentim-eval` contain no `sweet_engine` import.
 4. The SCOWL notice stays installed, and workspace tests, the Nix output, privacy and provenance checks pass.
 
