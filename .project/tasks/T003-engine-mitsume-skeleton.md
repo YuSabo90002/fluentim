@@ -3,9 +3,9 @@ id: T003
 title: 評価コマンドで mitsume-v1-nano を端から端まで動かす — --engine mitsume、同じ再生・AJIMEE・Mozc を Judge の継ぎ目で、品質は 1 スレッドで同じバイト、zenz の報告は変えない
 wave: 2
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: 096780ae8eb93b7e14118ef0bb16f411ec29c554
 worktree: null
 task_branch: null
 files:
@@ -71,3 +71,73 @@ Heavy: yes
 
 - 2026-12-15 — created by planner
 - 2026-12-15 — revised by planner for the owner correction "zenz は記録を流用、測り直しは最小限で": the full zenz `--compare eval/baseline/own-x86_64-xsmall-hold1.txt` in Verify and AC1 is replaced by a reduced `--hold 1` args check; the reduced zenz `--compare` stays.
+- 2026-12-15 — coder build_T003: `--engine zenz|mitsume` and `--mitsume-assets` in cli.rs (zenz-only `--kernel/--activations/--model/--strong-nats` are usage errors with mitsume; Mitsume canonical `args:` per contract); `MitsumeJudge` in mitsume_judge.rs (char→byte span mapping, margin = (alt0−alt1) as f64 or ∞, fixed/cut refused, convert counter, FNV-1a `result hash` via golden::Fnv1a); lib.rs `run_mitsume` (Mitsume only, quality at 1 thread, `== mitsume ==`, latency passes on fresh Mitsume at `--threads`), Mitsume header; conversion.rs Mitsume AJIMEE caveat; compare.rs accepts `runtime: mitsume` and reruns its args. replay.rs, latency.rs, main.rs unchanged. Tests: crates/eval/tests/mitsume_judge.rs. Finding: two Mitsume runtimes converting concurrently in one process gave different result hashes (parallel cargo tests); the test file serialises model use with a mutex; the command never runs two at once. Baseline eval/baseline/mitsume-v1-nano-x86_64-reduced.txt made with `unshare -rn` by a devShell `cargo build --release` carrying the `.#eval` env values (FLUENTIM_EVAL_* incl. COMMIT `096780a…-dirty`), because the untracked new module is invisible to the git flake until landing; stdout unedited; `--compare` of it identical. Verify (dispatch_driver verify): pass, exit 0. No latency report committed.
+- 2026-12-15 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2193 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2193
+  fluentim-eval: cold-prefill call 257/2193
+  fluentim-eval: cold-prefill call 513/2193
+  fluentim-eval: cold-prefill call 769/2193
+  fluentim-eval: cold-prefill call 1025/2193
+  fluentim-eval: cold-prefill call 1281/2193
+  fluentim-eval: cold-prefill call 1537/2193
+  fluentim-eval: cold-prefill call 1793/2193
+  fluentim-eval: cold-prefill call 2049/2193
+  fluentim-eval: cold-prefill call 2193/2193
+  ```
+- 2026-12-15 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-15 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```

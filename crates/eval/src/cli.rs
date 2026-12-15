@@ -10,7 +10,31 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
+
+/// The converter a run evaluates (`--engine`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EngineChoice {
+    /// sweet-engine candidates scored by zenz on the own runtime (the IME's).
+    #[default]
+    Zenz,
+    /// The pinned mitsume-v1-nano ([`crate::mitsume`]), evaluation only.
+    Mitsume,
+}
+
+impl EngineChoice {
+    /// `zenz` or `mitsume`.
+    pub fn label(self) -> &'static str {
+        match self {
+            EngineChoice::Zenz => "zenz",
+            EngineChoice::Mitsume => "mitsume",
+        }
+    }
+}
+
+/// The options that only apply to zenz; with `--engine mitsume` each is a
+/// usage error.
+pub const ZENZ_ONLY: [&str; 4] = ["--kernel", "--activations", "--model", "--strong-nats"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
@@ -102,6 +126,11 @@ pub fn kernel_label(k: KernelChoice) -> &'static str {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
+    /// The converter evaluated (`--engine`).
+    pub engine: EngineChoice,
+    /// The Mitsume bundle directory (`--mitsume-assets`); `None` means
+    /// [`crate::mitsume::default_bundle_dir`]. Not part of `args:`.
+    pub mitsume_assets: Option<PathBuf>,
     /// The own runtime's kernel (`--kernel`).
     pub kernel: KernelChoice,
     /// The own runtime's activations (`--activations`).
@@ -141,6 +170,8 @@ pub struct Against {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            engine: EngineChoice::Zenz,
+            mitsume_assets: None,
             kernel: KernelChoice::Auto,
             activations: Activations::Int8,
             threshold_nats: ime_thresholds().0,
@@ -206,6 +237,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             _ => (arg.clone(), None),
         };
         let known = [
+            "--engine",
+            "--mitsume-assets",
             "--kernel",
             "--activations",
             "--threshold-nats",
@@ -233,6 +266,14 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             None => it.next().ok_or_else(|| UsageError(format!("{name} needs a value")))?,
         };
         match name.as_str() {
+            "--engine" => {
+                o.engine = match value.as_str() {
+                    "zenz" => EngineChoice::Zenz,
+                    "mitsume" => EngineChoice::Mitsume,
+                    _ => return Err(UsageError(format!("--engine: expected zenz or mitsume, got {value}"))),
+                }
+            }
+            "--mitsume-assets" => o.mitsume_assets = Some(PathBuf::from(value)),
             "--kernel" => {
                 o.kernel = match value.as_str() {
                     "auto" => KernelChoice::Auto,
@@ -301,6 +342,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         o.against = Some(Against { quality, latency, report });
         return Ok(Command::Run(o));
     }
+    if o.engine == EngineChoice::Mitsume {
+        if let Some(other) = seen.iter().find(|n| ZENZ_ONLY.contains(&n.as_str())) {
+            return Err(UsageError(format!("{other} cannot be used with --engine mitsume")));
+        }
+    }
     if o.typing_split == TypingSplit::Dev && o.subset != Subset::Full {
         return Err(UsageError("--typing-split dev needs --subset full".to_string()));
     }
@@ -314,7 +360,24 @@ impl Options {
     /// `--threshold-nats <x> --strong-nats <y>` follow when the thresholds
     /// are not 3.0 / 1.39, then `--hold <h>` when `hold` is not 3, then
     /// `--typing-split dev` for the dev split.
+    ///
+    /// With `--engine mitsume`: `--engine mitsume --subset <s> --seed <n>
+    /// --threads <t> --latency-passes <l> --threshold-nats <x>`, then
+    /// `--hold <h>` when `hold` is not 3, then `--typing-split dev` for the
+    /// dev split. A zenz run's `args:` has no `--engine`.
     pub fn canonical_args(&self) -> String {
+        if self.engine == EngineChoice::Mitsume {
+            let mut args = format!(
+                "--engine mitsume --subset {} --seed {} --threads {} --latency-passes {} --threshold-nats {:?}",
+                self.subset.label(),
+                self.seed,
+                self.threads,
+                self.latency_passes,
+                self.threshold_nats
+            );
+            self.push_hold_and_split(&mut args);
+            return args;
+        }
         let mut args = format!(
             "--model {} --subset {} --seed {} --threads {} --latency-passes {} --kernel {}",
             self.model.label(),
@@ -329,13 +392,19 @@ impl Options {
         if (self.threshold_nats, self.strong_nats) != (RECORDED_THRESHOLD_NATS, RECORDED_STRONG_NATS) {
             args.push_str(&format!(" --threshold-nats {:?} --strong-nats {:?}", self.threshold_nats, self.strong_nats));
         }
+        self.push_hold_and_split(&mut args);
+        args
+    }
+
+    /// Appends ` --hold <h>` when `hold` is not 3, then ` --typing-split dev`
+    /// for the dev split.
+    fn push_hold_and_split(&self, args: &mut String) {
         if self.hold != RECORDED_HOLD {
             args.push_str(&format!(" --hold {}", self.hold));
         }
         if self.typing_split == TypingSplit::Dev {
             args.push_str(" --typing-split dev");
         }
-        args
     }
 
     /// The own runtime's options: `--threads` threads, the `--kernel` choice
