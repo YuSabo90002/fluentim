@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: own-composer-english
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M007
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -155,3 +155,8 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — plan — plan approved
 - 2026-12-16 — build — build started
 - 2026-12-16 — build — T003 blocked: dropping the three tables changes GitHub+Space (GitHub → ぎてゅb), conflicting with SC3; owner ruling "変化を受け入れる (推奨)" changes SC3 — define corrections
+- 2026-12-16 — define — build intent corrections requested
+- 2026-12-16 — define — build recovery: {"base": "7d71b107181e8b26b484013b906c6041e9702a92", "branch": "gsd-path/M007", "kind": "define", "source": "build"}
+- 2026-12-16 — define — milestone intent approved
+- 2026-12-16 — plan — planning started
+- 2026-12-16 — plan — plan approved

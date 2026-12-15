@@ -27,7 +27,7 @@ The owner (single developer and daily user of fluentim on x86_64-linux fcitx5). 
 
 1. The committed equality report from the evaluation command shows the own composer's readings identical to the old composer's over every keystroke stream of the four corpora, and English/Japanese classes identical except the listed words that came only from the dropped `english.tsv`, `tech_terms.tsv` and `vrchat.tsv`, with the count per table.
 2. The evaluation command's report on the same machine is identical to the previous default's in the non-latency sections, or differs only by the reported effect of the dropped tables with wrong-commit rate at most 0.10 percentage points higher and AJIMEE accuracy not lower, and judgment latency p95, measured back to back with the previous composer on the same quiet host, at most 5% higher.
-3. In the fcitx5 IME, typing romaji and English words shows the same preedit and commits as before (D-Bus harness passes), and `fluentim-input` and `fluentim-eval` contain no `sweet_engine` import.
+3. In the fcitx5 IME, typing romaji and English words shows the same preedit and commits as before (D-Bus harness passes), except the spellings listed in the committed equality report as coming only from the dropped `english.tsv`, `tech_terms.tsv` and `vrchat.tsv` (for example `GitHub` + Space now commits `ぎてゅb `), and `fluentim-input` and `fluentim-eval` contain no `sweet_engine` import.
 4. The SCOWL notice stays installed, and workspace tests, the Nix output, privacy and provenance checks pass.
 
 ## Edge coverage
@@ -51,7 +51,7 @@ The owner (single developer and daily user of fluentim on x86_64-linux fcitx5). 
 |-------------|-----------|----------|-------------|--------|
 | N1 | SC1 | fetch anything from the network or use the user's input log as data | criterion SC1 | Charter privacy veto; the evaluation runs offline from Nix-pinned data |
 | N2 | SC4 | drop, alter or curate the SCOWL data or its attribution | criterion SC4 | Charter veto "Third-party data keep their licenses and attribution … SCOWL"; the list moves byte-identical |
-| N3 | SC3 | silently change what the owner sees or commits while typing | judgment | The reviewer checks the D-Bus harness passes and that every known composer difference outside the corpora (E5) and every dropped-table class change (E3) is listed in the report, not hidden |
+| N3 | SC3 | silently change what the owner sees or commits while typing | judgment | The reviewer checks the D-Bus harness passes and that every known composer difference outside the corpora (E5) and every dropped-table class or segment-start change (E3) is listed in the report, not hidden; any harness or test case changed because of a dropped-table spelling (C13) is replaced by a SCOWL word with the same old and own behaviour, and the change is recorded in `docs/` with its report line |
 | N4 | SC2 | hide a metric that got worse | criterion SC2 | Every non-latency difference and the p95 comparison are printed; the verdict rule is E6/E7 |
 
 ## Scope: in
@@ -119,3 +119,5 @@ The owner (single developer and daily user of fluentim on x86_64-linux fcitx5). 
 - C10 2026-12-16: "続けて測り、5% まで許す — 測定のぶれで落ちないようにする。ロードマップの「高くならない」を少し緩めるので、文面との差を Corrections に記録する" (E7)
 - C11 2026-12-16: "承認して計画へ (推奨)" — given together with C9/C10; held until the ROADMAP M007 SC2 conflict was resolved
 - C12 2026-12-16: "1" — ROADMAP re-slice of M007 SC2 to carry E6/E7 (approved "承認して M007 を再開 (推奨)", checkpoint 85b2180); SC2 above now matches the roadmap text
+- C13 2026-12-16: (build recovery, T003 blocked) "変化を受け入れる (推奨) — 「すべて捨て、影響を評価で示す」の決定どおり。成功条件 3 を「同一性の報告に載せた差を除いて同じ」に直し（INTENT の訂正＋ロードマップの小さな差し替え）、ハーネスと log_events.rs の GitHub の確かめを SCOWL にある単語に差し替えて T003 に含める。英単語は M008 以降で自分の表を持つか別途決める" — SC3 now excepts the dropped-table spellings listed in the equality report (38 table spellings change their English segment start, e.g. GitHub, Firefox, Intel, PowerShell, Reddit; 5 change class: gui, ide, ime, moe, debian). ROADMAP M007 SC3 cannot be re-sliced mid-milestone; this correction reads it together with ROADMAP M007 Scope in (the drop of the three tables with every difference listed), which the roadmap itself mandates. Whether fluentim keeps an own English spelling list is left to M008 or later.
+- C14 2026-12-16: "承認して計画の直しへ (推奨) — あなたの決定どおり。ロードマップの文面は次の区切りまでそのままだが、その範囲がこの差を求めている" (C13 approved)
