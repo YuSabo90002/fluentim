@@ -85,3 +85,16 @@ impl Judge for TableJudge {
             .collect())
     }
 }
+
+/// The Mitsume bundle directory named by `FLUENTIM_TEST_MITSUME`
+/// (`nix build .#mitsume-v1-nano --no-link --print-out-paths`). Panics when
+/// it is unset.
+pub fn mitsume_bundle() -> std::path::PathBuf {
+    match std::env::var_os("FLUENTIM_TEST_MITSUME") {
+        Some(p) => std::path::PathBuf::from(p),
+        None => panic!(
+            "FLUENTIM_TEST_MITSUME is not set: set it to the Mitsume bundle \
+             ($(nix build .#mitsume-v1-nano --no-link --print-out-paths))"
+        ),
+    }
+}

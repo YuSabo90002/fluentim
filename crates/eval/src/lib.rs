@@ -12,6 +12,7 @@ pub mod keys;
 pub mod latency;
 pub mod machine;
 pub mod memory;
+pub mod mitsume;
 pub mod reading;
 pub mod replay;
 pub mod report;

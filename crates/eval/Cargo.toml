@@ -23,3 +23,8 @@ fluentim-input = { path = "../input" }
 fluentim-rule = { path = "../rule" }
 fluentim-runtime = { path = "../runtime" }
 sweet-fcitx5 = { path = "../fcitx5" }
+# Mitsume (evaluation only; never in the IME, the C ABI or .#fluentim). Pinned
+# to the commit in nix/mitsume.nix; the devShell and the Nix build read the
+# sources from the Nix store (.cargo/config.toml, nix/eval.nix).
+mitsume-ggml = { git = "https://github.com/sizumita/mitsume-engine", rev = "2eb502377e1b4fcb04fdd3fa20f801dca2b86772" }
+mitsume-core = { git = "https://github.com/sizumita/mitsume-engine", rev = "2eb502377e1b4fcb04fdd3fa20f801dca2b86772" }

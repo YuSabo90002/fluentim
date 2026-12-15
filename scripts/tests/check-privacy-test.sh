@@ -33,6 +33,13 @@ while IFS= read -r -d '' path; do
   mkdir -p "$BASE/$(dirname "$path")"
   cp -P "$REPO/$path" "$BASE/$path"
 done < <(git -C "$REPO" ls-files -z --cached --others --exclude-standard)
+# devShell が張る Mitsume の vendor へのリンク（.cargo/config.toml が git の依存をここへ差し替える）も
+# 写す。これがないと写しで cargo tree・cargo metadata --offline が落ちる。target/ は無視されるので
+# 写しの git status には出ない。
+if [ -L "$REPO/target/nix-mitsume" ]; then
+  mkdir -p "$BASE/target"
+  cp -P "$REPO/target/nix-mitsume" "$BASE/target/nix-mitsume"
+fi
 g -C "$BASE" init -q
 g -C "$BASE" add -A
 g -C "$BASE" commit -q -m 'check-privacy-test: copy of the working tree'

@@ -3,9 +3,9 @@ id: T001
 title: Mitsume を評価の中だけに固定して組み込む — Nix の固定取得、ggml のビルド、1 スレッドで同じ結果、周辺確率に届く、IME には入らない、flake は x86_64 だけ
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 5723505a5631a7c83cb793eaa910e56c10160af6
 worktree: null
 task_branch: null
 files:
@@ -120,3 +120,27 @@ Heavy: yes
 - 2026-12-15 — orchestrator: attempt 1 rejected at landing Verify (finish, sidecar gsd-path-verify/task-t001-verify, exit 1): every step passed up to `check-privacy.sh`, which failed only `NG tree: git status --porcelain が空ではありません` because a task Verify runs on the uncommitted task patch — the strict tree check cannot pass inside any task Verify. Evidence: .git/gsd-path/dispatch/gsd-path-M006/T001/manual-2026-12-15T132808+0000/verify.json. Rejected diff: 17 paths (/tmp/T001-attempt1.paths), binary patch sha256 a9abf684305e7aefa048823bb3b81cd30ea7731d09bea73f73de10a0a6b0e592, preserved at /home/yuta/.gsd-path/preserve/T001-attempt1.patch.
 - 2026-12-15 — orchestrator: plan defect repair (Verify only): `nix develop -c bash scripts/check-privacy.sh` → `CHECK_PRIVACY_SCOPE=generated nix develop -c bash scripts/check-privacy.sh`, the M005 task-Verify convention (archive 005 T001/T005 Verify); the strict tree check stays in PLAN.md Project verify at ship. T001 does not modify scripts/check-privacy.sh (LESSONS 001 condition not met).
 - 2026-12-15 — orchestrator: retry after Verify repair; returned to pending (reconcile: resumable, no retained isolate). The retry re-applies the preserved attempt-1 patch at the new base.
+- 2026-12-15 — coder (build_T001, retry 1): re-applied /home/yuta/.gsd-path/preserve/T001-attempt1.patch (`git apply --exclude='.project/*'`, clean at base 5723505; 16 product paths). Reviewed against the contract and landed T002 (T002 touched crates/eval/src/cli.rs, compare.rs, tests/hold_sweep.rs, docs — no overlap; hold_sweep.rs does not use tests/support). No product change beyond attempt 1. Verify (dispatch_driver verify, repaired Verify with CHECK_PRIVACY_SCOPE=generated): pass, exit 0 — workspace tests offline all ok, mitsume_engine 3 passed, check-nix-output ok, D-Bus harness ok, `check-ime-free: ok`, check-privacy-test ok, check-privacy (generated scope) ok, `check-provenance: ok`, flake show no aarch64, probe twice under unshare -rn byte-identical (engine 2eb502377e1b4fcb04fdd3fa20f801dca2b86772, model 439969321d08f1a198bb0ce77cb933d98b35bd3f, cpu features avx+avx2+f16c+fma, `segments matching a dag edge: 75/75`), `compare: identical`. Note: in the primary worktree the devShell hook cannot create target/nix-mitsume until the new untracked files (nix/mitsume.nix, .cargo/) are tracked by git (flake source); the Verify sidecar handles this itself.
+- 2026-12-15 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
