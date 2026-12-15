@@ -10,7 +10,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report>";
 
 /// The converter a run evaluates (`--engine`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -158,6 +158,16 @@ pub struct Options {
     /// `--against`, `--latency-against`, `--report`: compare three reports
     /// instead of running ([`crate::against`]).
     pub against: Option<Against>,
+    /// `--versus`, `--report`: compare a zenz and a Mitsume report instead
+    /// of running ([`crate::versus`]).
+    pub versus: Option<Versus>,
+}
+
+/// The two files of `--versus <zenz report> --report <mitsume report>`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Versus {
+    pub zenz: PathBuf,
+    pub mitsume: PathBuf,
 }
 
 /// The three files of `--against <quality> --latency-against <latency>
@@ -190,6 +200,7 @@ impl Default for Options {
             compare: None,
             curves: false,
             against: None,
+            versus: None,
         }
     }
 }
@@ -231,7 +242,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
     let mut o = Options::default();
     let mut it = args.into_iter();
     let mut seen: Vec<String> = Vec::new();
-    let (mut quality, mut latency, mut report) = (None, None, None);
+    let (mut quality, mut latency, mut report, mut versus) = (None, None, None, None);
     while let Some(arg) = it.next() {
         if arg == "-h" || arg == "--help" {
             return Ok(Command::Help);
@@ -265,6 +276,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--against",
             "--latency-against",
             "--report",
+            "--versus",
         ];
         if name == "--curves" {
             return Err(UsageError("--curves takes no value".to_string()));
@@ -340,8 +352,20 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--against" => quality = Some(PathBuf::from(value)),
             "--latency-against" => latency = Some(PathBuf::from(value)),
             "--report" => report = Some(PathBuf::from(value)),
+            "--versus" => versus = Some(PathBuf::from(value)),
             _ => unreachable!(),
         }
+    }
+    if let Some(zenz) = versus {
+        let Some(mitsume) = report else {
+            return Err(UsageError("--versus needs --report".to_string()));
+        };
+        let allowed = ["--versus", "--report", "--data", "--assets"];
+        if let Some(other) = seen.iter().find(|n| !allowed.contains(&n.as_str())) {
+            return Err(UsageError(format!("{other} cannot be used with --versus")));
+        }
+        o.versus = Some(Versus { zenz, mitsume });
+        return Ok(Command::Run(o));
     }
     if quality.is_some() || latency.is_some() || report.is_some() {
         let (Some(quality), Some(latency), Some(report)) = (quality, latency, report) else {

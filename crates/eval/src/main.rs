@@ -63,6 +63,19 @@ fn main() -> ExitCode {
             Err(e) => error(e),
         };
     }
+    if let Some(v) = opts.versus.clone() {
+        // Informational: exit 0 whatever the verdicts are.
+        return match fluentim_eval::versus::run(&v.zenz, &v.mitsume) {
+            Ok(text) => {
+                if write_out(&text).is_err() {
+                    eprintln!("fluentim-eval: error: cannot write the comparison");
+                    return ExitCode::from(1);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => error(e),
+        };
+    }
     if let Some(path) = opts.compare.clone() {
         return compare_run(&opts, &path);
     }

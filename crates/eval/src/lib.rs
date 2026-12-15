@@ -22,6 +22,7 @@ pub mod sample;
 pub mod stats;
 pub mod subset;
 pub mod typing;
+pub mod versus;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

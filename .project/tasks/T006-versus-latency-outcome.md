@@ -3,9 +3,9 @@ id: T006
 title: mitsume-v1-nano と zenz-v3.1-xsmall を同じ機械・同じ条件で比べて結果を書く — 静かな機械で Mitsume の遅延とメモリ（zenz は M005 の記録を流用）、--versus で指標ごとの判定（許容幅 0）、数字の出所、M008 に要る証拠、評価の文書と帰属表示
 wave: 3
 deps: [T002, T003, T004, T005]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: 7f9bfeece2e546c8d624b4f0c98d05359007c027
 worktree: null
 task_branch: null
 files:
@@ -67,3 +67,122 @@ Heavy: yes
 
 - 2026-12-15 — created by planner
 - 2026-12-15 — revised by planner for the owner correction "zenz は記録を流用、測り直しは最小限で": no new zenz full report (`own-x86_64-xsmall-m006.txt` dropped from files); `--versus` compares the Mitsume report against the committed M005 `eval/baseline/own-x86_64-xsmall.txt` (quality, latency p50 12.94 / p95 60.46 ms, RSS 865 MiB); Mitsume latency only, at 8 threads and 3 passes like M005; Verify's full zenz `--compare` replaced by the reduced one.
+- 2026-12-16 — Orchestrator answer: quiet-host gate — the owner was asked on 2026-12-16 whether the machine can be kept quiet (Windows VM and other heavy work stopped) for the Mitsume latency run and selected verbatim: "静かにした、測ってよい (推奨) — zenz の遅延（M005）も同じ状態で測っているため、比べられる数字になります。実行中は重い作業を避けてください。" Reading (a) confirmed quiet, proceed. At dispatch `ps` showed no heavy process; at 05:11 JST `ps` top CPU was the desktop/browser (<3 % each).
+- 2026-12-16 — coder build_T006: `crates/eval/src/versus.rs` (`compare`/`render`/`versus`/`run`; header `runtime:` own vs mitsume, `subset:`/`seed:` equal, split from `corpus: ud-gsd <split>,`, both need `== latency ==`; p50/p95/RSS read only from the latency section; E4 `>=` for AJIMEE/Mozc %, `<=` for the rest, on printed values); cli.rs (`--versus` + `--report`, only `--data`/`--assets` allowed, else exit 2; USAGE line); main.rs (exit 0 whatever the verdicts, 1 on error); lib.rs (`pub mod versus`); tests/versus.rs (6 tests: order/format, one-step-worse per metric incl. 6.84% vs 6.83% wrong-commit → no, equality → yes, missing line / subset / seed / split / runtime mismatch errors, parse rules, built command exit 0 when worse, 1 on bad report, 2 on usage). docs/evaluation.md (`--engine`, `--mitsume-assets`, Mitsume header lines, `### mitsume`, `## --versus`, `## M006 の Mitsume と zenz の比べ` with files and commands, Mitsume attribution table). docs/m006-mitsume.md (comparison table with all ten verdicts and sources, author-published table, conditions, M008 evidence section; hold and curves sections kept).
+- 2026-12-16 — latency session: `.#eval` built from a throwaway clone of base 7f9bfee plus these changes (header `commit: 7f9bfee…-dirty`); nothing else heavy ran concurrently (cargo test of `--test versus`/`--test against` and the nix builds finished before the run). `unshare -rn fluentim-eval --engine mitsume --subset full --threads 8 --latency-passes 3 --threshold-nats 2.0` 2026-12-16 05:11:25–05:17:08 JST, exit 0, stdout unedited → eval/baseline/mitsume-v1-nano-x86_64.txt (`machine:` and `seed:` equal to own-x86_64-xsmall.txt; judgment p50 3.25 ms, p95 16.55 ms, per-pass p95 16.66 / 16.49 / 16.53 ms, peak RSS 308 MiB; wrong 1.81%, hold 71.64% = curves `gap 2.0`). `--versus eval/baseline/own-x86_64-xsmall.txt --report eval/baseline/mitsume-v1-nano-x86_64.txt` exit 0 → eval/baseline/mitsume-v1-nano-versus.txt: all ten `not worse: yes`. Then `unshare -rn --compare eval/baseline/mitsume-v1-nano-x86_64.txt` → `compare: identical` (05:17:27–05:18:55) and `--compare eval/baseline/own-x86_64-xsmall-reduced.txt` → `compare: identical`. zenz not rerun.
+- 2026-12-16 — coder Verify (dispatch_driver.py verify --task-id T006): status pass, exit 0 (not evidence; landing reruns).
+- 2026-12-15 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-15 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-15 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-15 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2193 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2193
+  fluentim-eval: cold-prefill call 257/2193
+  fluentim-eval: cold-prefill call 513/2193
+  fluentim-eval: cold-prefill call 769/2193
+  fluentim-eval: cold-prefill call 1025/2193
+  fluentim-eval: cold-prefill call 1281/2193
+  fluentim-eval: cold-prefill call 1537/2193
+  fluentim-eval: cold-prefill call 1793/2193
+  fluentim-eval: cold-prefill call 2049/2193
+  fluentim-eval: cold-prefill call 2193/2193
+  ```
+- 2026-12-15 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+     --> crates/engine/src/english.rs:188:15
+      |
+  188 | pub(crate) fn has_bundled_part(text: &str) -> bool {
+      |               ^^^^^^^^^^^^^^^^
+  
+  warning: function `display_romaji` is never used
+     --> crates/engine/src/romaji.rs:382:15
+      |
+  382 | pub(crate) fn display_romaji(reading: &str) -> String {
+      |               ^^^^^^^^^^^^^^
+  
+  warning: function `bracket_candidate` is never used
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+  warning: `sweet-engine` (lib) generated 11 warnings
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+       Running tests/subset.rs (target/debug/deps/subset-4a0a324e7e36c8b4)
+  ```

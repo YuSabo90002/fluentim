@@ -1,0 +1,13 @@
+== versus ==
+ajimee exact match: mitsume 90.76% vs zenz 73.37%: not worse: yes
+mozc oss accuracy: mitsume 88.89% vs zenz 77.45%: not worse: yes
+mozc regression accuracy: mitsume 78.16% vs zenz 72.41%: not worse: yes
+mozc accuracy: mitsume 86.51% vs zenz 76.34%: not worse: yes
+wrong-commit rate: mitsume 1.81% vs zenz 6.83%: not worse: yes
+hold rate: mitsume 71.64% vs zenz 72.62%: not worse: yes
+keystrokes until flush mean: mitsume 16.040 vs zenz 34.425: not worse: yes
+judgment p50: mitsume 3.25 ms vs zenz 12.94 ms: not worse: yes
+judgment p95: mitsume 16.55 ms vs zenz 60.46 ms: not worse: yes
+peak resident memory: mitsume 308 MiB vs zenz 865 MiB: not worse: yes
+mitsume-v1-nano not worse on every metric: yes
+source: measured by fluentim-eval (--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 3 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39) vs (--engine mitsume --subset full --seed 20261211 --threads 8 --latency-passes 3 --threshold-nats 2.0)

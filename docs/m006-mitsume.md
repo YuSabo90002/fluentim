@@ -1,6 +1,63 @@
 # M006 の結果（Mitsume の測定と確定の判断の芯）
 
-M006 で測ったことと、その結果をまとめた報告です。数はすべて評価コマンド `fluentim-eval`（`docs/evaluation.md`）が出したもので、どのファイルから写したかを数ごとに書きます。この milestone では IME の既定（変換器・採点器・閾値・`hold`）を何も変えていません。
+M006 で測ったことと、その結果をまとめた報告です。測った数はすべて評価コマンド `fluentim-eval`（`docs/evaluation.md`）が出したもので、どのファイルから写したかを数ごとに書きます。Mitsume の作者が公表した数は「作者の公表値」として別の表にだけ書き、測った数の表には混ぜません。この milestone では IME の既定（変換器・採点器・閾値・`hold`）を何も変えていません。
+
+## Mitsume と zenz の比べ
+
+### 何を比べたか
+
+mitsume-v1-nano（Mitsume）と zenz-v3.1-xsmall（今の IME の変換器）を、同じ機械（`machine: AMD Ryzen 7 9800X3D 8-Core Processor`、両方の報告の header の行）・同じコーパス・同じ部分集合（`full`）・同じ種（`20261211`）・同じ打鍵の再生の分割（UD GSD test、328 行）で比べました。判定は `fluentim-eval --versus` が出したもので、`eval/baseline/mitsume-v1-nano-versus.txt` に標準出力をそのまま保存しています。
+
+- **zenz の数（品質・遅延・メモリのすべて）**: M005 の基準 `eval/baseline/own-x86_64-xsmall.txt` から読んだものです（自前のランタイム int8、IME の既定 `2.7 / 1.39`、`hold 3`、`--threads 8`、遅延 3 回）。このファイルは M005 の T004（コミット `0f58828`、2026-12-13）で、オーナーが VM を止めた静かな機械で測ったもので、この milestone の実行ではありません（持ち主の訂正「zenz は記録を流用、測り直しは最小限で」）。zenz の経路は M006 で変わっておらず、`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` は `compare: identical` です。
+- **Mitsume の数**: この milestone の T006 で測った `eval/baseline/mitsume-v1-nano-x86_64.txt` です（`--engine mitsume --subset full --seed 20261211 --threads 8 --latency-passes 3 --threshold-nats 2.0`）。動作点は INTENT E3 に従って dev で選んだ `gap` の閾値 `2.0`（`eval/baseline/mitsume-v1-nano-dev-sweep.txt` の `chosen:` の行、`hold = 3`）。品質の回は 1 スレッド（`quality threads: 1`）、遅延は zenz と同じ 8 スレッド・3 回です。遅延は、オーナーが 2026-12-16 に機械が静か（Windows の VM などの重い作業を止めた）と確かめた後に測りました。
+- そのため、**2 つのエンジンの遅延とメモリは、同じ機械の別の日の回で測ったもの**です（zenz は 2026-12-13 ごろの M005、Mitsume は 2026-12-16）。
+
+### 結果（測った数、`full`・test）
+
+判定は INTENT E4（オーナーの判断「許容幅 0、数字をそのまま記録 (推奨)」）: 報告に出た値（百分率は小数 2 桁、打鍵の数は 3 桁、遅延はミリ秒の 2 桁、メモリは MiB の整数）をそのまま比べ、AJIMEE と Mozc は Mitsume が zenz 以上、ほかは zenz 以下なら「悪くない」（`not worse: yes`）とします。この判定は M008 の判断の材料で、何も切り替えていません。
+
+| 指標 | Mitsume | zenz | 悪くない（E4） | 出典 |
+|------|---------|------|----------------|------|
+| `ajimee exact match` | 90.76 %（167/184） | 73.37 %（135/184） | `not worse: yes` | 測った数。`eval/baseline/mitsume-v1-nano-x86_64.txt` 対 `eval/baseline/own-x86_64-xsmall.txt` |
+| `mozc oss accuracy` | 88.89 %（272/306） | 77.45 %（237/306） | `not worse: yes` | 同上 |
+| `mozc regression accuracy` | 78.16 %（68/87） | 72.41 %（63/87） | `not worse: yes` | 同上 |
+| `mozc accuracy` | 86.51 %（340/393） | 76.34 %（300/393） | `not worse: yes` | 同上 |
+| `wrong-commit rate` | 1.81 % | 6.83 % | `not worse: yes` | 同上 |
+| `hold rate` | 71.64 % | 72.62 % | `not worse: yes` | 同上 |
+| `keystrokes until flush mean` | 16.040 | 34.425 | `not worse: yes` | 同上 |
+| `judgment p50` | 3.25 ms | 12.94 ms | `not worse: yes` | 同上の `== latency ==`（Mitsume は 2026-12-16、zenz は M005 の回） |
+| `judgment p95` | 16.55 ms | 60.46 ms | `not worse: yes` | 同上 |
+| `peak resident memory` | 308 MiB | 865 MiB | `not worse: yes` | 同上 |
+
+`--versus` の最後の行は `mitsume-v1-nano not worse on every metric: yes` です。この比べの 10 の指標のすべてで、Mitsume は zenz より悪くありませんでした。等しい指標はなく、どれも Mitsume のほうが良い値です。判定の表はすべて `eval/baseline/mitsume-v1-nano-versus.txt` から写しました。
+
+読むときの注意（どれも数の出所と条件で、判定を変えるものではありません）:
+
+- `hold rate` の差（71.64 % 対 72.62 %）は、E3 で保留率をそろえるために選んだ動作点から来るもので、Mitsume の閾値は dev の保留率が zenz 以下になるように選んであります。そろえた保留率での誤確定の差（1.81 % 対 6.83 %）が、この比べの主な結果です。
+- `keystrokes until flush mean` は zenz の半分以下（16.040 対 34.425）ですが、Mitsume は文節を細かく切り（`segments: 120570`、zenz は `60852`）、暗黙の確定の回数も多い（`implicit flushes: 1495`、zenz は `732`）ので、早く小さく確定しています。
+- AJIMEE の数は、どちらのエンジンでも実行どうしを比べるためのもので、絶対の精度ではありません。zenz の学習データと AJIMEE-Bench はどちらも Wikipedia を使います。Mitsume の作者は学習データから AJIMEE-Bench の項目を正解表記の 12 文字の一致で除いたと書いていますが（作者の記載、fluentim は確かめていません）、その学習データにも Wikipedia が入っています（報告の `ajimee caveat:` の行）。
+- `peak resident memory` は、品質の回を終えた時点のこの実行の常駐メモリの最大（`VmHWM`）です。Mitsume は品質の回を 1 スレッドで、zenz は `--threads 8` で動かした後の値です。Mitsume は F16 の重みのまま（固定したコミットの既定、`mitsume backend:` の行の `f16`）、zenz は自前のランタイムの int8 の活性です。
+- 遅延は、どちらも 8 スレッド（`cpus: 0-7`）・3 回を合わせたものです。Mitsume の回ごとの p95 は 16.66 / 16.49 / 16.53 ms、zenz（M005）は 60.52 / 60.29 / 60.63 ms でした。判定の数（`judgments`）は Mitsume 45213、zenz 42885 で、エンジンが違うので判定の回数も違います。
+
+### 条件
+
+- 機械: AMD Ryzen 7 9800X3D 8-Core Processor（x86_64）。Mitsume の `feature path: avx+avx2+f16c+fma`（ggml の CPU の機能）、zenz の `feature path: avx2`。
+- コーパス: UD Japanese GSD（test、328 行）、AJIMEE-Bench（184 項目を判定）、Mozc の `oss.tsv`・`regression.tsv`（393 行を判定）。どれも Nix で固定したもの（`docs/evaluation.md` の「データの出典とライセンス」）。部分集合 `full`、種 `20261211`。
+- スレッド: Mitsume の品質の回は 1 スレッド（INTENT E1）、遅延は 8 スレッド。zenz は品質も遅延も 8 スレッド（自前のランタイムはスレッドの数によらず同じ点数のビット）。
+- Mitsume: エンジン `mitsume engine: 2eb502377e1b4fcb04fdd3fa20f801dca2b86772`、重み `mitsume model revision: 439969321d08f1a198bb0ce77cb933d98b35bd3f`、`mitsume backend: pruner(ggml-cpu(1t)+direct(avx2)) | lm.shared(bidir=false, direct-cpu(avx2-f16c,f16))`。`english.dat` は使っていません（`english.dat: not used`）。
+- 通信を切って（`unshare -rn`）動かしました。Mitsume の報告は `--compare` でもう一度実行し、比べる部分（`== latency ==` の前まで）がバイト単位で同じでした（`compare: identical`）。
+
+### 作者の公表値（測った数ではありません）
+
+次の数は Mitsume の作者が公表したもので、fluentim が測ったものではありません。上の測った数の表とは条件（問題の版・機械・測り方）が違うので、比べに使っていません。出典はオーナーのメモ `/home/yuta/Documents/fluenz/docs/2026-12-15-model-choice.md` の § 2 です。
+
+| モデル | 指標 | 値 | 出典 |
+|--------|------|----|------|
+| mitsume-v1-nano | AJIMEE（完全一致） | 90.0 % | 作者の公表値 |
+| mitsume-v1-nano | AJIMEE v2（628 問） | 76.43 % | 作者の公表値 |
+| mitsume-v1-nano | 遅延（Intel） | p50 8.1 ms | 作者の公表値 |
+
+fluentim の測った `ajimee exact match` 90.76 %（184 項目）は、作者の 90.0 % と近い値ですが、別の測り方の数です。
 
 ## hold
 
@@ -106,3 +163,20 @@ UD GSD の test の分割（`full`、328 行）の打鍵の再生で、3 つの�
 ### 周辺確率を出す口について（M008 へのメモ）
 
 この試作は INTENT に従い `attn_marginal`（`PrunedDag.attn_marginals`、鋭い CRF の周辺確率）だけを使いました。mitsume-engine の Rust の API は、ほかに `Conversion::fused_marginals()`（言語モデルと合わせた周辺確率）も出しています。こちらは曲線に入れていません。M008 で周辺確率をどこから取るかを決めるときの材料です。
+
+## M008 に要る証拠
+
+M008 では、Mitsume を IME でどう動かすか（エンジンをそのまま組み込むか、fluentim の自前のランタイムに移植するか）を決めます（INTENT の NEEDS-USER、CHARTER の 2026-12-15 の訂正）。その判断に要る証拠と、この milestone で測ったものは次のとおりです。
+
+| 証拠 | この milestone で測ったもの | 測っていないもの | 出典 |
+|------|---------------------------|------------------|------|
+| エンジンの遅延 | 判定 1 回の時間 `judgment p50` 3.25 ms・`judgment p95` 16.55 ms（8 スレッド、3 回、回ごとの p95 16.66 / 16.49 / 16.53 ms）。zenz は 12.94 / 60.46 ms | 判定 1 回の中の内訳（枝刈り・言語モデル・候補作り）。エンジンの `last_timing` は評価のコマンドで読んでいないので、測っていません。1 スレッドの遅延も測っていません | `eval/baseline/mitsume-v1-nano-x86_64.txt`、`eval/baseline/mitsume-v1-nano-versus.txt` |
+| メモリ | `peak resident memory` 308 MiB（品質の回の後、評価のコマンド全体の `VmHWM`。コーパスと辞書を含む）。zenz は 865 MiB | IME の中での Mitsume だけの常駐メモリ | 同上 |
+| 決定性 | 品質の回（1 スレッド）の `result hash: 6e2b304ff2bdd10d`。`--compare eval/baseline/mitsume-v1-nano-x86_64.txt` で 2 回目の実行の比べる部分がバイト単位で同じ（`compare: identical`）。1 つのプロセスで 2 つの Mitsume のエンジンを同時に変換させると結果が繰り返さないことを見つけたので、テストは 2 つのエンジンを順に動かしています | 複数のスレッド（8 スレッド）での結果が 1 スレッドと同じか。別の機械・別の CPU の機能で同じか | 同上と `crates/eval/tests/` |
+| 周辺確率の出し口 | 枝刈りした DAG の辺の `attn_marginal`（`Conversion::pruned_dag()` で取ったもの）を文節に合わせた確信度を試作し、曲線を測った（上の「切りはなしの確信度の曲線」。結果は `gap` より悪い）。固定したコミットでは、Rust の API の `Conversion::fused_marginals()`（言語モデルと合わせた周辺確率）も公開されている。C API の `mitsume_conversion_pruned_dag` は Pruner の CRF の値を出す | `fused_marginals` の曲線 | `eval/baseline/mitsume-v1-nano-curves.txt` |
+
+ほかに、この milestone の結論で M008 が使うもの:
+
+- `hold` の掃引: 今の zenz の判定では、確定の場所の大半を決まった規則 `hold` が決めています（上の「hold」の節、`eval/baseline/own-x86_64-xsmall-hold-sweep.txt`）。
+- 確信度の曲線: 3 つのうち Mitsume の `gap` が正しい確定と誤った確定を一番よく分け、試作した `marginal` は `gap` より悪い結果でした（上の「切りはなしの確信度の曲線」、`eval/baseline/mitsume-v1-nano-curves.txt`・`eval/baseline/own-x86_64-xsmall-curves.txt`）。
+- 比べ: 10 の指標のすべてで Mitsume は zenz より悪くありませんでした（上の「Mitsume と zenz の比べ」、`eval/baseline/mitsume-v1-nano-versus.txt`）。
