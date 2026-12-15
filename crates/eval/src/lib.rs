@@ -8,6 +8,7 @@ pub mod compare;
 pub mod conversion;
 pub mod corpus;
 pub mod cutoff;
+pub mod equality;
 pub mod golden;
 pub mod keys;
 pub mod latency;

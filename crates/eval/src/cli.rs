@@ -10,7 +10,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --equality [--data <dir>]";
 
 /// The converter a run evaluates (`--engine`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -161,6 +161,9 @@ pub struct Options {
     /// `--versus`, `--report`: compare a zenz and a Mitsume report instead
     /// of running ([`crate::versus`]).
     pub versus: Option<Versus>,
+    /// `--equality`: the old/own composer and word-class equality report
+    /// instead of a run ([`crate::equality`]).
+    pub equality: bool,
 }
 
 /// The two files of `--versus <zenz report> --report <mitsume report>`.
@@ -201,6 +204,7 @@ impl Default for Options {
             curves: false,
             against: None,
             versus: None,
+            equality: false,
         }
     }
 }
@@ -237,7 +241,8 @@ fn nats(opt: &str, v: &str) -> Result<f64, UsageError> {
 
 /// Parses the arguments after the program name. `--opt value` and
 /// `--opt=value` are both accepted; an option given twice keeps the last.
-/// `--curves` is a flag and takes no value.
+/// `--curves` and `--equality` are flags and take no value; `--equality`
+/// goes only with `--data`.
 pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageError> {
     let mut o = Options::default();
     let mut it = args.into_iter();
@@ -250,6 +255,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         if arg == "--curves" {
             seen.push(arg);
             o.curves = true;
+            continue;
+        }
+        if arg == "--equality" {
+            seen.push(arg);
+            o.equality = true;
             continue;
         }
         let (name, inline) = match arg.split_once('=') {
@@ -278,8 +288,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--report",
             "--versus",
         ];
-        if name == "--curves" {
-            return Err(UsageError("--curves takes no value".to_string()));
+        if name == "--curves" || name == "--equality" {
+            return Err(UsageError(format!("{name} takes no value")));
         }
         if !known.contains(&name.as_str()) {
             return Err(UsageError(format!("unknown argument: {arg}")));
@@ -355,6 +365,12 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--versus" => versus = Some(PathBuf::from(value)),
             _ => unreachable!(),
         }
+    }
+    if o.equality {
+        if let Some(other) = seen.iter().find(|n| !["--equality", "--data"].contains(&n.as_str())) {
+            return Err(UsageError(format!("{other} cannot be used with --equality")));
+        }
+        return Ok(Command::Run(o));
     }
     if let Some(zenz) = versus {
         let Some(mitsume) = report else {

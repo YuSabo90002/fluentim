@@ -28,6 +28,7 @@ unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>]
 fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>] [--assets <dir>]
 fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>] [--assets <dir>]
+fluentim-eval --equality [--data <dir>]
 ```
 
 | オプション | 既定 | 意味 |
@@ -173,7 +174,7 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 nix run .#eval -- --compare baseline.txt
 ```
 
-`--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。実行し直せるのは `runtime: own` の行がある報告だけです。`runtime: own` がない報告（M004 の基準すべてと、ほかの sweet-zenz で記録した報告）は、消した sweet-zenz の採点器で記録したと標準エラーに 1 行を出して終了状態 1 です。`args:` に `--activations` がない報告（`int8` を入れる前の自前のランタイムの報告すべて）は `--activations f32` で実行し直します。`args:` に `--threshold-nats`・`--strong-nats` がない報告は、今の既定が何であっても `3.0 / 1.39` で、`--typing-split` がない報告は `test` の分割で実行し直します（T004 より前の報告すべて）。`args:` に `--hold` がない報告は、今のコマンドラインや既定が何であっても `hold` `3` で実行し直します（M006 の T002 より前の報告すべて）。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
+`--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。実行し直せるのは `runtime: own` か `runtime: mitsume` の行がある報告です。`runtime: mitsume` の報告（`--engine mitsume` で作ったもの）は、記録した `args:`（使うオプションをすべて書いてある）と、今のコマンドラインの `--mitsume-assets` で実行し直します。どちらの行もない報告（M004 の基準すべてと、ほかの sweet-zenz で記録した報告）だけは、消した sweet-zenz の採点器で記録したと標準エラーに 1 行を出して終了状態 1 です。`args:` に `--activations` がない報告（`int8` を入れる前の自前のランタイムの報告すべて）は `--activations f32` で実行し直します。`args:` に `--threshold-nats`・`--strong-nats` がない報告は、今の既定が何であっても `3.0 / 1.39` で、`--typing-split` がない報告は `test` の分割で実行し直します（T004 より前の報告すべて）。`args:` に `--hold` がない報告は、今のコマンドラインや既定が何であっても `hold` `3` で実行し直します（M006 の T002 より前の報告すべて）。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
 
 ## `--against`
 
@@ -223,10 +224,13 @@ source: measured by fluentim-eval (<zenz の報告の args>) vs (<Mitsume の報
 
 ## 基準（baseline）
 
-`eval/baseline/` の報告は、どれもコマンドの標準出力をそのまま保存したもので、手で直していません。採点器で 2 つに分かれます。
+`eval/baseline/` の報告は、どれもコマンドの標準出力をそのまま保存したもので、手で直していません。報告は採点器で 3 つに分かれます。
 
 - **sweet-zenz の記録**（M005 で消した旧採点器で測ったもの。`runtime:` の行がないか `runtime: sweet-zenz`）: `x86_64-xsmall.txt`・`x86_64-small.txt`・`x86_64-xsmall-reduced.txt`・`x86_64-xsmall-remeasured.txt`・`x86_64-xsmall-dev.txt`。もう実行し直せないので `--compare` は終了状態 1 で断りますが、`--against` の品質と遅延の基準としては読めます。`own-xsmall-score-delta.txt` も、消した `--score-delta` で作った記録です（`runtime: own` ですが `args:` の `--score-delta` が今は知らないオプションなので、`--compare` はできません）。
-- **自前のランタイムの基準**（`runtime: own`）: `own-` で始まるほかのファイル。`--compare` で実行し直して比べられます。
+- **自前のランタイムの基準**（`runtime: own`）: `own-` で始まるほかのファイル（下の見出しのない要約を除く）。`--compare` で実行し直して比べられます。
+- **Mitsume の基準**（`runtime: mitsume`）: `mitsume-v1-nano-` で始まるファイル（下の見出しのない要約を除く）。`--compare` で実行し直して比べられます（記録した `args:` と、今のコマンドラインの `--mitsume-assets`）。
+
+`== header ==` で始まらないファイルは報告ではなく、`--compare` もできません。掃引の要約（`*-sweep.txt`: `own-x86_64-xsmall-dev-sweep.txt`・`own-x86_64-xsmall-test-sweep.txt`・`own-x86_64-xsmall-hold-sweep.txt`・`mitsume-v1-nano-dev-sweep.txt`）、`--versus` の出力（`*-versus.txt`: `mitsume-v1-nano-versus.txt`）、`--equality` の出力（`composer-equality.txt`、下の「M007 の合成器と英単語の判別の等価の報告」）がそれです。
 
 下の M004 の節は、当時のエンジン（main 2562180 の系統で、エンジンに手を入れていないもの）を測った sweet-zenz の記録です。
 
@@ -465,6 +469,26 @@ unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/mitsume-v1-nano-x86_
 ```
 
 `<x>` は `chosen:` の閾値（`2.0`）です。遅延はオーナーが機械が静か（Windows の VM などの重い作業を止めた）と確かめてから測ります。
+
+## M007 の合成器と英単語の判別の等価の報告（`--equality`）
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --equality > eval/baseline/composer-equality.txt
+```
+
+`--equality` は、古いローマ字の合成器と英単語の判別（sweet-engine の `romaji::Composer` と、今の IME が使う `fluentim_input::{classify, english_word}`）と、自前のもの（`fluentim_input::kana::Composer` と、SCOWL の表だけを読む `fluentim_input::own_english::{classify, english_word}`）を 1 つのプロセスで並べて比べます（M007 の INTENT SC1、E1〜E5）。モデル・アセット・Mitsume の束は読まず、何も取りに行かず、固定した評価データのディレクトリ（`--data`、なければビルド時に埋めたもの）だけを読みます。`--data` のほかのオプションと一緒に使うと使い方の誤り（終了状態 2）です。報告を書けば中身が何であれ終了状態 0、実行時の誤りは 1 です。標準出力は報告だけで、コミット・機械・時間の行はなく、同じデータからはバイト単位で同じになります（進み具合とかかった時間は標準エラー）。
+
+比べるもの:
+
+- **コーパスの行**: `== data ==` の節が数える打鍵の行（UD GSD の train・dev・test の除いていない行、ITA の両方のファイルの打てる行、AJIMEE の読み）と、`judge_mozc` が確かめる Mozc の行の読み（判定するコマンドの行の `keys::normalize` を同じように打鍵の行にしたもの）。どの行を使うか（行の集合）は今までどおり古い合成器の往復（`keys::round_trip`、変えていない）で決まり、往復の結果が 2 つの合成器で違う行を数えます。その集合の行では、読みを行の最後で比べます（キーを 1 つずつ入れて `flush` した後の `kana()`。E1）。
+- **英単語の単位**（E2）: その集合の行の打鍵の頭の部分すべてについて、`InputMachine::english_tail` が渡す末尾の連なり（英字・数字・`-` の最も長い末尾を、最初の英字から。判定で決まった文節の切れ目はモデルにしていません）を、`english_word` で古いものと自前のもので比べます。有無か種類が違えば `class differs`、始まりだけが違えば `start differs` です。違いは、捨てた `english.tsv`・`tech_terms.tsv`・`vrchat.tsv` の綴り（大文字小文字を区別せず、` `・`.`・`-`・`_` は省いてよい）が古いものか自前のものの始まりからの末尾と同じとき、またはその綴りの英字を古い合成器で打った読みが連なりの古い読みの中にあるときに、その綴りで説明がつくとし、説明する `<表>:<綴り>` をすべて並べます。説明のつかないものは `unexplained` です。
+- **3 表の綴り**（E3）: 3 つの表の ASCII の綴りすべてを、その英字・数字・`-` を打鍵として `english_word` で比べ、表ごとに分けて出します（コーパスの結果とは別）。
+- **合成器の隅**（E5）: コーパスが打たない打鍵（`5.5`・`1,000`・`5.`・全角の数字・`z` の行・`zz` など）の、打った後と `flush` した後の `kana()|pending()` を、古いものと自前のもので並べます。
+
+節は `== composer equality ==`（比べるものの説明）、`== corpora ==`（コーパスごとに `<corpus>: lines <n>, round-trip old <a>, round-trip own <b>, round-trip differs <d>, reading differs <r>, runs <k>, class differs <x>, start differs <y>`、最後に `total: round-trip differs <d>, reading differs <r>, class differs <x>, start differs <y>, unexplained <z>`）、`== corpus differences ==`（`by table: english.tsv <a>, tech_terms.tsv <b>, vrchat.tsv <c>, unexplained <z>` と、違いごとにタブ区切りの `<corpus> <run> old <none|Class@start> own <none|Class@start> <表:綴り,…|unexplained> <数>`）、`== table spellings ==`（表ごとに `<table>: spellings <n>, class differs <x>, start differs <y>` と、違う綴りの `<spelling> <keys> old … own …`）、`== composer corner cases ==`（打鍵ごとに `<keys> old <kana>|<pending> own <kana>|<pending> <same|differs>`、`flush` した後は `<keys> flush` の行）の順です。
+
+コミットした `eval/baseline/composer-equality.txt` は、古い import を外す前（M007 の T002）の木で `.#eval` を作り、上のコマンドの標準出力をそのまま保存したものです。報告ではないので `--compare` はできません。このモードは一時的なもので、sweet-engine の合成器が要るため、IME と評価を自前のものに切り替える M007 の T003 で一緒に消します。ファイルはそのまま残します。
 
 ## 切り替えの判定
 

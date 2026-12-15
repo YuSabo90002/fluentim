@@ -3,9 +3,9 @@ id: T002
 title: 評価コマンドに古い合成器・判別と自前のものを並べて比べる等価の報告（--equality）を足し、4 つのコーパスの全打鍵列と 3 表の綴りで測った報告を古い import を外す前にコミットする（DOCS-AUDIT #7・#8 の文書も直す）
 wave: 1
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: e96851b186a99057626750a9c10e4c31553d55e3
 worktree: null
 task_branch: null
 files:
@@ -69,3 +69,29 @@ Heavy: yes
 ## Log
 
 - 2026-12-16 — created by planner
+- 2026-12-16 — build_T002 (coder): implemented. New `crates/eval/src/equality.rs` (`fluentim-eval --equality`: old = `sweet_engine::romaji::Composer` + `fluentim_input::{english_word}`, own = `fluentim_input::kana::Composer` + `own_english::english_word`, one process; corpus lines = `data_section`'s lines + Mozc rows `judge_mozc` checks; old round trip decides the line set; line-final readings (E1); per-prefix `english_tail` runs (E2) deduplicated and classified on all CPUs, output order independent of threads; explanation exactly as Approach (tail at old/own start, or the old reading of the spelling's letters inside the run's old reading), every `<table>:<spelling>` listed; table spellings (E3); corner probes `5.5 1,000 5. 5, ５．５ …`, every `z` row, `zz/zzh/zzz`, `n'`, `n1`, each after keys and with a ` flush` line (E5)). `cli.rs`: flag `--equality`, only `--data` may accompany it (else exit 2), USAGE alternative added; `lib.rs` `pub mod equality`; `main.rs` dispatch (exit 0 when written). `crates/eval/tests/equality.rs`: stub sides/lines/tables (reading + round-trip difference, explained and unexplained class difference, start-only difference, per-table counts), run extraction, spelling match, usage errors exit 2, determinism (1 vs 4 threads). `docs/evaluation.md`: usage line, new § M007 equality report, DOCS-AUDIT #7 (§ 基準との比べ方: `runtime: own`/`runtime: mitsume` rerunnable, Mitsume with `--mitsume-assets`), #8 (§ 基準: 3 groups incl. `mitsume-v1-nano-*`, header-less `*-sweep.txt`/`*-versus.txt`/`composer-equality.txt` are not reports).
+  Committed report: `.#eval` built from a copy of this task's tree (`nix build path:<copy>#eval`; untracked files are invisible to the git flake, Git index untouched), stdout of `unshare -rn "$ev/bin/fluentim-eval" --equality` saved unedited as `eval/baseline/composer-equality.txt`. Wall time 6.5 s (16 CPUs). Totals: `total: round-trip differs 0, reading differs 0, class differs 5, start differs 1280, unexplained 0`; `by table: english.tsv 1236, tech_terms.tsv 381, vrchat.tsv 0, unexplained 0`; table spellings english.tsv 287 (class 25, start 18), tech_terms.tsv 189 (18, 17), vrchat.tsv 34 (2, 5); corner cases: all `same` (T001 named no difference). Class differences: gui, ide, ime, moe (UD train), debian (Mozc): old Both, own none. Note: the reading rule also lists weak single-letter readings (`tech_terms.tsv:M.2` → m, `C#`/`C++` → c) beside a stronger spelling; no difference is explained by those alone.
+  Verify (dispatch_driver.py verify --task-id T002): status pass, exit 0 (not evidence; landing reruns).
+- 2026-12-15 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t002-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: すべて ok
+  ```
