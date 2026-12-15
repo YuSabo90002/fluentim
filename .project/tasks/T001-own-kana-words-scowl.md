@@ -3,9 +3,9 @@ id: T001
 title: 自前のローマ字合成器（kana）と SCOWL だけの英単語判別（words・own_english）を fluentim-input に古いものと並べて書き、SCOWL の表を fluentim 側の 1 か所へバイト単位でそのまま移す（sweet-engine もそこを読む）
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: 2ab3d3833dc13559160757620e3762394569ebee
 worktree: null
 task_branch: null
 files:
@@ -76,3 +76,31 @@ Heavy: yes
 ## Log
 
 - 2026-12-16 — created by planner
+- 2026-12-16 — build_T001 (coder): implemented. SCOWL list moved byte-identical (plain file move, no Git operation; `cmp` against 85b2180 passes) to `crates/input/src/english_words.txt`; `crates/engine/src/english.rs` `WORD_LIST` = `include_str!("../../input/src/english_words.txt")`; `crates/engine/build.rs` reads `<CARGO_MANIFEST_DIR>/../input/src/english_words.txt` with `cargo:rerun-if-changed=../input/src/english_words.txt`; README.md § 英単語の表 and line 1 of `assets/licenses/english-words.txt` name the new path (notice text otherwise unchanged). New `kana.rs` (own composer: table data + BTreeMap prefix lookup, written from the behaviour rules), `words.rs` (SCOWL-only `is_known_word` by binary search, own reading index in a `OnceLock` built at first use with no bundled-reading exclusion, `split_words`, plus extra `pub fn index_word(reading)` used by tests), `own_english.rs`; `english.rs` now holds a private core (`Words` backend + `classify_with`/`english_word_with`) used by the old sweet-engine path (`fluentim_input::{classify, english_word}`, unchanged behaviour) and by `own_english`. `lib.rs` adds only `pub mod kana; pub mod words; pub mod own_english;`; `InputMachine` still uses `sweet_engine::romaji::Composer`.
+  Known composer differences (E5): none. `old_new_parity.rs` checks kana()/pending() after every key and flush on clones for all 99,499 strings of length ≤3 over 46 keys (a–z, 0–9, `-',.[]/~!?`), length ≤5 over `kntsyhaiuo'1.,z-` and `nxltwvcqjdfgu`, length ≤4 over `KNtYA0１５,.` (uppercase, full-width digits), and every SCOWL word: all equal, including digit separator, `z` rows and full-width digits.
+  Class parity: 1909 SCOWL words and 360 of 5947 mixed runs differ; every one is explained by a dropped-table spelling that is the whole run or the English segment the old/own path cuts (mostly english.tsv `NG`/`LE`-style tails: old `aging` → segment `ng` at 3, own → 0 via SCOWL `aging`). T002 should expect this volume in the report's dropped-table section.
+  Note: the own reading index is built at first use (OnceLock), not in build.rs; T003 must warm it outside a judge call if `own_english` becomes the IME path.
+  Verify (dispatch_driver.py verify --task-id T001): status pass, exit 0 (not evidence; landing reruns).
+- 2026-12-15 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+     Doc-tests fluentim_runtime
+     Doc-tests sweet_engine
+     Doc-tests sweet_fcitx5
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t001-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: すべて ok
+  ```

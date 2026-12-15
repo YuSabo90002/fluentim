@@ -12,13 +12,16 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 fn main() {
-    let src = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("src");
+    let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let src = manifest.join("src");
     let read = |name: &str| {
         println!("cargo:rerun-if-changed=src/{name}");
         std::fs::read_to_string(src.join(name)).unwrap()
     };
-    let (tech, vrchat, english, words) =
-        (read("tech_terms.tsv"), read("vrchat.tsv"), read("english.tsv"), read("english_words.txt"));
+    let (tech, vrchat, english) = (read("tech_terms.tsv"), read("vrchat.tsv"), read("english.tsv"));
+    // The SCOWL list has one copy, owned by fluentim-input.
+    println!("cargo:rerun-if-changed=../input/src/english_words.txt");
+    let words = std::fs::read_to_string(manifest.join("../input/src/english_words.txt")).unwrap();
     println!("cargo:rerun-if-changed=src/romaji.rs");
     println!("cargo:rerun-if-changed=src/word_keys.rs");
 

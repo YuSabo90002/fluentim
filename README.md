@@ -172,7 +172,7 @@ fluentim 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流
 
 ### 英単語の表
 
-- 取得元: <https://wordlist.aspell.net>（SCOWL、size 35、US）から作った `crates/engine/src/english_words.txt`（英日の判別に使います）
+- 取得元: <https://wordlist.aspell.net>（SCOWL、size 35、US）から作った `crates/input/src/english_words.txt`（英日の判別に使います）
 - 作者: Kevin Atkinson（Copyright 2000-2026）
 - ライセンス: SCOWL の許諾条件（著作権表示と許諾文を残せば、使用・複製・変更・配布・販売を許す）。`share/fluentim/licenses/english-words.txt` として出力に入れています。
 

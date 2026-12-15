@@ -1,0 +1,115 @@
+//! fluentim's own romaji composer (`fluentim_input::kana`), pinned by expected values
+//! only.
+//!
+//! Known differences from sweet-engine's composer with the default table: none. The
+//! corner rows the corpora never type (the digit separator `5.5`/`1,000`, the `z`
+//! symbol rows, full-width digits) are implemented too and pinned below; the
+//! temporary `old_new_parity.rs` compares both composers exhaustively.
+
+use fluentim_input::kana::{Composer, to_hiragana};
+
+fn states(keys: &str) -> Vec<(String, String)> {
+    let mut c = Composer::new();
+    keys.chars()
+        .map(|k| {
+            c.push(k);
+            (c.kana().to_string(), c.pending().to_string())
+        })
+        .collect()
+}
+
+fn pair(kana: &str, pending: &str) -> (String, String) {
+    (kana.to_string(), pending.to_string())
+}
+
+#[test]
+fn whole_words() {
+    for (keys, kana) in [
+        ("konnnichiha", "こんにちは"),
+        ("kannji", "かんじ"),
+        ("gakkou", "がっこう"),
+        ("kon'ya", "こんや"),
+        ("hello", "へっぉ"),
+        ("xtu", "っ"),
+        ("xtsu", "っ"),
+        ("ltu", "っ"),
+        ("shinbun", "しんぶん"),
+        ("kyouha", "きょうは"),
+        ("KyouHa", "きょうは"),
+        ("tsukue", "つくえ"),
+        ("dhi", "でぃ"),
+        ("xn", "ん"),
+    ] {
+        assert_eq!(to_hiragana(keys), kana, "{keys}");
+    }
+}
+
+#[test]
+fn flush_emits_unfinished_keys_as_typed() {
+    let mut c = Composer::new();
+    c.push_str("ky");
+    assert_eq!((c.kana(), c.pending()), ("", "ky"));
+    c.flush();
+    assert_eq!((c.kana(), c.pending()), ("ky", ""));
+
+    let mut c = Composer::new();
+    c.push_str("kan");
+    assert_eq!((c.kana(), c.pending()), ("か", "n"));
+    c.flush();
+    assert_eq!((c.kana(), c.pending()), ("かん", ""));
+}
+
+#[test]
+fn n_before_a_digit_is_n() {
+    let mut c = Composer::new();
+    c.push_str("n1");
+    assert_eq!((c.kana(), c.pending()), ("ん1", ""));
+}
+
+#[test]
+fn qu_waits_then_composes() {
+    assert_eq!(states("qu"), vec![pair("", "q"), pair("くぅ", "")]);
+}
+
+#[test]
+fn kyouha_key_by_key() {
+    assert_eq!(
+        states("kyouha"),
+        vec![
+            pair("", "k"),
+            pair("", "ky"),
+            pair("きょ", ""),
+            pair("きょう", ""),
+            pair("きょう", "h"),
+            pair("きょうは", ""),
+        ]
+    );
+    // A doubled consonant carries its consonant.
+    assert_eq!(states("kk"), vec![pair("", "k"), pair("っ", "k")]);
+}
+
+#[test]
+fn a_clone_composes_on_its_own() {
+    let mut c = Composer::new();
+    c.push_str("kan");
+    let mut copy = c.clone();
+    copy.flush();
+    assert_eq!(copy.kana(), "かん");
+    c.push('a');
+    assert_eq!((c.kana(), c.pending()), ("かな", ""));
+}
+
+#[test]
+fn symbols_and_z_rows() {
+    assert_eq!(to_hiragana("-,.[]~/!?"), "ー、。「」〜・！？");
+    assert_eq!(to_hiragana("z/z.z,zhzjzkzlz-z[z]"), "・…‥←↓↑→〜『』");
+}
+
+#[test]
+fn digit_separators() {
+    assert_eq!(to_hiragana("5.5"), "5.5");
+    assert_eq!(to_hiragana("1,000"), "1,000");
+    assert_eq!(to_hiragana("5."), "5。");
+    assert_eq!(to_hiragana("a.5"), "あ。5");
+    assert_eq!(to_hiragana("５.５"), "５.５");
+}

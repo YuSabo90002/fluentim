@@ -16,7 +16,7 @@ pub const ENGLISH_WORDS: &str = include_str!("english.tsv");
 /// Common lowercase English words (SCOWL size 35), one per line. Only the
 /// ones whose keys are not romaji are used ("test" reads てst; "sushi" stays
 /// すし).
-pub const WORD_LIST: &str = include_str!("english_words.txt");
+pub const WORD_LIST: &str = include_str!("../../input/src/english_words.txt");
 
 /// Bundled spellings with their optional kana candidate: technical and
 /// VRChat terms first (in file order), then the English word list.

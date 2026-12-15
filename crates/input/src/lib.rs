@@ -195,7 +195,10 @@
 //! log and the judge requests are the same. Nothing is written anywhere.
 
 mod english;
+pub mod kana;
 mod log;
+pub mod own_english;
+pub mod words;
 
 pub use english::{WordClass, classify, english_word};
 pub use log::{BoundaryCause, FlushPiece, FlushTrigger, LogEvent};

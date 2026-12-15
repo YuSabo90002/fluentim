@@ -1,4 +1,4 @@
-English word list (crates/engine/src/english_words.txt)
+English word list (crates/input/src/english_words.txt)
 Generated from https://wordlist.aspell.net (size 35, US).
 
 Copyright 2000-2026 by Kevin Atkinson
