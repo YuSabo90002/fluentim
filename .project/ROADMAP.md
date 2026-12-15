@@ -7,14 +7,48 @@
      .project/ top
      level and persists across milestones; it never archives. -->
 
-<!-- Order follows SYNTHESIS.md § Replacement order (Order A, inference-first):
-     EVAL → RUNTIME → CUTOFF → COMPOSER/ENGLISH → DICT → CANDIDATES →
-     FRONTEND + LICENCE/DOCS, plus the conditional own-model milestone.
+<!-- Order follows SYNTHESIS.md § Replacement order (Order A, inference-first)
+     as amended by CHARTER.md corrections. Current order (2026-12-15):
+     EVAL → RUNTIME → MITSUME MEASUREMENT + CUT-OFF CORE →
+     COMPOSER/ENGLISH → MITSUME CONVERSION (replaces DICT + CANDIDATES) →
+     FRONTEND + LICENCE/DOCS → CALIBRATED MARGINAL CUT-OFF.
+     - 2026-12-12 correction ("ターゲットになんとなくつっこんだ俺のうっかりなのよこれは"):
+       aarch64 is removed from the program target; no pending or active entry
+       builds, runs or checks aarch64 (qemu or native), except M006's item
+       that removes it. Shipped entries keep their recorded aarch64 text
+       unchanged.
+     - 2026-12-13 correction ("接頭辞確率改造は後ろ倒し。…当面のマイルストーンは一旦
+       sweet-imeなしで機能が動く状態にまず持っていき、その後にモデル開発(別レポジトリ)へ
+       移行する"): the sweet-ime-free milestones come before the
+       prefix-probability cut-off, which is now the last entry; the conditional
+       cut-off model training entry (formerly M011 cutoff-model-training) left
+       the program for a separate model repository and was removed.
      LICENCE/DOCS is merged into the milestone that deletes the last
      sweet-derived file, as SYNTHESIS.md § Settled (Licence/provenance flip)
      requires. Ids equal the bound git branch numbers (gsd-path/M004 is
      M004); renumbered from roadmap-local M001–M008 by owner ruling
-     「番号を +3 して出荷を続ける」 (2026-12-12). -->
+     「番号を +3 して出荷を続ける」 (2026-12-12). Re-slice at the M006
+     boundary (2026-12-14): M006 keeps its id, heading and slug
+     `prefix-cutoff` (bound branch gsd-path/M006) but now carries the former
+     M007 own-composer-english scope; former M008 own-dictionary → M007,
+     M009 own-candidates → M008, M010 frontend-licence-flip → M009, former
+     M006 prefix-cutoff content → M010 prefix-probability-cutoff; former M011 removed.
+     - Re-slice at the M006 boundary (2026-12-15, CHARTER.md corrections
+       2026-12-14 and 2026-12-15: Mitsume, "評価だけ先に許可 (推奨)",
+       "M006 を Mitsume に差し替え (推奨)", "今すぐ Mitsume 移行に置き換える"):
+       M006 keeps id, heading, slug `prefix-cutoff`, Status, Depends on,
+       Archive and Integrated, and now carries the Mitsume measurement and
+       per-segment-marginal cut-off core plus the aarch64 removal; the
+       2026-12-14 M006 composer/English scope → M007 own-composer-english;
+       2026-12-14 M007 own-dictionary + M008 own-candidates → merged and
+       replaced by M008 mitsume-conversion; M009 frontend-licence-flip keeps
+       its id (now depends on M008 only); M010 prefix-probability-cutoff →
+       M010 marginal-cutoff (Mitsume per-segment marginals instead of zenz
+       prefix probability). Former M011 stays removed. SYNTHESIS.md
+       decisions "Candidate source", "Dictionary structure and compiler",
+       "Cut-off judgment formulation", "Cut-off calibration" (zenz-specific
+       parts) and "Replacement order" are superseded where the 2026-12-15
+       correction conflicts. -->
 
 ## Milestones
 
@@ -65,7 +99,7 @@ Depends on: [M004]
 Surfaces: evaluation command, fcitx5 IME
 Status: shipped
 Archive: .project/archive/005-own-runtime
-Integrated: null
+Integrated: fc458b1f317db7b953cb7d4fac699ce9c2f36f06
 
 Scope: in
 - A new fluentim runtime crate written from the model definition: safetensors loading of the unmodified pinned files with in-memory int8 per-column weight quantization, f32 activations, pre-LN GPT-2 forward pass, `gelu_new`, learned positions and the character-level byte-fallback tokenizer
@@ -101,7 +135,53 @@ Open questions
 
 ### M006 — prefix-cutoff
 
-Goal: The cut-off judgment is computed from the own runtime's calibrated prefix probability with right-context-depth thresholds and becomes default only when the replay shows it not worse than the margin judgment, with calibration data, method, parameters and curve committed; a negative measurement is recorded and activates M011.
+Goal: The evaluation command measures the pinned mitsume-v1-nano against zenz-v3.1-xsmall under identical conditions, prototypes a per-segment cut-off confidence from Mitsume's marginals against today's margin, and sweeps the fixed `hold` rule, with the outcome committed as a report, while the IME stays unchanged and the aarch64 target is removed.
+Depends on: [M005]
+Surfaces: evaluation command, fcitx5 IME
+Status: active
+Archive: null
+Integrated: null
+
+Scope: in
+- Pinning mitsume-engine (commit plus hash, with its ggml) and the mitsume-v1-nano weights (plus the lexicon and data files the engine needs) through Nix fixed-output fetches, built and run only inside the evaluation crate/command (2026-12-15 veto exception "評価だけ先に許可 (推奨)"); nothing in the IME, the C ABI or any installed run-time path
+- Evaluating mitsume-v1-nano against zenz-v3.1-xsmall (the current default) under identical conditions on the same machine: AJIMEE-Bench, the Mozc regression TSVs, the UD GSD typing replay (wrong-commit rate, hold rate, keystrokes until flush), judgment latency p50/p95 and resident memory, in the existing report layout
+- A prototype per-segment confidence built from Mitsume's per-edge marginals (`attn_marginal` matched to the candidate path's segment start, end and surface) and from the top-1/top-2 segment-candidate score gap, compared with today's margin on the UD GSD replay as risk-coverage (wrong-commit versus hold) curves
+- A `hold` sweep of 1, 2 and 3 on the current engine and thresholds, reporting how much the fixed rule drives flushing (hold rate, keystrokes until flush, wrong-commit rate per setting)
+- Removing the aarch64 target from the build and checks (charter correction 2026-12-12): the flake's aarch64-linux system and `eval-aarch64` package/app, the qemu cross-evaluation and its baseline files, and docs that name them (the runtime's NEON kernel source may stay as unbuilt code)
+- Evaluation-only attribution for the pinned Mitsume parts (mitsume-engine and weights Apache-2.0, embedded Mozc BSD-3-Clause and Unicode License v3 tables, ggml MIT) documented with the evaluation command
+- A committed report stating the outcome of each measurement and whether mitsume-v1-nano is not worse than zenz-v3.1-xsmall on every reported metric, as input to the M008 ruling
+
+Scope: out
+- Any default switch: the IME's converter, scorer, thresholds and `hold` stay as shipped in M005
+- Mitsume or ggml in the IME, the C ABI or the installed package (external-inference-library veto still binds them; how Mitsume runs in the IME is decided after this measurement, M008)
+- Rebuilding `english.dat` from SCOWL and installed Mitsume licence notices (M008)
+- The calibrated cut-off judgment with depth thresholds and its switch-in (M010)
+- The own romaji composer and English word classes (M007)
+- Training a model or head (separate model repository, 2026-12-13 correction)
+
+Success criteria
+1. The evaluation command, run offline from the repository with networking disabled, builds the pinned mitsume-engine and loads the pinned mitsume-v1-nano files whose hashes match the Nix pins, and a second run on the same machine prints byte-identical non-latency sections for both engines.
+2. The committed comparison report produced by the evaluation command shows, for mitsume-v1-nano and zenz-v3.1-xsmall on the same machine, AJIMEE-Bench accuracy, Mozc regression accuracy, UD GSD replay wrong-commit rate, hold rate and keystrokes until flush, judgment latency p50/p95 and resident memory.
+3. The evaluation command prints risk-coverage curves on the UD GSD replay for the per-segment marginal confidence, the top-1/top-2 score gap and today's margin, and the committed report states which separates correct from wrong flushes better.
+4. The evaluation command prints hold rate, keystrokes until flush and wrong-commit rate for `hold` = 1, 2 and 3 on the current engine, and the committed report states how much the fixed rule drives flushing.
+5. The committed outcome report states for each metric whether mitsume-v1-nano is not worse than zenz-v3.1-xsmall, and names the evidence the M008 NEEDS-USER ruling needs (engine latency, memory, determinism, marginal exposure).
+6. In the fcitx5 IME installed from the Nix package, typing with the default configuration behaves as before and the D-Bus harness passes; the installed package and the addon link no mitsume or ggml library or symbol, and workspace tests, the Nix output, privacy and provenance checks pass.
+7. `nix flake show` lists no aarch64-linux output and no `eval-aarch64` package or app, no tracked aarch64 baseline file remains, and README.md and docs/ name no aarch64 or qemu command.
+
+Risks
+- The author-published 90% AJIMEE for mitsume-v1-nano (against 76.43% on AJIMEE v2) is the author's own measurement; fluentim's numbers may differ and the replay's wrong-commit and hold rates are unpublished
+- ggml CPU results may vary across runs or thread counts; the determinism criterion may need a pinned single thread or a fixed thread count in the evaluation pass
+- The per-edge marginals may not be exposed by mitsume-engine's public API (the C API gives the pruner CRF values; the fused marginals are internal), forcing a narrower prototype or a patched pinned build inside the evaluation only
+- M005's checks state that `Cargo.lock` has no ggml package; wiring the engine into the evaluation crate must keep the IME build and closure free of it, and any check scoped to the whole lockfile must be re-scoped to the IME
+- Mitsume's `english.dat` has no recorded source; the evaluation may need to run without it or with a SCOWL-built copy, which must be stated in the report
+- LESSONS.md: OS-measured quantities (RSS, latency) belong in measured sections exempt from repeat-identity, and latency runs need a quiet-host owner confirmation
+
+Open questions
+- None
+
+### M007 — own-composer-english
+
+Goal: fluentim's own romaji composer and English/Japanese word-class handling, reading the third-party SCOWL list, replace sweet-engine's for `fluentim-input` and `fluentim-eval`, proven by identical readings and classes over every corpus keystroke stream.
 Depends on: [M005]
 Surfaces: evaluation command, fcitx5 IME
 Status: pending
@@ -109,207 +189,151 @@ Archive: null
 Integrated: null
 
 Scope: in
-- The prefix log-probability statistic read from the own runtime's trie pass with no EOS term, never flushing inside a byte-fallback token
-- Depth thresholds ρ_d replacing `threshold_nats` plus fixed `hold = 3`; LocalAgreement as an optional extra condition evaluated on the replay
-- Ablation of draft agreement and the homophone gap; unknown-word and reselection holds kept
-- Calibration per model (xsmall and small) and per depth: fit on the UD GSD train subset, threshold choice on dev, report on test, from the wrong-commit-versus-hold risk-coverage curve
-- A first measurement comparing calibrated prefix probability against today's margin on the replay before the switch is wired
-- The margin judgment kept selectable until the new one is shown not worse; if prefix probability is not better, the margin judgment on the own runtime is recalibrated by the same committed method and the negative result is recorded
-- Judge memo and slot caps reported by the harness
-
-Scope: out
-- Monte Carlo marginalisation over sampled reading continuations (cost forbidden by the CPU-only and latency vetoes)
-- Training a model or head (M011)
-- Changes to the conversion-context prompt or the candidate source
-
-Success criteria
-1. The evaluation command prints risk-coverage curves of calibrated prefix probability and of the margin judgment on the UD GSD test split for xsmall and small, and states which one is better.
-2. The evaluation command's comparison against the baseline on the same machine shows the default cut-off judgment with wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher, with hold rate and keystrokes until flush reported.
-3. The calibration data selection, script, fitted parameters and curve are committed, and rerunning the documented calibration command reproduces the committed parameters exactly (charter SC4).
-4. The replay reports zero flushes inside a multi-byte byte-fallback token.
-5. In the fcitx5 IME with the default configuration the calibrated cut-off judgment decides flushes, the alternative judgment is selectable by configuration, and the D-Bus harness passes.
-6. The repository records the outcome of the prefix-probability measurement, and when it is negative the record states that M011 is live.
-
-Risks
-- Prefix probability may not separate correct from wrong flushes better than the margin (unmeasured); that outcome makes M011 live
-- Mid-sentence prefixes are out of zenz-v3.1's training distribution; calibration must absorb it per depth
-- UD GSD text may overlap zenz training data, flattering absolute numbers (reported relatively)
-
-Open questions
-- None
-
-### M007 — own-composer-english
-
-Goal: fluentim's own romaji composer and English/Japanese word-class handling, reading the third-party SCOWL list, replace sweet-engine's for `fluentim-input`, proven by identical readings and classes over every corpus keystroke stream.
-Depends on: [M004]
-Surfaces: evaluation command, fcitx5 IME
-Status: pending
-Archive: null
-Integrated: null
-
-Scope: in
-- An own romaji composer reproducing the default table's behaviour, with kana conversion helpers used by the input crate
+- An own romaji composer reproducing the default table's behaviour, with kana conversion helpers used by the input crate (still needed with Mitsume, which may consume kana)
 - Own English word lookup and word splitting over the SCOWL list, SCOWL attribution kept
-- `fluentim-input` stops importing `sweet_engine::romaji` and `sweet_engine::english`
-- An equality report over every keystroke stream of the evaluation corpora (readings and classes, diff = 0)
-- Dropping the sweet-authored `english.tsv` where the replaced part read it, with every class difference it causes listed and its evaluation effect reported (user ruling "すべて捨て、影響を評価で示す（推奨）")
+- `fluentim-input` and `fluentim-eval` stop importing `sweet_engine::romaji` (including `Composer`) and `sweet_engine::english`; the evaluation's keystroke generator round-trips against the own composer
+- An equality report over every keystroke stream of the evaluation corpora (readings and classes, diff = 0), produced by the evaluation command and committed before the old imports are removed
+- Dropping the sweet-authored `english.tsv`, `tech_terms.tsv` and `vrchat.tsv` where the replaced word-class path (`is_known_word`) read them, with every class difference each causes listed with its count and its evaluation effect reported (user ruling "すべて捨て、影響を評価で示す（推奨）")
 
 Scope: out
 - The user romaji table (`read_romaji_table`, `set_rules`) — never wired into fluentim, not carried over
-- sweet-engine's internal composer copy used by its `build.rs` and lattice — removed with the engine in M010
+- sweet-engine's internal composer copy used by its `build.rs` and lattice — removed with the engine in M009
+- The dictionary's use of `tech_terms.tsv` and `vrchat.tsv` (replaced with the sweet-engine dictionary in M008)
 - Rebuilding or curating the SCOWL data (charter veto)
+- Mitsume measurement and the cut-off judgment (M006, M010)
 
 Success criteria
-1. The evaluation command's equality report shows the own composer's readings identical to the old composer's over every keystroke stream of the four corpora, and English/Japanese classes identical except the listed words that came only from the dropped `english.tsv`, with their count.
-2. The evaluation command's report on the same machine is identical to the previous default's in the non-latency sections, or differs only by the reported effect of the dropped table with wrong-commit rate not higher and AJIMEE accuracy not lower, and judgment latency p95 not higher.
-3. In the fcitx5 IME, typing romaji and English words shows the same preedit and commits as before (D-Bus harness passes), and `fluentim-input` contains no `sweet_engine` import.
+1. The committed equality report from the evaluation command shows the own composer's readings identical to the old composer's over every keystroke stream of the four corpora, and English/Japanese classes identical except the listed words that came only from the dropped `english.tsv`, `tech_terms.tsv` and `vrchat.tsv`, with the count per table.
+2. The evaluation command's report on the same machine is identical to the previous default's in the non-latency sections, or differs only by the reported effect of the dropped tables with wrong-commit rate not higher and AJIMEE accuracy not lower, and judgment latency p95 not higher.
+3. In the fcitx5 IME, typing romaji and English words shows the same preedit and commits as before (D-Bus harness passes), and `fluentim-input` and `fluentim-eval` contain no `sweet_engine` import.
 4. The SCOWL notice stays installed, and workspace tests, the Nix output, privacy and provenance checks pass.
 
 Risks
-- `english.tsv` may carry common words whose loss changes English hold behaviour more than the evaluation corpora show
+- `english.tsv`, `tech_terms.tsv` and `vrchat.tsv` may carry common words whose loss changes English hold behaviour more than the evaluation corpora show
 - Undocumented corner cases in the old composer (`n'`, doubled consonants, symbols) must be matched exactly or the diff = 0 gate fails
+- The evaluation's keystroke streams are validated against the composer under test; the equality report must run with both composers side by side before the old import goes
+- M006 adds a Mitsume path to the evaluation crate; the equality report must cover the default engine path the IME uses
 
 Open questions
 - None
 
-### M008 — own-dictionary
+### M008 — mitsume-conversion
 
-Goal: fluentim's own dictionary compiler and reader, built from Mozc OSS and SudachiDict raw v1 as-is through a documented POS/cost mapping, replace `sweet-dictc` and the `SWDICT01` reader, proven by lookup equality, and the old compiler and Nix dictc step are deleted.
-Depends on: [M004]
-Surfaces: evaluation command, fcitx5 IME
+Goal: Mitsume becomes the default converter in the IME and the evaluation, replacing the sweet-engine dictionary, lattice/converter and zenz reranking, switched in only when the evaluation shows it not worse, with `english.dat` rebuilt from fluentim's SCOWL list, Mitsume's licence notices installed and the conversion-context judgment carried over at no lower quality.
+Depends on: [M006, M007]
+Surfaces: evaluation command, fcitx5 IME, installed package
 Status: pending
 Archive: null
 Integrated: null
 
 Scope: in
-- An own compiler reading Mozc `id.def`, `connection_single_column.txt`, `dictionary00-09.txt` and SudachiDict raw v1 `*_lex.csv` through a documented POS/cost mapping layer
-- An own mmap layout (`fst` reading map, fixed-size entries, string pool, connection matrix) with an own common-prefix walk, serving the existing converter until M009
-- A lookup-equality report over every reading against today's `SWDICT01` content
-- Dropping the sweet-authored dictionary tables (`compounds.tsv`, `cost_adjustments.tsv`, `vrchat.tsv`, `tech_terms.tsv`, `net_slang.tsv`) where the replaced parts read them, with their entries listed and evaluation effect reported
-- The addon's dictionary probe using the own reader; `sweet-dictc` and the Nix dictc step deleted; the SudachiDict "Changes" statement rewritten for the own compiler
+- Running the pinned Mitsume (engine, weights and its Mozc OSS + SudachiDict lexicon) as the IME's converter by the path the owner rules on after M006 (embedded pinned mitsume-engine under a recorded charter correction, or a port to fluentim's own runtime), selectable beside the old converter until the evaluation passes, then made default
+- `fluentim-rule` and the addon's dictionary probe stop using `sweet_engine::{Conversion, Converter, Dictionary}`; `sweet-dictc` and the Nix dictc step deleted once Mitsume is default
+- Number, width, spelling and katakana handling taken from Mitsume or explicitly dropped, with the measured effect of each sweet-engine lattice extra reported (charter Full scope "Input pieces")
+- The conversion-context judgment carried over onto the Mitsume path at no lower quality (by Mitsume's own left-context conditioning or by keeping the zenz scorer for it, per the RESEARCH question)
+- Re-fitting the current margin thresholds (`threshold_nats`, `strong_nats`) after the converter change by the same committed threshold-sweep method M005 used, recorded as its own step
+- `english.dat` rebuilt from fluentim's SCOWL list with `mitsume-english`, reproducibly from the repository
+- Installed licence notices for mitsume-engine and weights (Apache-2.0), the embedded Mozc BSD-3-Clause and Unicode License v3 tables and ggml (MIT) when shipped, the Mozc and SudachiDict notices aligned to Mitsume's lexicon, and the provenance check updated for them
+- Removing the sweet-authored dictionary tables (`compounds.tsv`, `cost_adjustments.tsv`, `vrchat.tsv`, `tech_terms.tsv`, `net_slang.tsv`), `emoji.tsv`, `eval/everyday.tsv` and `eval/newwords.tsv` from every fluentim read path, with their evaluation effect reported (user ruling "すべて捨て、影響を評価で示す（推奨）")
 
 Scope: out
-- Curation or rebuilding of Mozc or SudachiDict data (charter veto)
-- The candidate generator, lattice and segmentation rules (M009)
-- crawdad or LOUDS layouts (SYNTHESIS.md § Dictionary structure and compiler)
+- fluentim's own dictionary compiler and own candidate generator (2026-12-15 correction "今すぐ Mitsume 移行に置き換える")
+- Rebuilding or curating Mozc, SudachiDict or Mitsume data beyond the `english.dat` rebuild from SCOWL (charter veto)
+- A change of the cut-off judgment statistic (M010)
+- Moving `paths`, renaming the C ABI and deleting the sweet-engine crate (M009)
+- Learning and user dictionaries (charter veto); prediction (not carried over)
 
 Success criteria
-1. The evaluation command's lookup-equality report shows the own reader returning the same entries as `SWDICT01` for every reading, except the listed entries that came only from the dropped sweet-authored tables, with their count.
-2. The evaluation command's comparison against the baseline on the same machine shows wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher, with the dropped tables' effect reported.
-3. The fcitx5 IME installed from the Nix package converts with the dictionary built by the own compiler, and the D-Bus harness passes.
-4. No `sweet-dictc` crate or Nix dictc step remains, the installed SudachiDict and Mozc notices describe the own compiler's changes, and the provenance, Nix output and privacy checks pass.
+1. The evaluation command's comparison on the same machine shows Mitsume as default with wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher than the previous default and the recorded baseline, with hold rate, keystrokes until flush, Mozc regression accuracy and resident memory reported.
+2. The evaluation command reports the conversion-context judgment's accuracy on the context-bearing evaluation items not lower than the previous default's, and lists every sweet-engine lattice extra and dropped table as carried by Mitsume or dropped with its measured effect.
+3. In the fcitx5 IME installed from the Nix package, typing with the default configuration converts through Mitsume, and the D-Bus harness passes.
+4. The installed package carries the Mitsume, Mozc, SudachiDict, Unicode and (when shipped) ggml notices and an `english.dat` whose documented rebuild command from the SCOWL list reproduces it byte for byte; the provenance, Nix output and privacy checks pass.
+5. No fluentim crate imports sweet-engine's converter or dictionary types, no `sweet-dictc` crate or Nix dictc step remains, and no fluentim crate reads any of the sweet-authored tables or the two `eval/*.tsv` files.
+6. The re-fitted margin thresholds and their sweep are committed, and the documented sweep command reproduces the chosen values exactly.
+7. The IME's run-time path follows the recorded owner ruling on how Mitsume runs: either no external inference library is linked, or only the pinned mitsume-engine permitted by a recorded charter correction.
 
 Risks
-- The SudachiDict POS/cost mapping is fluentim's own; mismatches against today's merged costs show up as non-zero lookup diffs
-- Dropping `tech_terms.tsv`, `vrchat.tsv` and `net_slang.tsv` may visibly lower conversion of those words in daily use while the public evaluation barely moves
-- SudachiDict V0 sources going away upstream; only raw v1 is read
+- A negative or mixed M006 result (Mitsume worse than zenz-v3.1-xsmall on the replay or latency) invalidates this milestone and requires a re-slice before its planning
+- Embedding mitsume-engine needs a further charter ruling on the external-inference-library veto and an amendment of charter SC5; porting it to the own runtime is a large, latency-sensitive job (LESSONS.md: plan quantisation and re-fit with the numeric change)
+- Mitsume may lack left-context conditioning equal to today's conversion-context judgment, keeping the zenz scorer (and its CC BY-SA notice) in the IME
+- Mitsume's segmentation changes the cut-off rival sets; uncaught, this raises wrong commits before the re-fit
+- Hidden sweet-engine lattice heuristics and dropped tables may carry more everyday accuracy than the public corpora exercise
 
 Open questions
-- None
+- [NEEDS-USER] How does Mitsume run in the IME — embed the pinned mitsume-engine (requires a further charter ruling on the external-inference-library veto) or port its engine to fluentim's own runtime (keeps the veto)? Decided after M006's measurement.
+- [RESEARCH] Does Mitsume carry left-context conditioning equivalent to the conversion-context judgment, or must fluentim keep zenz for it?
 
-### M009 — own-candidates
+### M009 — frontend-licence-flip
 
-Goal: fluentim's own Viterbi n-best lattice over Mozc connection costs, with bunsetsu boundaries from Mozc `segmenter.def`/`boundary.def` and own number, width, spelling and katakana handling, replaces sweet-engine's converter as the candidate source and becomes default only when the evaluation shows it not worse.
-Depends on: [M006, M007, M008]
-Surfaces: evaluation command, fcitx5 IME
-Status: pending
-Archive: null
-Integrated: null
-
-Scope: in
-- Own lattice construction and n-best search over the own dictionary, scored by the own runtime
-- Segment boundaries from Mozc's published rule files replacing the hand-coded PosClass rules
-- Each live extra of today's lattice (number readings to kanji or Arabic digits, counters, romaji-spelled English, long-vowel variants, katakana forms, hiragana insertion, width handling, context bonus and penalty heuristics) rewritten or explicitly dropped with its measured effect
-- `fluentim-rule` stops importing `sweet_engine::{Conversion, Converter, Dictionary}`; the old converter selectable until the new one passes
-- Recalibrating the cut-off judgment after the segmentation change with the committed M006 method
-- Removing `eval/everyday.tsv`, `eval/newwords.tsv` and `emoji.tsv` from every fluentim read path (user ruling "すべて捨て、影響を評価で示す（推奨）")
-
-Scope: out
-- Model generation as the sole candidate source (SYNTHESIS.md § Candidate source)
-- A Zenzai-style verifier adding rivals — a later, separately measured step outside this charter's required scope
-- Learning, user dictionaries, prediction and `special.rs` (not carried over)
-- Moving `paths` and deleting the sweet-engine crate (M010)
-
-Success criteria
-1. The evaluation command reports per-category deltas (numbers, English spellings, katakana, long vowels) on the Mozc regression TSVs and AJIMEE-Bench, and its comparison against the baseline on the same machine shows the default candidates with wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher.
-2. The evaluation command's report lists every lattice extra as rewritten or dropped with its measured effect.
-3. The recalibrated cut-off parameters are committed and the documented calibration command reproduces them exactly.
-4. In the fcitx5 IME, typing numbers, English words and katakana loanwords converts through the own candidates by default, and the D-Bus harness passes.
-5. No fluentim crate other than sweet-engine itself imports sweet-engine's converter or dictionary types, and no fluentim crate reads any of the seven sweet-authored tables or the two imported `eval/*.tsv` files.
-
-Risks
-- `segmenter.def` boundaries change segmentation and so the cut-off rival sets; uncaught, this raises wrong commits
-- Hidden lattice heuristics may carry more accuracy than the public evaluation corpora exercise
-- Largest replacement of the program; if it cannot reach "not worse", the old converter stays default and sweet-engine cannot be deleted in M010
-
-Open questions
-- None
-
-### M010 — frontend-licence-flip
-
-Goal: The fcitx5 addon, C ABI, crate names and environment variables carry no sweet-ime naming, `paths` lives in a fluentim crate, sweet-engine is deleted, and LICENSE, installed notices, provenance/Nix-output/privacy checks and docs are updated so no sweet-ime code or notice remains.
-Depends on: [M005, M009]
+Goal: The fcitx5 addon, C ABI, crate names and environment variables carry no sweet-ime naming, `paths` lives in a fluentim crate, the last sweet-derived file (the sweet-engine crate) is deleted, and LICENSE, installed notices, provenance/Nix-output/privacy checks and docs are updated so no sweet-ime code or notice remains.
+Depends on: [M008]
 Surfaces: fcitx5 IME, installed package, evaluation command
 Status: pending
 Archive: null
 Integrated: null
 
 Scope: in
-- Renaming the `sweet_*` C ABI functions, `cpp/sweet_ime.h`, `libsweet_fcitx5.a`/`sweet-fcitx5` and `SWEET_TEST_DBUS_CONFIG` to fluentim names
+- Renaming the `sweet_*` C ABI functions, `cpp/sweet_ime.h`, `libsweet_fcitx5.a`/`sweet-fcitx5` and `SWEET_TEST_DBUS_CONFIG` to fluentim names, including the evaluation crate's use of the renamed settings crate
 - Moving `paths` into a fluentim crate and deleting the sweet-engine crate, its `build.rs` and remaining embedded tables
-- Rewriting LICENSE, `scripts/check-provenance.sh`, `scripts/check-nix-output.sh`, the `scripts/check-privacy.sh` engine-path references and the installed notices in one step; removing the installed sweet-ime notice; keeping the MIT notice in README's history section
-- Updating README and docs for the own engine, the evaluation command and the third-party data notices
+- Rewriting LICENSE, `scripts/check-provenance.sh`, `scripts/check-nix-output.sh`, the `scripts/check-privacy.sh` engine-path references and the installed notices in one step; dropping the installed sweet-ime licence notice; keeping the MIT notice in README's history section
+- Updating README and docs for the own engine, Mitsume conversion, the evaluation command and the third-party data notices
 - The final program comparison against the recorded baseline
 
 Scope: out
-- Behaviour changes to judgment or candidates (rename and moves are behaviour-neutral)
+- Behaviour changes to judgment or conversion (rename and moves are behaviour-neutral)
 - Rebuilding third-party data (charter veto)
 
 Success criteria
 1. The charter SC1 `git grep` for sweet-ime identifiers prints only lines in README.md's history section, and the workspace has no sweet-derived crate, file, symbol, C ABI name or environment variable.
-2. The evaluation command's non-latency output on the same machine is identical to M009's default, and its comparison against the recorded baseline shows wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher (charter SC3).
+2. The evaluation command's non-latency output on the same machine is identical to M008's default, and its comparison against the recorded baseline shows wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher (charter SC3).
 3. In the fcitx5 IME installed from the renamed Nix package, the addon loads, converts and commits, and the D-Bus harness passes with the renamed environment variable.
-4. The installed package contains no `licenses/sweet-ime.txt` and keeps the Mozc, SudachiDict, zenz CC BY-SA 4.0 and SCOWL notices; the rewritten provenance, Nix output and privacy checks pass.
-5. The flake builds for x86_64-linux and aarch64-linux with CPU only and no external inference library (charter SC5).
+4. The installed package contains no `licenses/sweet-ime.txt` and keeps the Mitsume, Mozc, SudachiDict, Unicode, SCOWL notices and every other notice M008 ships (ggml MIT, zenz CC BY-SA 4.0 when still shipped); the rewritten provenance, Nix output and privacy checks pass.
+5. The flake builds for x86_64-linux with CPU only, and the installed package links no external inference library other than one a recorded charter correction permits (charter SC5).
 
 Risks
 - The SC1 grep pattern collides with history text and pipeline files; exclusions must stay exactly as the charter states
 - Renaming the C ABI and library breaks the addon load silently if the CMake and C++ sides miss a symbol
 - Gate scripts are edited in the same milestone they verify; the strict privacy check must run against a tree that tracks `.project/` (LESSONS.md)
+- If M008 kept any sweet-engine path selectable as a fallback, its deletion here is the first time the IME runs without it
 
 Open questions
 - None
 
-### M011 — cutoff-model-training
+### M010 — marginal-cutoff
 
-Goal: Live only if M006 records that zenz-v3.1 prefix probability cannot improve the cut-off judgment: a small model or head specialised for the cut-off judgment, trained on public corpora and run by the own runtime, becomes default when the evaluation shows it better than M006's default and not worse elsewhere.
-Depends on: [M006]
+Goal: The cut-off judgment is computed from Mitsume's calibrated per-segment marginal probabilities with right-context-depth thresholds, replacing the fixed `hold` rule and `threshold_nats`, and becomes default only when the replay shows it not worse than the margin judgment, with calibration data, method, parameters and curve committed; a negative measurement is recorded and the margin judgment stays default.
+Depends on: [M008]
 Surfaces: evaluation command, fcitx5 IME
 Status: pending
 Archive: null
 Integrated: null
 
 Scope: in
-- A reproducible offline training pipeline on pinned public corpora, excluding the evaluation test split
-- Running the trained model or head in the own CPU runtime with the same determinism guarantees
-- Calibration by the committed M006 method and a switch behind the configuration seam
-- Licence and attribution of the trained weights and their training data, installed with the package
+- The per-segment marginal statistic from the M006 prototype computed by fluentim on the default Mitsume path in both the evaluation and the IME
+- Depth thresholds ρ_d replacing `threshold_nats` plus the fixed `hold` rule; LocalAgreement as an optional extra condition evaluated on the replay
+- Ablation of the top-1/top-2 score gap and the homophone gap; unknown-word and reselection holds kept
+- Calibration per right-context depth: fit on the UD GSD train subset, threshold choice on dev, report on test, from the wrong-commit-versus-hold risk-coverage curve, with exact reproduction
+- A first measurement comparing the calibrated marginal judgment against the margin judgment on the replay before the switch is wired
+- The margin judgment kept selectable until the new one is shown not worse; a negative result is recorded and the margin judgment stays default
+- Judge memo and slot caps reported by the harness
 
 Scope: out
-- The user's input log, network services or learning from the user as training data (charter veto)
-- GPU inference or external inference libraries at run time (charter veto)
-- Building this milestone at all when M006 records a positive result — the entry is then abandoned at a milestone boundary by user ruling
+- Monte Carlo marginalisation over sampled reading continuations (cost forbidden by the CPU-only and latency vetoes)
+- Training a model or head — out of this program, moved to a separate model repository (2026-12-13 charter correction)
+- Mitsume's `prefix_window` as a commit mechanism (it bounds live-conversion compute, it does not commit)
+- Changes to the converter or the conversion-context judgment
 
 Success criteria
-1. The evaluation command shows the trained judgment's risk-coverage curve better than M006's default on the UD GSD test split, with wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher against the baseline on the same machine.
-2. The training command, data pins, fitted calibration and the trained weights' SHA-256, licence and attribution are committed, and the evaluation command's golden score-dump hash is identical on x86_64 and under qemu-aarch64.
-3. In the fcitx5 IME with the default configuration the trained judgment decides flushes, and the D-Bus harness, privacy and provenance checks pass.
+1. The evaluation command prints risk-coverage curves of the calibrated marginal judgment and of the margin judgment on the UD GSD test split for the default converter, and states which one is better.
+2. The evaluation command's comparison against the baseline on the same machine shows the default cut-off judgment with wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher, with hold rate and keystrokes until flush reported.
+3. The calibration data selection, script, fitted parameters per depth and curve are committed, and rerunning the documented calibration command reproduces the committed parameters exactly (charter SC4).
+4. In the fcitx5 IME with the default configuration the default cut-off judgment decides flushes without the fixed `hold` rule when the marginal judgment is default, the alternative judgment is selectable by configuration, and the D-Bus harness passes.
+5. The repository records the outcome of the marginal-judgment measurement, and when it is negative the record states that the margin judgment stays default.
 
 Risks
-- Public reading-annotated corpora are small; a trained head may not beat the calibrated margin either
-- Training data licences (CC BY-SA share-alike) may bind the trained weights' licence
-- Leakage between training data and the UD GSD test split would flatter the result
+- Mitsume's marginals are uncalibrated CRF values from the pruner, not the internal fused marginals; they may not separate correct from wrong flushes better than the margin, which keeps the margin judgment default
+- Marginals over a partial reading mid-sentence may be unstable; calibration must absorb it per depth
+- UD GSD text may overlap Mitsume's Wikipedia and Common Crawl training data, flattering absolute numbers (reported relatively)
 
 Open questions
-- [RESEARCH] Which public, licence-compatible corpora and which model or head shape (separate small model versus a head on zenz-v3.1 hidden states) suit a cut-off judgment within the latency budget?
-- [NEEDS-USER] The veto names GPU inference only; may offline training use a GPU, or must training also be CPU-only?
+- None
