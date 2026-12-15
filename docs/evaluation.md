@@ -18,13 +18,7 @@ ev=$(nix build .#eval --no-link --print-out-paths)
 unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 ```
 
-aarch64 の品質の基準は、x86_64 の上で Nix の qemu-aarch64 のユーザーエミュレーションで動かします（遅延は測りません）。
-
-```sh
-nix run .#eval-aarch64 -- --subset reduced --latency-passes 0
-```
-
-`eval-aarch64` は `bin/fluentim-eval-aarch64` を持ち、同じオプション・同じデータ・同じ資産で動きます。報告の `emulation:` は `qemu-aarch64` になります。
+評価は x86_64-linux だけで動かします。M005 では別の ISA の品質もエミュレーションで確かめていましたが、その対象は M006 で外しました（コマンドも基準のファイルもありません）。
 
 進み具合は標準エラーにだけ出ます。標準出力は報告だけです。使い方の誤りは終了状態 2、実行時の誤りは 1 で、どちらも標準エラーに 1 行を出します。
 
@@ -42,7 +36,7 @@ fluentim-eval --against <quality baseline> --latency-against <latency baseline> 
 | `--seed` | `20261211` | `reduced` の選び方と UD GSD の分け方の種 |
 | `--threads` | `8` | 始めに、使ってよい CPU のうち先頭の n 個に CPU アフィニティを絞る。自前のランタイムの計算のスレッドの数にもなる |
 | `--latency-passes` | `3` | 遅延を測る回数。`0` で `== latency ==` の節を出さない |
-| `--kernel` | `auto` | 自前のランタイムの内積の計算の経路。`auto` は x86_64 で AVX2 があれば `avx2`、aarch64 では `neon`、ほかは `scalar`。`scalar` は基準のスカラーの経路。どれを選んでも点数のビットは同じ |
+| `--kernel` | `auto` | 自前のランタイムの内積の計算の経路。`auto` は AVX2 があれば `avx2`、なければ `scalar`。`scalar` は基準のスカラーの経路。どれを選んでも点数のビットは同じ |
 | `--activations` | `int8` | 自前のランタイムの、重みの行列に入る活性の形。`int8` は行の中の 8 個ずつの組ごとに量子化した int8 の活性と int32 の和（既定。注意の出力の射影だけは f32 の活性）、`f32` はすべての射影で f32 の活性（`int8` を入れる前の点数）。どちらかで点数のビットが変わる（下の「int8 化と再較正」）。採点器を選ぶものではない |
 | `--threshold-nats <x>` | IME の既定（`sweet_fcitx5::Settings::default()`、T005 から `2.7`） | 打鍵の再生と遅延の回の判定の閾値 `threshold_nats`。有限で 0 以上（config.txt のキーと同じ決まり）でなければ使い方の誤り（終了状態 2）。AJIMEE と Mozc の変換は閾値を使わないので、動くのは `== typing ==` の数と分布だけ |
 | `--strong-nats <y>` | IME の既定（今は `1.39`） | 同じく `strong_nats`。決まりは `--threshold-nats` と同じ |
@@ -82,9 +76,9 @@ UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`dat
 | `tool: fluentim-eval` | |
 | `commit: <rev>` | ビルド時に埋めた flake の rev（`self.rev`、なければ `self.dirtyRev`、なければ `unknown`） |
 | `machine: <CPU>` | `/proc/cpuinfo` の最初の `model name` |
-| `isa: x86_64\|aarch64` | |
-| `feature path: <経路>` | 読み込んだランタイムが選んだ経路（`Kernel::label()`）: `avx2`（x86_64 で AVX2 があり `--kernel auto`）、`neon`（aarch64 で `--kernel auto`）、`scalar`（`--kernel scalar`、または SIMD の経路がないとき）。sweet-zenz で記録した報告では、sweet-zenz が使った行列計算の経路（`avx2+fma` か `generic`） |
-| `emulation: none\|qemu-aarch64` | 環境変数 `FLUENTIM_EVAL_EMULATION`（ないときは `none`） |
+| `isa: x86_64` | コンパイルの対象の ISA。今は x86_64 だけ |
+| `feature path: <経路>` | 読み込んだランタイムが選んだ経路（`Kernel::label()`）: `avx2`（AVX2 があり `--kernel auto`）、`scalar`（`--kernel scalar`、または SIMD の経路がないとき）。sweet-zenz で記録した報告では、sweet-zenz が使った行列計算の経路（`avx2+fma` か `generic`） |
+| `emulation: none` | 環境変数 `FLUENTIM_EVAL_EMULATION`（ないときは `none`）。M006 でエミュレーションの実行を外したので、今はいつも `none`。header は比べないので、行は残しています |
 | `runtime: own` | 採点に使ったもの。`emulation:` のすぐ後で、今はいつも `own`。`runtime: sweet-zenz` の報告と、この行がない報告（M004 の基準）は、M005 で消した sweet-zenz で記録したもの |
 | `model: zenz-v3.1-xsmall` または `model: zenz-v3.1-small (uncalibrated)` | |
 | `seed: <u64>`・`subset: <名前>` | |
@@ -143,7 +137,7 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 - `score-dump hash: <16 桁の小文字の 16 進>`: 記録をすべて、呼んだ順に、次のバイト列にして、64 ビットの FNV-1a（offset basis `0xcbf29ce484222325`、prime `0x100000001b3`）をとったもの。1 件ごとに、族の 1 バイト（`Context` は 0、`Homophone` は 1）、プロンプトの UTF-8 のバイト数（u32 リトルエンディアン）とそのバイト、候補の数（u32 LE）、候補ごとに UTF-8 のバイト数（u32 LE）とそのバイト、そして `Scores` なら点数ごとの `f32::to_bits()`（u32 LE）、`TooLong` なら u32 の `0xFFFFFFFF` と `tokens`（u32 LE）。丸めた文字ではなく点数のビットそのものをとるので、どれか 1 つの点数の 1 ビットが変わってもハッシュは変わります。
 - `cold-prefill hash: <16 桁の小文字の 16 進>`: 同じ記録を同じ順に、別に読み込んだ自前の `Runtime`（同じ `--threads`・`--kernel`）で、呼び出しのたびに `clear_cache()` してから採点し直し（キャッシュなしの冷たい前処理）、その結果で同じように作ったハッシュ。`score-dump hash` と同じなら、打鍵の再生のように前の打鍵の接頭辞のキャッシュを使った採点（温かい）と、キャッシュなしの採点（冷たい）が同じビットを返したことになります。
 
-ランタイムは、スレッドの数・`--kernel`・ISA（x86_64 と aarch64）・キャッシュの状態によらず同じ点数のビットを返すように作ってあります（`crates/runtime/src/lib.rs`）。そのため、同じモデル・同じ部分集合・同じ種なら、`score-dump hash` は 2 回の実行でも、`--kernel scalar` と `auto` でも、`--threads 1` と `8` でも、x86_64 と qemu-aarch64 でも同じで、`cold-prefill hash` とも同じです。点数のビットは `crates/eval/tests/golden_bits.rs` が、決まったプロンプトの組をスカラーと SIMD の経路、1 と 8 スレッドで採点して確かめています。
+ランタイムは、スレッドの数・`--kernel`・キャッシュの状態によらず同じ点数のビットを返すように作ってあります（`crates/runtime/src/lib.rs`）。そのため、同じモデル・同じ部分集合・同じ種なら、`score-dump hash` は 2 回の実行でも、`--kernel scalar` と `auto` でも、`--threads 1` と `8` でも同じで、`cold-prefill hash` とも同じです（M005 では別の ISA をエミュレーションで動かしても同じでした。その対象は M006 で外しました）。点数のビットは `crates/eval/tests/golden_bits.rs` が、決まったプロンプトの組をスカラーと SIMD の経路、1 と 8 スレッドで採点して確かめています。
 
 ### score delta（消した節）
 
@@ -190,7 +184,7 @@ verdict: not worse|worse
 
 `eval/baseline/` の報告は、どれもコマンドの標準出力をそのまま保存したもので、手で直していません。採点器で 2 つに分かれます。
 
-- **sweet-zenz の記録**（M005 で消した旧採点器で測ったもの。`runtime:` の行がないか `runtime: sweet-zenz`）: `x86_64-xsmall.txt`・`x86_64-small.txt`・`x86_64-xsmall-reduced.txt`・`aarch64-xsmall-reduced-qemu.txt`・`x86_64-xsmall-remeasured.txt`・`x86_64-xsmall-dev.txt`。もう実行し直せないので `--compare` は終了状態 1 で断りますが、`--against` の品質と遅延の基準としては読めます。`own-xsmall-score-delta.txt` も、消した `--score-delta` で作った記録です（`runtime: own` ですが `args:` の `--score-delta` が今は知らないオプションなので、`--compare` はできません）。
+- **sweet-zenz の記録**（M005 で消した旧採点器で測ったもの。`runtime:` の行がないか `runtime: sweet-zenz`）: `x86_64-xsmall.txt`・`x86_64-small.txt`・`x86_64-xsmall-reduced.txt`・`x86_64-xsmall-remeasured.txt`・`x86_64-xsmall-dev.txt`。もう実行し直せないので `--compare` は終了状態 1 で断りますが、`--against` の品質と遅延の基準としては読めます。`own-xsmall-score-delta.txt` も、消した `--score-delta` で作った記録です（`runtime: own` ですが `args:` の `--score-delta` が今は知らないオプションなので、`--compare` はできません）。
 - **自前のランタイムの基準**（`runtime: own`）: `own-` で始まるほかのファイル。`--compare` で実行し直して比べられます。
 
 下の M004 の節は、当時のエンジン（main 2562180 の系統で、エンジンに手を入れていないもの）を測った sweet-zenz の記録です。
@@ -199,50 +193,42 @@ verdict: not worse|worse
 |----------|------|
 | `eval/baseline/x86_64-xsmall.txt` | x86_64・xsmall・`full`。品質と遅延（3 回、8 スレッド） |
 | `eval/baseline/x86_64-small.txt` | x86_64・small・`full`。品質と遅延（3 回、8 スレッド）。small は判定の閾値を測ったモデルではないので、`model: zenz-v3.1-small (uncalibrated)`（未較正）です |
-| `eval/baseline/x86_64-xsmall-reduced.txt` | x86_64・xsmall・`reduced`。品質だけ（aarch64 と直接比べるため） |
-| `eval/baseline/aarch64-xsmall-reduced-qemu.txt` | aarch64・xsmall・`reduced`。Nix の qemu-aarch64 のユーザーエミュレーションで動かしたもので、品質だけ（`emulation: qemu-aarch64`、遅延の節なし）。エミュレーションなので遅延は測りません |
+| `eval/baseline/x86_64-xsmall-reduced.txt` | x86_64・xsmall・`reduced`。品質だけ（当時は別の ISA のエミュレーションの記録と比べるため。その記録は M006 で消しました） |
 
 測った環境: リポジトリのコミット `17a6e12`（wave 2 を入れた HEAD。報告の `commit:` は作業ツリーに `.project/` の変更があったため `17a6e12f39b3b6f2580d02b694e60377279fd7cb-dirty`。エンジンとコマンドのコードはこのコミットのまま）、機械は AMD Ryzen 7 9800X3D 8-Core Processor（x86_64、AVX2+FMA、`feature path: avx2+fma`）。通信を切って（`unshare -rn`）次のとおり動かしました。
 
 ```sh
 ev=$(nix build .#eval --no-link --print-out-paths)
-a=$(nix build .#eval-aarch64 --no-link --print-out-paths)
 unshare -rn "$ev/bin/fluentim-eval" --model xsmall --subset full > eval/baseline/x86_64-xsmall.txt
 unshare -rn "$ev/bin/fluentim-eval" --model small --subset full > eval/baseline/x86_64-small.txt
 unshare -rn "$ev/bin/fluentim-eval" --model xsmall --subset reduced --latency-passes 0 > eval/baseline/x86_64-xsmall-reduced.txt
-unshare -rn "$a/bin/fluentim-eval-aarch64" --model xsmall --subset reduced --latency-passes 0 > eval/baseline/aarch64-xsmall-reduced-qemu.txt
 ```
 
 注意:
 
 - 遅延（`== latency ==`）は x86_64 のこの機械だけのもので、回の数（`passes:`）とスレッド（`threads:`・`cpus:`）と一緒に記録しています。遅延と常駐メモリは実行ごとに違ってよく、比べる部分に入りません。遅延の p95 を比べるのは、同じ機械・同じコーパス・同じスレッドどうしだけです。
-- aarch64 は qemu のエミュレーションなので、品質の数だけを基準にします。`full` の再生はエミュレーションでは遅すぎるので、決まった `reduced`（種 `20261211`）を使い、同じ部分集合を x86_64 でも測っています（`== data ==` の節は同じです）。
-- aarch64 の報告の `machine:` は qemu が見せる CPU（`ARMv8 Processor rev 0 (v8l)`）で、`feature path:` は `generic` です。測った時点で、x86_64 の `reduced` と aarch64 の `reduced` の違いは `== distributions ==` の `margin:` の p10 の 1 行（`0.656` と `0.657`）だけでした。浮動小数点の計算の経路の違いによるもので、ISA ごとに基準を持つのはこのためです。
+- `reduced`（種 `20261211`）の記録は、M005 で別の ISA をエミュレーションで動かしたとき（`full` の再生は遅すぎました）に同じ部分集合で比べるためのものでした。その ISA は M006 で外し、その記録も消しました。
 - AJIMEE-Bench と zenz の学習データはどちらも Wikipedia を使っているので、AJIMEE の数は実行どうしを比べるためのもので、絶対の精度ではありません。
 
 これらは sweet-zenz の記録なので、M005 で sweet-zenz を消した後は `--compare` で実行し直せません（終了状態 1）。品質と遅延を比べるときは、下の「切り替えの判定」のように `--against` の基準として使います。
 
 ### 自前のランタイムの基準
 
-M005 で、自前のランタイムの `reduced` の報告を足しました（記録したときはまだ旧採点器があり、`--runtime own` を付けて動かしました。今はこのオプションはありません）。どちらもコマンドの標準出力をそのまま保存したもので、手で直していません。遅延の回はなく（`--latency-passes 0`）、品質と `== golden ==` だけです。
+M005 で、自前のランタイムの `reduced` の報告を足しました（記録したときはまだ旧採点器があり、`--runtime own` を付けて動かしました。今はこのオプションはありません）。コマンドの標準出力をそのまま保存したもので、手で直していません。遅延の回はなく（`--latency-passes 0`）、品質と `== golden ==` だけです（M005 では別の ISA のエミュレーションの報告もありましたが、M006 で外しました）。
 
 | ファイル | 中身 |
 |----------|------|
 | `eval/baseline/own-x86_64-xsmall-reduced.txt` | 自前のランタイム・x86_64・xsmall・`reduced`（`--subset reduced --latency-passes 0`、`feature path: avx2`。`args:` に `--activations` がないので `f32`） |
-| `eval/baseline/own-aarch64-xsmall-reduced-qemu.txt` | 自前のランタイム・aarch64・xsmall・`reduced`。`.#eval-aarch64` を qemu-aarch64 で動かしたもの（`--subset reduced --latency-passes 0`、`feature path: neon`、`emulation: qemu-aarch64`）。`score-dump hash` は x86_64 の `reduced` と同じです（自前のランタイムには ISA をまたいで同じ点数を求めます。旧採点器は ISA ごとの基準のまま） |
 
 ```sh
 ev=$(nix build .#eval --no-link --print-out-paths)
-a=$(nix build .#eval-aarch64 --no-link --print-out-paths)
 unshare -rn "$ev/bin/fluentim-eval" --subset reduced --latency-passes 0 --activations f32 --threshold-nats 3.0 --strong-nats 1.39 > eval/baseline/own-x86_64-xsmall-reduced.txt
-unshare -rn "$a/bin/fluentim-eval-aarch64" --subset reduced --latency-passes 0 --activations f32 --threshold-nats 3.0 --strong-nats 1.39 > eval/baseline/own-aarch64-xsmall-reduced-qemu.txt
 ```
 
 今の既定は int8 と `2.7 / 1.39` なので、上のとおり f32 と `3.0 / 1.39` を付けると同じ比べる部分になります（新しく作ると `args:` に ` --activations f32` が入ります）。自前のランタイムの報告と比べるときは `--compare` を使います。
 
 ```sh
 unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/own-x86_64-xsmall-reduced.txt
-unshare -rn "$a/bin/fluentim-eval-aarch64" --compare eval/baseline/own-aarch64-xsmall-reduced-qemu.txt
 ```
 
 M005 の途中で、自前のランタイムを点数を 1 ビットも変えずに速くしました（`score-dump hash` は `reduced` で `bfceb4f8fd0daa2f`、`smoke` で `1fcb198368c457a5` のまま）。AVX2 の経路で行と列のタイルをまとめて計算し、各出力の足し算の順は基準のスカラーの経路と同じにしています。NEON の内積のコードは変えていません。そのあと活性を int8 にし（`--activations int8`、既定。下の「int8 化と再較正」）、判定の閾値を `2.7 / 1.39` に選び直しました。
@@ -254,12 +240,10 @@ M005 の途中で、自前のランタイムを点数を 1 ビットも変えず
 | ファイル | 中身 |
 |----------|------|
 | `eval/baseline/own-x86_64-xsmall-smoke-f32.txt` | f32 の記録。速くした後のコードの自前のランタイム・x86_64・`smoke`（`--subset smoke --latency-passes 0`、`3.0 / 1.39`。`args:` に `--activations` がないので `f32`）。`score-dump hash: 1fcb198368c457a5` |
-| `eval/baseline/own-aarch64-xsmall-smoke-qemu-f32.txt` | f32 の記録。同じものを `.#eval-aarch64` で qemu-aarch64 で動かしたもの（`feature path: neon`、`emulation: qemu-aarch64`）。`score-dump hash` は x86_64 と同じ `1fcb198368c457a5` |
 | `eval/baseline/own-x86_64-xsmall-f32.txt` | f32 の記録。自前のランタイム（f32）・`full`・`--threads 8 --latency-passes 3`。2026-12-13、持ち主が Windows の VM とほかの重い作業を止めた静かな機械で測った、別に測った f32 の段の遅延（`judgment p95: 96.09 ms`。sweet-zenz より高いので int8 を入れました） |
 | `eval/baseline/x86_64-xsmall-remeasured.txt` | sweet-zenz の記録。sweet-zenz の遅延の測り直し（記録したときは `--runtime sweet-zenz --subset full --threads 8 --latency-passes 3`）。2026-12-12、同じ静かな条件（持ち主が Windows の VM とほかの重い作業を止めた、同じ機械、8 スレッド、3 回）。`judgment p95: 66.80 ms`。比べる部分は `eval/baseline/x86_64-xsmall.txt` と同じです。int8 の遅延と比べるときもこの値を使い、sweet-zenz の遅延はもう測り直しません |
 | `eval/baseline/own-x86_64-xsmall-reduced-int8.txt` | int8 の基準。自前のランタイム・x86_64・`reduced`（`--subset reduced --latency-passes 0 --threshold-nats 2.7 --strong-nats 1.39`、`feature path: avx2`）。`score-dump hash: 4c396d84eb45a662`（`cold-prefill hash` と同じ。`--kernel auto`・`scalar` と `--threads 1`・`8` のどれでも同じ。f32 の `bfceb4f8fd0daa2f` とは違う） |
 | `eval/baseline/own-x86_64-xsmall-smoke.txt` | int8 の基準。自前のランタイム・x86_64・`smoke`（`--subset smoke --latency-passes 0 --threshold-nats 2.7 --strong-nats 1.39`）。`score-dump hash: d5cbd696b3cc708f` |
-| `eval/baseline/own-aarch64-xsmall-smoke-qemu.txt` | int8 の基準。同じものを `.#eval-aarch64` で qemu-aarch64 で動かしたもの（`feature path: neon`、`emulation: qemu-aarch64`）。`score-dump hash` は x86_64 の `smoke` と同じ `d5cbd696b3cc708f` です |
 | `eval/baseline/own-x86_64-xsmall-test-sweep.txt` | 閾値の細かい格子をテストの分割で試した記録（1 回の実行に 1 行、最後に `chosen: threshold_nats 2.7 strong_nats 1.39 (selected on the test split)`）。下の「int8 化と再較正」 |
 | `eval/baseline/x86_64-xsmall-dev.txt` | sweet-zenz の記録。参考の記録（うまくいかなかった dev での選び直し）。sweet-zenz の dev の分割の報告（記録したときは `--runtime sweet-zenz --subset full --typing-split dev --latency-passes 0`） |
 | `eval/baseline/own-x86_64-xsmall-dev.txt` | 参考の記録。dev で選んだ点（`2.5 / 1.39`）の自前の int8 の dev の報告 |
@@ -268,15 +252,13 @@ M005 の途中で、自前のランタイムを点数を 1 ビットも変えず
 | `eval/baseline/own-xsmall-score-delta.txt` | 記録（消した `--score-delta` の出力。`--compare` できない）。旧採点器との点数の差。自前のランタイム（int8）・x86_64・xsmall・`full`（記録したときは `--runtime own --score-delta --subset full --latency-passes 0`、切り替えの後の既定の閾値 `2.7 / 1.39`）。比べる部分は `== score delta ==` を除いて `eval/baseline/own-x86_64-xsmall.txt` と同じ（`score-dump hash: 9f1421d1cce4bf95`）。下の「切り替えの判定」 |
 | `eval/baseline/own-x86_64-small.txt` | 自前のランタイム（int8）・x86_64・small・`full`（`--model small --subset full --latency-passes 0`）。閾値は xsmall で選んだものなので `model: zenz-v3.1-small (uncalibrated)` |
 
-`smoke`（打鍵の再生 10 文、AJIMEE 5 項目、Mozc 10 行。採点の呼び出しは 763 回）は、qemu で `reduced`（2160 回）を動かすより短い時間で、共通のコードが NEON の経路でも同じビットを出すことを確かめるためのものです。
+`smoke`（打鍵の再生 10 文、AJIMEE 5 項目、Mozc 10 行。採点の呼び出しは 763 回）は、`reduced`（2160 回）より短い時間で同じビットを確かめるための小さな部分集合です。M005 では、別の ISA をエミュレーションで動かしても同じビットが出ることを確かめるのに使いました（その ISA は M006 で外しました）。
 
 ```sh
 ev=$(nix build .#eval --no-link --print-out-paths)
-a=$(nix build .#eval-aarch64 --no-link --print-out-paths)
 t="--threshold-nats 2.7 --strong-nats 1.39"
 unshare -rn "$ev/bin/fluentim-eval" --subset reduced --latency-passes 0 $t > eval/baseline/own-x86_64-xsmall-reduced-int8.txt
 unshare -rn "$ev/bin/fluentim-eval" --subset smoke --latency-passes 0 $t > eval/baseline/own-x86_64-xsmall-smoke.txt
-unshare -rn "$a/bin/fluentim-eval-aarch64" --subset smoke --latency-passes 0 $t > eval/baseline/own-aarch64-xsmall-smoke-qemu.txt
 unshare -rn "$ev/bin/fluentim-eval" --subset full --threads 8 --latency-passes 3 $t > eval/baseline/own-x86_64-xsmall.txt
 ```
 

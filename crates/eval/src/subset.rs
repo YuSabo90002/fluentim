@@ -4,9 +4,9 @@
 //! seeded pick of a fixed size per corpus. The pick uses its own splitmix64
 //! generator, so the same seed selects the same items on every machine.
 
-/// Reduced subset size: UD Japanese GSD test sentences. Sized so that the
-/// whole reduced run under qemu-aarch64 emulation (`.#eval-aarch64`, about
-/// 400x slower than native AVX2+FMA) takes about an hour.
+/// Reduced subset size: UD Japanese GSD test sentences. Sized in M005 so a
+/// whole reduced run under CPU emulation (about 400x slower than native
+/// AVX2+FMA) took about an hour; the size stays fixed by committed baselines.
 pub const REDUCED_UD_GSD_TEST: usize = 15;
 /// Reduced subset size: AJIMEE-Bench items.
 pub const REDUCED_AJIMEE: usize = 50;

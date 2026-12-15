@@ -3,9 +3,9 @@ id: T004
 title: aarch64 をリポジトリから外す — qemu の基準のファイルを消し、README と docs から aarch64・qemu の手順と記述をなくす
 wave: 2
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: cf6e93edb702abeb66eca44f01e8bd9949e63b8c
 worktree: null
 task_branch: null
 files:
@@ -58,3 +58,50 @@ Heavy: no
 ## Log
 
 - 2026-12-15 — created by planner
+- 2026-12-15 — coder (build_T004): preflight clean; git grep outside .project/.claude found the four deleted baseline names only in docs/evaluation.md (crates/eval/src/machine.rs:17 doc comment names aarch64 but is outside the SC7 search space and owned by T003; not edited). Deleted the four eval/baseline/*aarch64*qemu* files; rewrote docs/evaluation.md (removed eval-aarch64 run section, commands, qemu baseline rows and notes, cross-ISA claims; `--kernel`/`feature path` without NEON; `emulation:` described as always `none`; M005 history kept without naming the ISA); reworded comments only in crates/eval/src/subset.rs and crates/eval/tests/subset.rs (sizes unchanged); README.md unchanged (no matches). Coder Verify (dispatch_driver verify): status pass, exit 0, subset tests 7 passed (not evidence).
+- 2026-12-15 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  warning: function `display_romaji` is never used
+     --> crates/engine/src/romaji.rs:382:15
+      |
+  382 | pub(crate) fn display_romaji(reading: &str) -> String {
+      |               ^^^^^^^^^^^^^^
+  
+  warning: function `bracket_candidate` is never used
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+     Compiling fluentim-rule v0.1.0 (/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify/crates/rule)
+     Compiling fluentim-log v0.1.0 (/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify/crates/log)
+     Compiling fluentim-input v0.1.0 (/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify/crates/input)
+  warning: `sweet-engine` (lib) generated 11 warnings
+     Compiling sweet-fcitx5 v0.1.0 (/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify/crates/fcitx5)
+     Compiling fluentim-eval v0.1.0 (/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify/crates/eval)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 26.16s
+       Running tests/subset.rs (target/debug/deps/subset-4a0a324e7e36c8b4)
+  ```
+- 2026-12-15 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```

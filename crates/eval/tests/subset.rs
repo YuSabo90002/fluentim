@@ -35,7 +35,7 @@ fn assert_ascending_within(v: &[usize], len: usize) {
 
 #[test]
 fn reduced_sizes_are_pinned() {
-    // The sizes measured for the emulated aarch64 run (T004 Log).
+    // The sizes fixed by the committed reduced baselines (M005 emulated run).
     assert_eq!(REDUCED_UD_GSD_TEST, 15);
     assert_eq!(REDUCED_AJIMEE, 50);
     assert_eq!(REDUCED_MOZC, 100);
