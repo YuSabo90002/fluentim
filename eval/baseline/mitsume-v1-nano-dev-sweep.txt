@@ -1,0 +1,22 @@
+reference zenz-v3.1-xsmall threshold_nats 2.7 strong_nats 1.39 hold 3 (eval/baseline/own-x86_64-xsmall-dev-m006.txt): wrong-commit rate 6.19%, hold rate 69.39%, keystrokes until flush mean 35.747
+threshold-nats 0.0: wrong-commit rate 3.02%, hold rate 27.88%, keystrokes until flush mean 15.173, feasible: yes
+threshold-nats 0.25: wrong-commit rate 2.96%, hold rate 28.81%, keystrokes until flush mean 15.252, feasible: yes
+threshold-nats 0.5: wrong-commit rate 3.01%, hold rate 34.55%, keystrokes until flush mean 15.539, feasible: yes
+threshold-nats 0.75: wrong-commit rate 2.88%, hold rate 40.51%, keystrokes until flush mean 15.835, feasible: yes
+threshold-nats 1.0: wrong-commit rate 2.80%, hold rate 46.57%, keystrokes until flush mean 16.047, feasible: yes
+threshold-nats 1.25: wrong-commit rate 2.83%, hold rate 53.34%, keystrokes until flush mean 15.986, feasible: yes
+threshold-nats 1.5: wrong-commit rate 2.92%, hold rate 56.70%, keystrokes until flush mean 16.187, feasible: yes
+threshold-nats 1.75: wrong-commit rate 2.98%, hold rate 61.67%, keystrokes until flush mean 16.392, feasible: yes
+threshold-nats 2.0: wrong-commit rate 2.84%, hold rate 63.82%, keystrokes until flush mean 17.450, feasible: yes
+threshold-nats 2.25: wrong-commit rate 2.87%, hold rate 70.41%, keystrokes until flush mean 16.409, feasible: no
+threshold-nats 2.5: wrong-commit rate 2.65%, hold rate 73.53%, keystrokes until flush mean 16.805, feasible: no
+threshold-nats 2.7: wrong-commit rate 2.11%, hold rate 75.40%, keystrokes until flush mean 16.379, feasible: no
+threshold-nats 3.0: wrong-commit rate 1.86%, hold rate 77.88%, keystrokes until flush mean 16.507, feasible: no
+threshold-nats 3.5: wrong-commit rate 1.85%, hold rate 81.95%, keystrokes until flush mean 17.592, feasible: no
+threshold-nats 4.0: wrong-commit rate 1.48%, hold rate 84.25%, keystrokes until flush mean 18.756, feasible: no
+threshold-nats 5.0: wrong-commit rate 1.24%, hold rate 88.41%, keystrokes until flush mean 18.459, feasible: no
+threshold-nats 6.0: wrong-commit rate 1.33%, hold rate 93.06%, keystrokes until flush mean 19.031, feasible: no
+threshold-nats 7.0: wrong-commit rate 1.49%, hold rate 95.66%, keystrokes until flush mean 20.502, feasible: no
+threshold-nats 8.0: wrong-commit rate 1.09%, hold rate 96.81%, keystrokes until flush mean 20.564, feasible: no
+threshold-nats 10.0: wrong-commit rate 2.50%, hold rate 98.30%, keystrokes until flush mean 22.174, feasible: no
+chosen: threshold-nats 2.0 (dev hold rate 63.82% <= zenz dev hold rate 69.39%)

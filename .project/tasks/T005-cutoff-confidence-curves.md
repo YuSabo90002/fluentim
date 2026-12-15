@@ -3,9 +3,9 @@ id: T005
 title: 切りはなしの確信度を試作して比べる — dev で Mitsume の動作点を決め、文節ごとの周辺確率・1 位と 2 位の差・今の margin の risk-coverage 曲線を印字し、どれがよく分けるかを書く
 wave: 3
 deps: [T002, T003, T004]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: f9b84ab1ec29863f23277c2f10bac5dad52715a0
 worktree: null
 task_branch: null
 files:
@@ -84,3 +84,121 @@ Heavy: yes
 
 - 2026-12-15 — created by planner
 - 2026-12-15 — revised by planner for the owner correction "推論を使い回す形に直して": shared inference across grid points and confidences (bit-identical to fresh replays, per-line cache, latency never reuses); the Mitsume dev sweep is one `--curves` run on dev (`eval/baseline/mitsume-v1-nano-dev-curves.txt`).
+- 2026-12-16 — coder build_T005: `--curves` flag in cli.rs (no value, ` --curves` last in `args:`, refused with `--against`); `crates/eval/src/cutoff.rs` (fixed grids MARGIN 0.0…10.0 incl. 2.7 / GAP 0.0…10.0 incl. 0 and 2.0 / MARGINAL 0.05…1.0; `match_marginals`; `JudgeCache` keyed on method+left_context+reading+fixed+right_context+detect+cut+spellings, `ConvertCache` keyed on (context, reading, k), full-key HashMap equality; line-by-line replay over all (confidence, grid) points, cache cleared per line; `reuse: false` = per-point full replay; reuse counts on stderr only); mitsume_judge.rs (`Converter` trait, `MitsumeConfidence::{Gap,Marginal}`, `ConvertJudge`, `engine_mut`; MitsumeJudge mapping unchanged); lib.rs (`zenz_body`/`mitsume_body`: quality pass unchanged, score log taken and switched off / convert calls+hash taken before curves; latency passes still fresh engine → `latency::pass`, no reuse layer); compare.rs doc; docs/evaluation.md (`--curves`, line format, matching rule, shared inference, per-line bound, files); docs/m006-mitsume.md (operating point, curves, comparison rule, result, fused_marginals note). Tests: cutoff_marginal.rs (E5, E6), cutoff_curves.rs (8 tests incl. the six named). The test process has no evaluation data dir, so the "smoke subset" tests use a fixed smoke-sized fixture (3 typed lines, 2 AJIMEE, 2 Mozc) built with the corpus code on the real zenz and Mitsume; reuse==fresh passed for margin, gap and marginal (no call-history dependence found). Grids were fixed in code before any run; a reduced test-split `--curves` timing check (19 s) ran before the dev runs, and no grid was changed afterwards.
+- 2026-12-16 — coder runs (`.#eval` built from a throwaway clone of base f9b84ab plus these changes, header `commit: f9b84ab…-dirty`; all `unshare -rn`, `--latency-passes 0`, no latency measured; some runs overlapped on the host, so wall times include contention): zenz dev → own-x86_64-xsmall-dev-m006.txt (wall 1184 s; hold 69.39%, wrong 6.19%); Mitsume dev `--curves` → mitsume-v1-nano-dev-curves.txt (wall 948 s; stderr `curves: 45347 inference calls, 411206 reused`); chosen `gap` 2.0 (dev hold 63.82% <= 69.39%; 2.25 gives 70.41%) → mitsume-v1-nano-dev-sweep.txt; Mitsume dev at 2.0 → mitsume-v1-nano-dev.txt (wall 934 s; 2.84% / 63.82% = dev curves `gap 2.0`); Mitsume test 2.0 `--curves` → mitsume-v1-nano-curves.txt (wall 1758 s; `curves: 51554 inference calls, 462709 reused`; `gap 2.0` = main pass 71.64% / 1.81%); zenz test `--curves` → own-x86_64-xsmall-curves.txt (wall 2692 s; `curves: 24227 inference calls, 174782 reused`; `margin 2.7` = main pass 72.62% / 6.83%); Mitsume reduced 2.0 `--curves` → mitsume-v1-nano-curves-reduced.txt (wall 282 s; `curves: 2027 inference calls, 19642 reused`). `marginal` unmatched 0 at every point. Result by rule W(H) = min wrong-commit over points with hold <= H, at H 70 / 72.62 / 80 / 90 %: margin 6.78/6.78/6.20/6.20, gap 1.85/1.81/1.67/1.14, marginal 2.84/2.72/2.53/1.47 — gap separates best; marginal is worse than gap on the same engine.
+- 2026-12-16 — coder Verify (dispatch_driver verify): exit 0, cutoff_curves 7/7 and cutoff_marginal 2/2 passed, the three `--compare` runs identical. Not evidence; landing reruns it.
+- 2026-12-15 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-15 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-15 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-15 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2193 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2193
+  fluentim-eval: cold-prefill call 257/2193
+  fluentim-eval: cold-prefill call 513/2193
+  fluentim-eval: cold-prefill call 769/2193
+  fluentim-eval: cold-prefill call 1025/2193
+  fluentim-eval: cold-prefill call 1281/2193
+  fluentim-eval: cold-prefill call 1537/2193
+  fluentim-eval: cold-prefill call 1793/2193
+  fluentim-eval: cold-prefill call 2049/2193
+  fluentim-eval: cold-prefill call 2193/2193
+  ```
+- 2026-12-15 — orchestrator regression Verify of T004 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+     --> crates/engine/src/english.rs:188:15
+      |
+  188 | pub(crate) fn has_bundled_part(text: &str) -> bool {
+      |               ^^^^^^^^^^^^^^^^
+  
+  warning: function `display_romaji` is never used
+     --> crates/engine/src/romaji.rs:382:15
+      |
+  382 | pub(crate) fn display_romaji(reading: &str) -> String {
+      |               ^^^^^^^^^^^^^^
+  
+  warning: function `bracket_candidate` is never used
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+  warning: `sweet-engine` (lib) generated 11 warnings
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+       Running tests/subset.rs (target/debug/deps/subset-4a0a324e7e36c8b4)
+  ```

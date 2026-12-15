@@ -10,7 +10,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
 
 /// The converter a run evaluates (`--engine`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -153,6 +153,8 @@ pub struct Options {
     pub data: Option<PathBuf>,
     pub assets: Option<PathBuf>,
     pub compare: Option<PathBuf>,
+    /// `--curves`: print the `== curves ==` section ([`crate::cutoff`]).
+    pub curves: bool,
     /// `--against`, `--latency-against`, `--report`: compare three reports
     /// instead of running ([`crate::against`]).
     pub against: Option<Against>,
@@ -186,6 +188,7 @@ impl Default for Options {
             data: None,
             assets: None,
             compare: None,
+            curves: false,
             against: None,
         }
     }
@@ -223,6 +226,7 @@ fn nats(opt: &str, v: &str) -> Result<f64, UsageError> {
 
 /// Parses the arguments after the program name. `--opt value` and
 /// `--opt=value` are both accepted; an option given twice keeps the last.
+/// `--curves` is a flag and takes no value.
 pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageError> {
     let mut o = Options::default();
     let mut it = args.into_iter();
@@ -231,6 +235,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
     while let Some(arg) = it.next() {
         if arg == "-h" || arg == "--help" {
             return Ok(Command::Help);
+        }
+        if arg == "--curves" {
+            seen.push(arg);
+            o.curves = true;
+            continue;
         }
         let (name, inline) = match arg.split_once('=') {
             Some((n, v)) if n.starts_with("--") => (n.to_string(), Some(v.to_string())),
@@ -257,6 +266,9 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--latency-against",
             "--report",
         ];
+        if name == "--curves" {
+            return Err(UsageError("--curves takes no value".to_string()));
+        }
         if !known.contains(&name.as_str()) {
             return Err(UsageError(format!("unknown argument: {arg}")));
         }
@@ -365,6 +377,8 @@ impl Options {
     /// --threads <t> --latency-passes <l> --threshold-nats <x>`, then
     /// `--hold <h>` when `hold` is not 3, then `--typing-split dev` for the
     /// dev split. A zenz run's `args:` has no `--engine`.
+    ///
+    /// Either engine: ` --curves` comes last when `--curves` is on.
     pub fn canonical_args(&self) -> String {
         if self.engine == EngineChoice::Mitsume {
             let mut args = format!(
@@ -376,6 +390,7 @@ impl Options {
                 self.threshold_nats
             );
             self.push_hold_and_split(&mut args);
+            self.push_curves(&mut args);
             return args;
         }
         let mut args = format!(
@@ -393,7 +408,15 @@ impl Options {
             args.push_str(&format!(" --threshold-nats {:?} --strong-nats {:?}", self.threshold_nats, self.strong_nats));
         }
         self.push_hold_and_split(&mut args);
+        self.push_curves(&mut args);
         args
+    }
+
+    /// Appends ` --curves` when `--curves` is on.
+    fn push_curves(&self, args: &mut String) {
+        if self.curves {
+            args.push_str(" --curves");
+        }
     }
 
     /// Appends ` --hold <h>` when `hold` is not 3, then ` --typing-split dev`

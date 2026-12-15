@@ -21,6 +21,12 @@
 //! start and end (u32 LE), surface, alternative count and each alternative's
 //! text and score bits, then the DAG edge count and each edge's start, end,
 //! surface and `attn_marginal` bits. Counts are u32 LE.
+//!
+//! [`ConvertJudge`] is the same mapping over any [`Converter`] (for the
+//! `--curves` replays, [`crate::cutoff`]), with the segment confidence
+//! chosen by [`MitsumeConfidence`]: the gap (as [`MitsumeJudge`]) or the
+//! segment's matched `attn_marginal` ([`crate::cutoff::match_marginals`]).
+//! It neither counts toward `convert calls` nor hashes.
 
 use std::time::Duration;
 
@@ -32,6 +38,30 @@ use crate::mitsume::{Converted, Mitsume};
 
 /// Whole candidates kept per conversion.
 pub const K: usize = 10;
+
+/// What converts a reading after a left context: [`Mitsume`] itself, or a
+/// layer over it ([`crate::cutoff::ConvertCache`]).
+pub trait Converter {
+    fn convert(&mut self, context: &str, reading: &str, k: usize) -> anyhow::Result<Converted>;
+}
+
+impl Converter for Mitsume {
+    fn convert(&mut self, context: &str, reading: &str, k: usize) -> anyhow::Result<Converted> {
+        Mitsume::convert(self, context, reading, k)
+    }
+}
+
+/// The confidence a Mitsume segment's `SegmentView.margin` carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MitsumeConfidence {
+    /// The top-1/top-2 alternative score gap (`f64::INFINITY` with fewer
+    /// than two alternatives), as [`MitsumeJudge`].
+    Gap,
+    /// The `attn_marginal` of the first DAG edge with the segment's start,
+    /// end and surface, 0 when none matches
+    /// ([`crate::cutoff::match_marginals`]).
+    Marginal,
+}
 
 /// Mitsume as a [`Judge`], with a convert-call counter and the running
 /// `result hash`.
@@ -54,6 +84,12 @@ impl MitsumeJudge {
     /// The running `result hash` state.
     pub fn hasher(&self) -> u64 {
         self.hash.0
+    }
+
+    /// The Mitsume runtime, for the `--curves` replays after the quality
+    /// passes (its calls are neither counted nor hashed).
+    pub fn engine_mut(&mut self) -> &mut Mitsume {
+        &mut self.engine
     }
 
     /// Converts `reading` after `context`, counting and hashing the call.
@@ -121,14 +157,34 @@ fn byte_span(offsets: &[usize], start: usize, end: usize, reading: &str) -> anyh
 /// [`SegmentView`]s over byte spans of `reading`, as [`MitsumeJudge`]
 /// returns them. A segment span outside the reading or empty is an error.
 pub fn segment_views(reading: &str, c: &Converted) -> anyhow::Result<Vec<SegmentView>> {
+    Ok(segment_views_by(reading, c, MitsumeConfidence::Gap)?.0)
+}
+
+/// [`segment_views`] with each `margin` the segment's `confidence`, and the
+/// number of segments without a matching DAG edge (always 0 for
+/// [`MitsumeConfidence::Gap`]).
+pub fn segment_views_by(
+    reading: &str,
+    c: &Converted,
+    confidence: MitsumeConfidence,
+) -> anyhow::Result<(Vec<SegmentView>, usize)> {
     let offsets = byte_offsets(reading);
-    c.segments
+    let (marginals, unmatched) = match confidence {
+        MitsumeConfidence::Gap => (Vec::new(), 0),
+        MitsumeConfidence::Marginal => crate::cutoff::match_marginals(&c.segments, &c.dag),
+    };
+    let views = c
+        .segments
         .iter()
-        .map(|seg| {
+        .enumerate()
+        .map(|(i, seg)| {
             let (start, end) = byte_span(&offsets, seg.start, seg.end, reading)?;
-            let margin = match seg.alternatives.as_slice() {
-                [a, b, ..] => (a.1 - b.1) as f64,
-                _ => f64::INFINITY,
+            let margin = match confidence {
+                MitsumeConfidence::Gap => match seg.alternatives.as_slice() {
+                    [a, b, ..] => (a.1 - b.1) as f64,
+                    _ => f64::INFINITY,
+                },
+                MitsumeConfidence::Marginal => marginals[i],
             };
             Ok(SegmentView {
                 start,
@@ -143,39 +199,89 @@ pub fn segment_views(reading: &str, c: &Converted) -> anyhow::Result<Vec<Segment
                 unconstrained_differs: None,
             })
         })
-        .collect()
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    Ok((views, unmatched))
 }
 
 fn spans(views: &[SegmentView]) -> Vec<SpanCandidate> {
     views.iter().map(|v| SpanCandidate { start: v.start, end: v.end, surface: v.surface.clone() }).collect()
 }
 
+/// Refuses a request the IME's replay never sends (a non-empty `fixed`, a
+/// `cut` other than `None` or `Some(reading.len())`).
+fn check_request(req: &Request<'_>) -> anyhow::Result<()> {
+    if !req.fixed.is_empty() {
+        bail!("Mitsume cannot judge a request with {} fixed span(s)", req.fixed.len());
+    }
+    if let Some(cut) = req.cut {
+        if cut != req.reading.len() {
+            bail!("Mitsume cannot judge a request cut at {cut} of a {}-byte reading", req.reading.len());
+        }
+    }
+    Ok(())
+}
+
+/// The response to `req` from its conversion `c` with the segment views
+/// `segments`.
+fn response(c: &Converted, segments: Vec<SegmentView>) -> Response {
+    let draft = spans(&segments);
+    Response {
+        segments,
+        draft,
+        fallback_used: false,
+        surviving_candidates: c.candidates.len(),
+        memo: false,
+        elapsed: Duration::ZERO,
+        length_bound: false,
+    }
+}
+
 impl Judge for MitsumeJudge {
     fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
-        if !req.fixed.is_empty() {
-            bail!("Mitsume cannot judge a request with {} fixed span(s)", req.fixed.len());
-        }
-        if let Some(cut) = req.cut {
-            if cut != req.reading.len() {
-                bail!("Mitsume cannot judge a request cut at {cut} of a {}-byte reading", req.reading.len());
-            }
-        }
+        check_request(req)?;
         let c = self.convert(req.left_context, req.reading)?;
         let segments = segment_views(req.reading, &c).with_context(|| format!("Mitsume conversion of {:?}", req.reading))?;
-        let draft = spans(&segments);
-        Ok(Response {
-            segments,
-            draft,
-            fallback_used: false,
-            surviving_candidates: c.candidates.len(),
-            memo: false,
-            elapsed: Duration::ZERO,
-            length_bound: false,
-        })
+        Ok(response(&c, segments))
     }
 
     fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>> {
         let c = self.convert("", reading)?;
         Ok(spans(&segment_views(reading, &c)?))
+    }
+}
+
+/// [`MitsumeJudge`]'s mapping over any [`Converter`] with the segment
+/// confidence `confidence`, counting the segments it judged and those
+/// without a matching DAG edge (marginal only). Not counted toward `convert
+/// calls` and not hashed.
+pub struct ConvertJudge<'a> {
+    pub conv: &'a mut dyn Converter,
+    pub confidence: MitsumeConfidence,
+    /// Segments of the judgments' responses.
+    pub segments: u64,
+    /// Of those, segments without a matching DAG edge (confidence 0).
+    pub unmatched: u64,
+}
+
+impl<'a> ConvertJudge<'a> {
+    pub fn new(conv: &'a mut dyn Converter, confidence: MitsumeConfidence) -> ConvertJudge<'a> {
+        ConvertJudge { conv, confidence, segments: 0, unmatched: 0 }
+    }
+}
+
+impl Judge for ConvertJudge<'_> {
+    fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
+        check_request(req)?;
+        let c = self.conv.convert(req.left_context, req.reading, K)?;
+        let (segments, unmatched) = segment_views_by(req.reading, &c, self.confidence)
+            .with_context(|| format!("Mitsume conversion of {:?}", req.reading))?;
+        self.segments += segments.len() as u64;
+        self.unmatched += unmatched as u64;
+        Ok(response(&c, segments))
+    }
+
+    fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>> {
+        let c = self.conv.convert("", reading, K)?;
+        Ok(spans(&segment_views_by(reading, &c, self.confidence)?.0))
     }
 }

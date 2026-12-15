@@ -14,7 +14,9 @@
 //! (every report made before M006 T002). A Mitsume report (header line
 //! `runtime: mitsume`, made with `--engine mitsume`) reruns with its
 //! recorded args, which name every option it uses, and `--mitsume-assets`
-//! from the current command line.
+//! from the current command line. A report made with `--curves` has it last
+//! in its `args:` and reruns with it, so its `== curves ==` section is
+//! compared too.
 
 use anyhow::Context;
 

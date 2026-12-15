@@ -25,7 +25,7 @@ unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 ## オプション
 
 ```text
-fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--compare <file>]
+fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--curves] [--compare <file>]
 fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>] [--assets <dir>]
 ```
 
@@ -44,6 +44,7 @@ fluentim-eval --against <quality baseline> --latency-against <latency baseline> 
 | `--typing-split` | `test` | 打鍵の再生に使う UD GSD の分割。`dev` は除外しない dev の文を再生する（`corpus: ud-gsd dev, lines: <n>`）。AJIMEE と Mozc は変わらない。`dev` は `--subset full` とだけ使える（ほかは使い方の誤り、終了状態 2）。閾値を選び直すためのもの（下の「int8 化と再較正」） |
 | `--data` | ビルド時に埋めた `eval-data` のストアパス | 評価データのディレクトリ |
 | `--assets` | ビルド時に埋めた `.#fluentim` の `share/fluentim` | `system.dict` と `zenz-v3.1-{xsmall,small}/` |
+| `--curves` | なし | 値をとらないフラグ。品質の節の後に `== curves ==` の節（切りはなしの確信度の risk-coverage 曲線）を足す（下の「M006 の切りはなしの確信度の曲線」）。どちらのエンジンでも、`--typing-split dev` とも使える。`args:` の最後に ` --curves` が付く。ほかの節は付けないときとバイト単位で同じ |
 | `--compare <file>` | なし | 前の報告と比べる（下の「基準との比べ方」） |
 | `--against <file>`・`--latency-against <file>`・`--report <file>` | なし | 3 つ一緒に使い、3 つの報告の出力の行を比べるだけ（何も実行せず、モデルも読まない。下の「`--against`」）。3 つのどれかが欠けるか、`--data`・`--assets` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
 
@@ -63,7 +64,7 @@ fluentim-eval --against <quality baseline> --latency-against <latency baseline> 
 
 ## 報告の形
 
-UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`golden`・`latency` の順に並びます。`golden` は自前のランタイム（`runtime: own`）の報告にあり、M005 で消した sweet-zenz で記録した報告にはありません。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
+UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`golden`・`latency` の順に並びます。`--curves` のときは `distributions` の後に `curves` が入ります（`golden`、Mitsume では `mitsume` の前。比べる部分に入ります）。`golden` は自前のランタイム（`runtime: own`）の報告にあり、M005 で消した sweet-zenz で記録した報告にはありません。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
 
 数の形: 率は小数 2 桁の百分率（`12.34%`、整数の計算で四捨五入）、分布の要約は小数 3 桁、数は整数、遅延はミリ秒の小数 2 桁です。
 
@@ -355,6 +356,55 @@ ev=$(nix build .#eval --no-link --print-out-paths)
 unshare -rn "$ev/bin/fluentim-eval" --subset full --latency-passes 0 --hold 1 > eval/baseline/own-x86_64-xsmall-hold1.txt
 unshare -rn "$ev/bin/fluentim-eval" --subset full --latency-passes 0 --hold 2 > eval/baseline/own-x86_64-xsmall-hold2.txt
 ```
+
+## M006 の切りはなしの確信度の曲線（`--curves`）
+
+M006 の T005 で、切りはなしの確信度の試作を打鍵の再生で比べるために足しました。結果と読み方は `docs/m006-mitsume.md` の「動作点」と「確信度の曲線」の節です。
+
+`--curves` を付けると、品質の節の後（`== distributions ==` の後、zenz では `== golden ==`、Mitsume では `== mitsume ==` の前）に `== curves ==` の節が出ます。確信度ごと、閾値の格子の点ごとに 1 行で、打鍵の再生だけを、その実行の `InputConfig` の `threshold_nats` だけを格子の値にして再生した結果です（AJIMEE と Mozc は使いません）。
+
+```text
+<確信度> <閾値>: hold rate <x>%, wrong-commit rate <y>%, keystrokes until flush mean <m>, implicit flushes <n>
+marginal <閾値>: hold rate <x>%, wrong-commit rate <y>%, keystrokes until flush mean <m>, implicit flushes <n>, unmatched <u>/<s>
+```
+
+- 確信度: zenz は `margin`（今の余裕、nats）。Mitsume は `gap`（文節の 1 位と 2 位の候補の点数の差。`--engine mitsume` の `SegmentView.margin` と同じ）のあと `marginal`（下の決まり）。
+- 閾値は格子の昇順で、`args:` の閾値と同じく `{:?}` の形（`2.7`、`0.0`）。率・打鍵の数の形と定義は `== typing ==` と同じ。
+- 格子はコードに固定（`crates/eval/src/cutoff.rs`）: `margin` は `0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 2.7, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0`（IME の `2.7` を含む）、`gap` は `0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.7, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0`（0 と選んだ動作点を含む。dev でも test でも同じ格子）、`marginal` は `0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99, 1.0`（どれも 0 より大きく 1 以下なので、確信度 0 の文節はいつも保留）。
+- `unmatched <u>/<s>`: その点の再生で判定した文節の数 `s` のうち、合う DAG の辺がなかった文節の数 `u`。
+
+**周辺確率の合わせ方（`marginal`）。** Mitsume の変換の 1 位の候補の文節ごとに、枝刈りした DAG の辺のうち、始まり・終わり・表記が文節と同じ最初の辺（DAG の並びの順）の `attn_marginal` を確信度にします（`fluentim_eval::cutoff::match_marginals`）。始まりと終わりは読みの Unicode のスカラー値（Rust の `char`）の番号で比べ、バイトの位置では比べません。合う辺がない文節の確信度は 0 で（いつも保留）、`unmatched` に数えます。`--engine mitsume` の判定の写し方（バイトの範囲、候補、`agree` など）は `margin` に入れる値のほかは変えません。
+
+**推論の使い回し。** 曲線の点ごとに打鍵の再生を最初からやり直すと、推論の回数が点の数だけ増えます。そこで 1 回の実行の中で、格子の点どうしと、同じエンジンの確信度どうし（Mitsume の `gap` と `marginal`）で推論の結果を使い回します。
+
+- 再生は 1 行ずつです。打鍵の 1 行を、そのエンジンのすべての（確信度、格子の点）について、毎回新しい `InputMachine` で再生し、点ごとの合計を行の順に足します。1 行を終えるたびに使い回しの表を空にします。表に入るのは、多くて 1 行ぶんの（すべての点とすべての確信度を合わせた）違う呼び出しだけです。
+- 鍵は呼び出しの入力のすべてです。zenz は判定の呼び出し（`fluentim_eval::cutoff::JudgeCache`）で、呼び方（`judge`・`judge_spelled`・`draft`）、確定した左の文（`left_context`）、読み、`fixed`、`right_context`、`detect`、`cut`、英語の綴り（`spellings`）。Mitsume は確信度へ写す手前の変換の呼び出し（`fluentim_eval::cutoff::ConvertCache`）で、`(context, reading, k)`。鍵は全体を等しいかで比べ、ハッシュだけでは比べません。どれか 1 つでも違う呼び出し（たとえば別の点で別のところが確定した後の呼び出し）は表に当たらず、実際に推論します。Mitsume は変換の結果をそのまま持ち、点ごと・確信度ごとに毎回 `SegmentView` へ写すので、`gap` と `marginal` は 1 組の変換の呼び出しを分け合います。
+- どの点の数も、その点だけを最初から再生したときとビット単位で同じです（`crates/eval/tests/cutoff_curves.rs` が、使い回すときと使い回さないときで点の行と合計が同じことを確かめます）。報告では、実行の閾値の行（Mitsume は `gap <x>`、zenz は `margin 2.7`）が、同じ報告の `== typing ==`（使い回しのない主の回）の `hold rate:`・`wrong-commit rate:` と同じになります。
+- 実際の推論の数と使い回した数は標準エラーにだけ出ます（`fluentim-eval: curves: <n> inference calls, <h> reused`）。標準出力には出ません。
+- 主の回（品質の節）は `--curves` がないときとまったく同じに、使い回しのない判定で動きます。zenz は曲線の前に採点の記録を取り出して止めるので `== golden ==` は主の回だけのもの、Mitsume の `== mitsume ==` の `convert calls`・`result hash` も曲線の前に取るので主の回だけのものです。`== distributions ==` も主の回だけです。
+- 遅延の回は、使い回しの層を通りません。回ごとにエンジンを新しく読み直し、そのまま `latency::pass` に渡すので、遅延は実際の推論の時間です。曲線の報告は `--latency-passes 0` で記録し、常駐メモリは測る節（`== latency ==`）にだけ出ます。
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/own-x86_64-xsmall-dev-m006.txt` | zenz（自前のランタイム int8）・`full`・UD GSD dev・IME の既定 `2.7 / 1.39`（`--subset full --typing-split dev --latency-passes 0`）。Mitsume の動作点を選ぶための zenz の dev の保留率 |
+| `eval/baseline/mitsume-v1-nano-dev-curves.txt` | Mitsume・`full`・dev・`--curves`（`--engine mitsume --subset full --typing-split dev --latency-passes 0 --curves`）。`gap` の行が dev の掃引 |
+| `eval/baseline/mitsume-v1-nano-dev-sweep.txt` | 1 行目が zenz の dev の基準、続いて `gap` の格子の点ごとに 1 行（`threshold-nats <x>: wrong-commit rate …, hold rate …, keystrokes until flush mean …, feasible: yes\|no`。数は dev の曲線の `gap <x>:` の行から写したもの）、最後に `chosen:` の行 |
+| `eval/baseline/mitsume-v1-nano-dev.txt` | 選んだ閾値での Mitsume の dev の報告（`--curves` なし）。`wrong-commit rate:`・`hold rate:` は dev の曲線の `gap <x>:` の行と同じ |
+| `eval/baseline/mitsume-v1-nano-curves.txt` | Mitsume・`full`・test・選んだ閾値・`--curves`・遅延なし |
+| `eval/baseline/own-x86_64-xsmall-curves.txt` | zenz・`full`・test・IME の既定・`--curves`・遅延なし |
+| `eval/baseline/mitsume-v1-nano-curves-reduced.txt` | Mitsume・`reduced`・選んだ閾値・`--curves`・遅延なし。`--compare` で速く確かめるためのもの |
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --subset full --typing-split dev --latency-passes 0 > eval/baseline/own-x86_64-xsmall-dev-m006.txt
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --subset full --typing-split dev --latency-passes 0 --curves > eval/baseline/mitsume-v1-nano-dev-curves.txt
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --subset full --typing-split dev --latency-passes 0 --threshold-nats <x> > eval/baseline/mitsume-v1-nano-dev.txt
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --subset full --latency-passes 0 --threshold-nats <x> --curves > eval/baseline/mitsume-v1-nano-curves.txt
+unshare -rn "$ev/bin/fluentim-eval" --subset full --latency-passes 0 --curves > eval/baseline/own-x86_64-xsmall-curves.txt
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --subset reduced --latency-passes 0 --threshold-nats <x> --curves > eval/baseline/mitsume-v1-nano-curves-reduced.txt
+```
+
+`<x>` は `eval/baseline/mitsume-v1-nano-dev-sweep.txt` の `chosen:` の閾値です。
 
 ## 切り替えの判定
 

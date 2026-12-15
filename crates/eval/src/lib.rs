@@ -7,6 +7,7 @@ pub mod cli;
 pub mod compare;
 pub mod conversion;
 pub mod corpus;
+pub mod cutoff;
 pub mod golden;
 pub mod keys;
 pub mod latency;
@@ -250,7 +251,8 @@ pub fn quality_sections_caveat(
 /// the latency passes judge at `o`'s thresholds ([`Options::input_config`])
 /// on `o`'s UD GSD split. First restricts the
 /// process to `--threads` CPUs (before any engine loads); then the header,
-/// data and quality sections (with the score log on), then the golden
+/// data and quality sections (with the score log on), with `--curves` the
+/// curves section ([`cutoff`], score log off), then the golden
 /// section, and last the latency section: the peak resident memory
 /// after the quality passes and the latency passes, each on a freshly loaded
 /// engine.
@@ -264,25 +266,14 @@ pub fn run(o: &Options) -> anyhow::Result<String> {
     let data_section = data_section(&data, &sample_path())?;
     let corpora = Corpora::load_split(&data, o.subset, o.seed, o.typing_split)?;
     let cfg = o.input_config();
-    let (header, quality, calls) = {
-        eprintln!("fluentim-eval: loading the engine ({})", o.model.dir());
-        let mut engine = replay::load_engine(&assets, o.model, o.runtime_options())?;
-        let header = header_section_with(o, engine.kernel().label());
-        engine.set_score_log(true);
-        let quality = quality_sections_with(&mut engine, cfg, &corpora, true)?;
-        (header, quality, engine.take_score_log())
-    };
+    eprintln!("fluentim-eval: loading the engine ({})", o.model.dir());
+    let mut engine = replay::load_engine(&assets, o.model, o.runtime_options())?;
+    let header = header_section_with(o, engine.kernel().label());
+    let body = zenz_body(o, &mut engine, &assets, &corpora)?;
+    drop(engine);
     let peak_mib = memory::peak_resident_mib()?;
     let mut sections = vec![header, data_section];
-    sections.extend(quality);
-    {
-        eprintln!("fluentim-eval: re-scoring {} calls from a cold cache", calls.len());
-        let mut rt = fluentim_runtime::Runtime::load(&assets.join(o.model.dir()), o.runtime_options())
-            .context("cannot load the own runtime for the cold-prefill hash")?;
-        let cold = golden::rescore_cold(&mut rt, &calls);
-        sections.push(golden::section(&calls, &cold));
-    }
-    drop(calls);
+    sections.extend(body);
     if o.latency_passes > 0 {
         let mut passes = Vec::with_capacity(o.latency_passes);
         for i in 0..o.latency_passes {
@@ -293,6 +284,36 @@ pub fn run(o: &Options) -> anyhow::Result<String> {
         sections.push(latency::section_with_threads(o.threads, &cpus, &passes, peak_mib));
     }
     Ok(report::render(&sections))
+}
+
+/// The sections of a zenz run between `== data ==` and `== latency ==`,
+/// judged by `engine` (loaded from `assets`) on `corpora` with `o`'s
+/// `InputConfig`: the quality sections with the score log on; with
+/// `--curves`, the score log off and the `== curves ==` section ([`cutoff`],
+/// `margin` over [`cutoff::MARGIN_GRID`], shared inference); then `==
+/// golden ==` from the quality passes' score log.
+pub fn zenz_body(
+    o: &Options,
+    engine: &mut fluentim_rule::Engine,
+    assets: &Path,
+    corpora: &Corpora,
+) -> anyhow::Result<Vec<Section>> {
+    let cfg = o.input_config();
+    engine.set_score_log(true);
+    let mut sections = quality_sections_with(engine, cfg, corpora, true)?;
+    let calls = engine.take_score_log();
+    engine.set_score_log(false);
+    if o.curves {
+        let (points, reuse) = cutoff::zenz_curves(engine, cfg, &corpora.lines, &cutoff::MARGIN_GRID, true)?;
+        cutoff::report_reuse(reuse);
+        sections.push(cutoff::section(&points));
+    }
+    eprintln!("fluentim-eval: re-scoring {} calls from a cold cache", calls.len());
+    let mut rt = fluentim_runtime::Runtime::load(&assets.join(o.model.dir()), o.runtime_options())
+        .context("cannot load the own runtime for the cold-prefill hash")?;
+    let cold = golden::rescore_cold(&mut rt, &calls);
+    sections.push(golden::section(&calls, &cold));
+    Ok(sections)
 }
 
 /// The `== mitsume ==` section: the quality passes' convert calls and
@@ -309,7 +330,8 @@ pub fn mitsume_section(calls: u64, hash: u64) -> Section {
 /// [`run`] with `--engine mitsume`: only Mitsume is loaded (no zenz engine,
 /// no cold-prefill pass, no `== golden ==`). First restricts the process to
 /// `--threads` CPUs; then the header, data and quality sections judged by a
-/// [`mitsume_judge::MitsumeJudge`] at 1 thread, the `== mitsume ==`
+/// [`mitsume_judge::MitsumeJudge`] at 1 thread, with `--curves` the curves
+/// section, the `== mitsume ==`
 /// section, and last the latency section: the peak resident memory after
 /// the quality passes and the latency passes, each on a freshly opened
 /// Mitsume at `--threads` threads.
@@ -323,16 +345,10 @@ pub fn run_mitsume(o: &Options) -> anyhow::Result<String> {
     let data_section = data_section(&data, &sample_path())?;
     let corpora = Corpora::load_split(&data, o.subset, o.seed, o.typing_split)?;
     let cfg = o.input_config();
-    let (quality, mitsume) = {
-        let mut judge = mitsume_judge::MitsumeJudge::new(engine);
-        let quality = quality_sections_caveat(&mut judge, cfg, &corpora, false, conversion::AJIMEE_CAVEAT_MITSUME)?;
-        let calls = judge.take_calls();
-        (quality, mitsume_section(calls, judge.hasher()))
-    };
+    let body = mitsume_body(o, engine, &corpora)?;
     let peak_mib = memory::peak_resident_mib()?;
     let mut sections = vec![header, data_section];
-    sections.extend(quality);
-    sections.push(mitsume);
+    sections.extend(body);
     if o.latency_passes > 0 {
         let mut passes = Vec::with_capacity(o.latency_passes);
         for i in 0..o.latency_passes {
@@ -343,4 +359,33 @@ pub fn run_mitsume(o: &Options) -> anyhow::Result<String> {
         sections.push(latency::section_with_threads(o.threads, &cpus, &passes, peak_mib));
     }
     Ok(report::render(&sections))
+}
+
+/// The sections of a Mitsume run between `== data ==` and `== latency ==`,
+/// judged by `engine` (the quality instance, 1 thread) on `corpora` with
+/// `o`'s `InputConfig`: the quality sections; with `--curves`, the `==
+/// curves ==` section ([`cutoff`], `gap` over [`cutoff::GAP_GRID`] then
+/// `marginal` over [`cutoff::MARGINAL_GRID`], one shared set of
+/// conversions); then `== mitsume ==` with the quality passes' convert calls
+/// and result hash only. The engine is dropped before returning.
+pub fn mitsume_body(o: &Options, engine: mitsume::Mitsume, corpora: &Corpora) -> anyhow::Result<Vec<Section>> {
+    let cfg = o.input_config();
+    let mut judge = mitsume_judge::MitsumeJudge::new(engine);
+    let mut sections = quality_sections_caveat(&mut judge, cfg, corpora, false, conversion::AJIMEE_CAVEAT_MITSUME)?;
+    let calls = judge.take_calls();
+    let hash = judge.hasher();
+    if o.curves {
+        let (points, reuse) = cutoff::mitsume_curves(
+            judge.engine_mut(),
+            cfg,
+            &corpora.lines,
+            &cutoff::GAP_GRID,
+            &cutoff::MARGINAL_GRID,
+            true,
+        )?;
+        cutoff::report_reuse(reuse);
+        sections.push(cutoff::section(&points));
+    }
+    sections.push(mitsume_section(calls, hash));
+    Ok(sections)
 }
