@@ -3,11 +3,11 @@ id: T001
 title: Mitsume を評価の中だけに固定して組み込む — Nix の固定取得、ggml のビルド、1 スレッドで同じ結果、周辺確率に届く、IME には入らない、flake は x86_64 だけ
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
-worktree: null
-task_branch: null
+status: failed
+agent: build_T001
+base: 61887d2f61c7edc7415b34b54dec470c6daac809
+worktree: /home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/task/T001
+task_branch: gsd-path-task/T001
 files:
   - flake.nix
   - nix/eval.nix
@@ -77,7 +77,7 @@ Upstream facts (checked 2026-12-15 via `gh api repos/sizumita/mitsume-engine` an
 ## Verify
 
 ```bash
-set -o pipefail; out=$(nix build .#fluentim --no-link --print-out-paths) && mn=$(nix build .#mitsume-v1-nano --no-link --print-out-paths) && test -f "$mn/model.safetensors" && test -f "$mn/lexicon.dict" && test ! -e "$mn/english.dat" && grep -Eq '[0-9a-f]{40}' nix/mitsume.nix && bash scripts/check-nix-output.sh "$out" && FLUENTIM_TEST_ASSETS="$out/share/fluentim" FLUENTIM_TEST_MITSUME="$mn" CARGO_NET_OFFLINE=true nix develop -c cargo test --workspace --locked && FLUENTIM_TEST_MITSUME="$mn" CARGO_NET_OFFLINE=true nix develop -c cargo test --locked -p fluentim-eval --test mitsume_engine && nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh "$out" && nix develop -c bash scripts/check-ime-free.sh "$out" | tee /dev/stderr | grep -qx 'check-ime-free: ok' && nix develop -c bash scripts/tests/check-privacy-test.sh && nix develop -c bash scripts/check-privacy.sh && bash scripts/check-provenance.sh && ! grep -nE '^name = "[^"]*(candle|onnxruntime|llama|tract)' Cargo.lock && ! grep -niE 'mitsume|ggml' crates/fcitx5/Cargo.toml crates/input/Cargo.toml crates/rule/Cargo.toml crates/runtime/Cargo.toml && fs=$(nix flake show 2>&1) && ! grep -qiE 'aarch64' <<<"$fs" && ! grep -qiE 'aarch64|qemu' nix/eval.nix && ev=$(nix build .#eval --no-link --print-out-paths) && t=$(mktemp -d) && unshare -rn "$ev/bin/fluentim-mitsume-probe" > "$t/a" && unshare -rn "$ev/bin/fluentim-mitsume-probe" > "$t/b" && cmp "$t/a" "$t/b" && cat "$t/a" && grep -q 'avx2' "$t/a" && grep -q 'fma' "$t/a" && m=$(grep -E '^segments matching a dag edge: [0-9]+/[0-9]+$' "$t/a" | grep -oE '[0-9]+/[0-9]+') && test $(( 2 * ${m%/*} )) -ge "${m#*/}" && unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/own-x86_64-xsmall-reduced.txt | grep -qx 'compare: identical'
+set -o pipefail; out=$(nix build .#fluentim --no-link --print-out-paths) && mn=$(nix build .#mitsume-v1-nano --no-link --print-out-paths) && test -f "$mn/model.safetensors" && test -f "$mn/lexicon.dict" && test ! -e "$mn/english.dat" && grep -Eq '[0-9a-f]{40}' nix/mitsume.nix && bash scripts/check-nix-output.sh "$out" && FLUENTIM_TEST_ASSETS="$out/share/fluentim" FLUENTIM_TEST_MITSUME="$mn" CARGO_NET_OFFLINE=true nix develop -c cargo test --workspace --locked && FLUENTIM_TEST_MITSUME="$mn" CARGO_NET_OFFLINE=true nix develop -c cargo test --locked -p fluentim-eval --test mitsume_engine && nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh "$out" && nix develop -c bash scripts/check-ime-free.sh "$out" | tee /dev/stderr | grep -qx 'check-ime-free: ok' && nix develop -c bash scripts/tests/check-privacy-test.sh && CHECK_PRIVACY_SCOPE=generated nix develop -c bash scripts/check-privacy.sh && bash scripts/check-provenance.sh && ! grep -nE '^name = "[^"]*(candle|onnxruntime|llama|tract)' Cargo.lock && ! grep -niE 'mitsume|ggml' crates/fcitx5/Cargo.toml crates/input/Cargo.toml crates/rule/Cargo.toml crates/runtime/Cargo.toml && fs=$(nix flake show 2>&1) && ! grep -qiE 'aarch64' <<<"$fs" && ! grep -qiE 'aarch64|qemu' nix/eval.nix && ev=$(nix build .#eval --no-link --print-out-paths) && t=$(mktemp -d) && unshare -rn "$ev/bin/fluentim-mitsume-probe" > "$t/a" && unshare -rn "$ev/bin/fluentim-mitsume-probe" > "$t/b" && cmp "$t/a" "$t/b" && cat "$t/a" && grep -q 'avx2' "$t/a" && grep -q 'fma' "$t/a" && m=$(grep -E '^segments matching a dag edge: [0-9]+/[0-9]+$' "$t/a" | grep -oE '[0-9]+/[0-9]+') && test $(( 2 * ${m%/*} )) -ge "${m#*/}" && unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/own-x86_64-xsmall-reduced.txt | grep -qx 'compare: identical'
 ```
 
 Heavy: yes
@@ -85,3 +85,37 @@ Heavy: yes
 ## Log
 
 - 2026-12-15 — created by planner
+- 2026-12-15 — coder (build_T001): implemented.
+  - Pins (nix/mitsume.nix): engine 2eb502377e1b4fcb04fdd3fa20f801dca2b86772 via fetchgit with submodules, hash sha256-J583I5ILcNW1xN3nMGOXXx8NddazJam09f8FnLY78UM= (from a failing build's "got:"); ggml submodule inside it. Model rev 439969321d08f1a198bb0ce77cb933d98b35bd3f; sha256 from nix-prefetch-url: config.json 4eb058eb…f2ca, vocab.json 14cc2904…7bb7, lexicon.dict d4bc2913…c583 and model.safetensors 1033a602…9a79 (both match the LFS oids). english.dat not fetched. `.#mitsume-v1-nano` = a directory of symlinks to the four fixed-output files.
+  - Dependency mechanism: git dep `mitsume-ggml`/`mitsume-core` (same rev) in crates/eval/Cargo.toml only; Cargo.lock adds mitsume-core, mitsume-ggml, rustc-hash 2.1.4, tinyvec 1.13.3, unicode-normalization 0.1.26. Nix: importCargoLock `outputHashes."mitsume-core-0.1.0"` = engine hash (same fetchgit tree) in nix/package.nix and nix/eval.nix; .#eval preBuild links the pinned ggml at $NIX_BUILD_TOP/third_party/ggml (= vendored crate's cpp/../../..), cmake in nativeBuildInputs with dontUseCmakeConfigure. devShell: `.cargo/config.toml` replaces the git source with directory source `target/nix-mitsume/vendor`; the devShell shellHook links target/nix-mitsume to a store dir holding vendor/{mitsume-core,mitsume-ggml}-0.1.0 (copied from .#fluentim's cargoDeps) plus third_party/ggml. No network or ~/.cargo git fetch needed (registry crates as before). scripts/tests/check-privacy-test.sh learns to copy that link into its temp copies (cargo tree/metadata --offline failed there without it: 11/55 → 55/55).
+  - Kernels: mitsume-ggml's CMake forces GGML_NATIVE (-march=native, stripped by the Nix wrapper), so .#eval sets NIX_CFLAGS_COMPILE="-mavx -mavx2 -mfma -mf16c"; devShell sets the same plus NIX_ENFORCE_NO_NATIVE=1 so dev tests use the same kernels. cpu_features (ggml_cpu_has_* AND is_x86_feature_detected) = avx+avx2+f16c+fma (no avx512f although this host has it → not native). backend_summary(): `pruner(ggml-cpu(1t)+direct(avx2)) | lm.shared(bidir=false, direct-cpu(avx2-f16c,f16))`. GPU off.
+  - Note: upstream `RuntimeOptions::default()` lm_quant is F16 at this commit (brief said Q8_0); Mitsume::open uses the default (only device=Cpu, n_threads set).
+  - Probe (.#eval, unshare -rn, twice): byte-identical; engine/model pins printed; DAGs non-empty (e.g. 53 edges on reading 0); `segments matching a dag edge: 75/75`. devShell probe output equals .#eval output after the pin lines. No spike stop rule hit.
+  - Flake: systems = [ "x86_64-linux" ]; eval-aarch64 package/app and the cross branch removed; nix flake show has no aarch64.
+  - privacy-allowlist.tsv: +1 row `build mitsume-ggml 0.1.0 build.rs exec_cmd 3` (cmake ×2, ninja --version).
+  - Verify (dispatch_driver verify): every step passed through check-privacy-test (55/55), incl. workspace tests offline, mitsume_engine (3 tests), check-nix-output, D-Bus harness, check-ime-free ok; it then failed only at strict check-privacy `tree` (the coder-verify worktree holds the patch uncommitted, expected for this mode). The remaining steps run by hand on a committed scratch copy: strict check-privacy all ok, check-provenance ok, lockfile/manifest greps ok, flake show no aarch64, probe 75/75 identical with avx2/fma, `fluentim-eval --compare eval/baseline/own-x86_64-xsmall-reduced.txt` → `compare: identical`.
+- 2026-12-15 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): fail, exit 1; output tail:
+  ```
+  A  nix/mitsume.nix
+  M  nix/package.nix
+  A  scripts/check-ime-free.sh
+  M  scripts/privacy-allowlist.tsv
+  M  scripts/tests/check-privacy-test.sh
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: 失敗
+  ```
+- 2026-12-15 — orchestrator: attempt 1 rejected at landing Verify (finish, sidecar gsd-path-verify/task-t001-verify, exit 1): every step passed up to `check-privacy.sh`, which failed only `NG tree: git status --porcelain が空ではありません` because a task Verify runs on the uncommitted task patch — the strict tree check cannot pass inside any task Verify. Evidence: .git/gsd-path/dispatch/gsd-path-M006/T001/manual-2026-12-15T132808+0000/verify.json. Rejected diff: 17 paths (/tmp/T001-attempt1.paths), binary patch sha256 a9abf684305e7aefa048823bb3b81cd30ea7731d09bea73f73de10a0a6b0e592, preserved at /home/yuta/.gsd-path/preserve/T001-attempt1.patch.
+- 2026-12-15 — orchestrator: plan defect repair (Verify only): `nix develop -c bash scripts/check-privacy.sh` → `CHECK_PRIVACY_SCOPE=generated nix develop -c bash scripts/check-privacy.sh`, the M005 task-Verify convention (archive 005 T001/T005 Verify); the strict tree check stays in PLAN.md Project verify at ship. T001 does not modify scripts/check-privacy.sh (LESSONS 001 condition not met).

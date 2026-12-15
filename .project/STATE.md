@@ -142,3 +142,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-15 — plan — planning started
 - 2026-12-15 — plan — plan approved
 - 2026-12-15 — build — build started
+- 2026-12-15 — build — T001 landing Verify failed only at strict check-privacy tree check (uncommitted task patch): plan defect repair of T001 Verify to CHECK_PRIVACY_SCOPE=generated; attempt 1 patch preserved
