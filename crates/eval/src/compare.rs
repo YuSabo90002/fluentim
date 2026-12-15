@@ -10,7 +10,8 @@
 //! `--activations f32`. A report whose `args:` has no `--threshold-nats` /
 //! `--strong-nats` reruns at 3.0 / 1.39, and one without `--typing-split` on
 //! the UD GSD test split, whatever the current defaults (every report made
-//! before T004).
+//! before T004). A report whose `args:` has no `--hold` reruns at `hold` 3
+//! (every report made before M006 T002).
 
 use anyhow::Context;
 
@@ -47,7 +48,7 @@ pub fn ensure_own(report: &str) -> anyhow::Result<()> {
 
 /// The options to rerun `report` (an own-runtime report, see
 /// [`ensure_own`]) with: its recorded args (no `--activations` means `f32`; no thresholds mean 3.0 /
-/// 1.39, no split the test split), `data` and `assets` from the
+/// 1.39, no split the test split, no `--hold` hold 3), `data` and `assets` from the
 /// current command line, no latency pass.
 pub fn rerun_options(report: &str, current: &Options) -> anyhow::Result<Options> {
     let args = recorded_args(report)?;
@@ -58,6 +59,8 @@ pub fn rerun_options(report: &str, current: &Options) -> anyhow::Result<Options>
         format!("{:?}", cli::RECORDED_THRESHOLD_NATS),
         "--strong-nats".to_string(),
         format!("{:?}", cli::RECORDED_STRONG_NATS),
+        "--hold".to_string(),
+        cli::RECORDED_HOLD.to_string(),
         "--typing-split".to_string(),
         "test".to_string(),
     ];

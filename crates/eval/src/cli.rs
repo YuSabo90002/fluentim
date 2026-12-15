@@ -10,7 +10,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
+pub const USAGE: &str = "usage: fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report>";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
@@ -82,6 +82,16 @@ pub fn ime_thresholds() -> (f64, f64) {
     (r.threshold_nats, r.strong_nats)
 }
 
+/// The `hold` a report without `--hold` in its `args:` was replayed at
+/// (every report made before M006 T002).
+pub const RECORDED_HOLD: usize = 3;
+
+/// The IME's default `hold` (the decided input segments a leading segment
+/// needs to its right before the implicit flush).
+pub fn ime_hold() -> usize {
+    sweet_fcitx5::Settings::default().input.rule.hold
+}
+
 /// `auto` or `scalar`: the `--kernel` value of `k`.
 pub fn kernel_label(k: KernelChoice) -> &'static str {
     match k {
@@ -100,6 +110,9 @@ pub struct Options {
     pub threshold_nats: f64,
     /// The replay's and latency passes' `strong_nats` (`--strong-nats`).
     pub strong_nats: f64,
+    /// The replay's and latency passes' `hold` (`--hold`), 1..=4
+    /// ([`fluentim_rule::check_hold`]).
+    pub hold: usize,
     /// The UD GSD split of the typing replay (`--typing-split`); `Dev` only
     /// with the full subset.
     pub typing_split: TypingSplit,
@@ -132,6 +145,7 @@ impl Default for Options {
             activations: Activations::Int8,
             threshold_nats: ime_thresholds().0,
             strong_nats: ime_thresholds().1,
+            hold: ime_hold(),
             typing_split: TypingSplit::Test,
             model: Model::Xsmall,
             subset: Subset::Full,
@@ -196,6 +210,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--activations",
             "--threshold-nats",
             "--strong-nats",
+            "--hold",
             "--typing-split",
             "--model",
             "--subset",
@@ -234,6 +249,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             }
             "--threshold-nats" => o.threshold_nats = nats(&name, &value)?,
             "--strong-nats" => o.strong_nats = nats(&name, &value)?,
+            "--hold" => {
+                let h: usize = number(&name, &value)?;
+                o.hold = fluentim_rule::check_hold(h)
+                    .map_err(|_| UsageError(format!("--hold: expected 1 to {}, got {value}", fluentim_rule::HOLD_MAX)))?;
+            }
             "--typing-split" => {
                 o.typing_split = match value.as_str() {
                     "test" => TypingSplit::Test,
@@ -292,7 +312,8 @@ impl Options {
     /// out in a fixed order, without --data, --assets and --compare. The
     /// kernel is followed by `--activations <int8|f32>`.
     /// `--threshold-nats <x> --strong-nats <y>` follow when the thresholds
-    /// are not 3.0 / 1.39, then `--typing-split dev` for the dev split.
+    /// are not 3.0 / 1.39, then `--hold <h>` when `hold` is not 3, then
+    /// `--typing-split dev` for the dev split.
     pub fn canonical_args(&self) -> String {
         let mut args = format!(
             "--model {} --subset {} --seed {} --threads {} --latency-passes {} --kernel {}",
@@ -308,6 +329,9 @@ impl Options {
         if (self.threshold_nats, self.strong_nats) != (RECORDED_THRESHOLD_NATS, RECORDED_STRONG_NATS) {
             args.push_str(&format!(" --threshold-nats {:?} --strong-nats {:?}", self.threshold_nats, self.strong_nats));
         }
+        if self.hold != RECORDED_HOLD {
+            args.push_str(&format!(" --hold {}", self.hold));
+        }
         if self.typing_split == TypingSplit::Dev {
             args.push_str(" --typing-split dev");
         }
@@ -320,11 +344,13 @@ impl Options {
         fluentim_runtime::Options { threads: self.threads, kernel: self.kernel, activations: self.activations }
     }
 
-    /// The IME's input settings with this run's judgment thresholds.
+    /// The IME's input settings with this run's judgment thresholds and
+    /// `hold`.
     pub fn input_config(&self) -> fluentim_input::InputConfig {
         let mut cfg = sweet_fcitx5::Settings::default().input;
         cfg.rule.threshold_nats = self.threshold_nats;
         cfg.rule.strong_nats = self.strong_nats;
+        cfg.rule.hold = self.hold;
         cfg
     }
 }

@@ -31,7 +31,7 @@ nix run .#eval-aarch64 -- --subset reduced --latency-passes 0
 ## オプション
 
 ```text
-fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--compare <file>]
+fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--compare <file>]
 fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>] [--assets <dir>]
 ```
 
@@ -46,6 +46,7 @@ fluentim-eval --against <quality baseline> --latency-against <latency baseline> 
 | `--activations` | `int8` | 自前のランタイムの、重みの行列に入る活性の形。`int8` は行の中の 8 個ずつの組ごとに量子化した int8 の活性と int32 の和（既定。注意の出力の射影だけは f32 の活性）、`f32` はすべての射影で f32 の活性（`int8` を入れる前の点数）。どちらかで点数のビットが変わる（下の「int8 化と再較正」）。採点器を選ぶものではない |
 | `--threshold-nats <x>` | IME の既定（`sweet_fcitx5::Settings::default()`、T005 から `2.7`） | 打鍵の再生と遅延の回の判定の閾値 `threshold_nats`。有限で 0 以上（config.txt のキーと同じ決まり）でなければ使い方の誤り（終了状態 2）。AJIMEE と Mozc の変換は閾値を使わないので、動くのは `== typing ==` の数と分布だけ |
 | `--strong-nats <y>` | IME の既定（今は `1.39`） | 同じく `strong_nats`。決まりは `--threshold-nats` と同じ |
+| `--hold <h>` | IME の既定（`sweet_fcitx5::Settings::default()` の `hold`、今は `3`） | 打鍵の再生と遅延の回の `hold`（先頭の文節を暗黙に確定するのに、その右に要る決まった入力の文節の数）。`1` から `4`（`fluentim_rule::check_hold`、config.txt のキーと同じ決まり）でなければ使い方の誤り（終了状態 2）。AJIMEE と Mozc の変換は 1 回の判定なので `hold` を使わず、動くのは `== typing ==` の数と分布だけ。IME の `hold` は変えない（M006 の hold の掃引のためのもの。下の「M006 の hold の掃引」） |
 | `--typing-split` | `test` | 打鍵の再生に使う UD GSD の分割。`dev` は除外しない dev の文を再生する（`corpus: ud-gsd dev, lines: <n>`）。AJIMEE と Mozc は変わらない。`dev` は `--subset full` とだけ使える（ほかは使い方の誤り、終了状態 2）。閾値を選び直すためのもの（下の「int8 化と再較正」） |
 | `--data` | ビルド時に埋めた `eval-data` のストアパス | 評価データのディレクトリ |
 | `--assets` | ビルド時に埋めた `.#fluentim` の `share/fluentim` | `system.dict` と `zenz-v3.1-{xsmall,small}/` |
@@ -87,7 +88,7 @@ UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`dat
 | `runtime: own` | 採点に使ったもの。`emulation:` のすぐ後で、今はいつも `own`。`runtime: sweet-zenz` の報告と、この行がない報告（M004 の基準）は、M005 で消した sweet-zenz で記録したもの |
 | `model: zenz-v3.1-xsmall` または `model: zenz-v3.1-small (uncalibrated)` | |
 | `seed: <u64>`・`subset: <名前>` | |
-| `args: <オプション>` | この実行を再現するオプション（`--data`・`--assets`・`--compare` を除き、決まった順に全部。`--kernel <auto\|scalar>` の後に ` --activations <int8\|f32>` が続く。閾値が `3.0 / 1.39` でないときは、その後に ` --threshold-nats <x> --strong-nats <y>`（Rust の `{:?}` の形、例えば `3.2`）が続き、`--typing-split dev` のときは最後に ` --typing-split dev` が付く。閾値が `3.0 / 1.39` のとき、分割が `test` のときは何も付かない。M004 の基準の `args:` には `--kernel` がなく、`auto` を意味する。`int8` を入れる前の自前のランタイムの報告の `args:` には `--activations` がなく、`f32` を意味する。sweet-zenz で記録した報告の `args:` にも `--activations` はない） |
+| `args: <オプション>` | この実行を再現するオプション（`--data`・`--assets`・`--compare` を除き、決まった順に全部。`--kernel <auto\|scalar>` の後に ` --activations <int8\|f32>` が続く。閾値が `3.0 / 1.39` でないときは、その後に ` --threshold-nats <x> --strong-nats <y>`（Rust の `{:?}` の形、例えば `3.2`）が続き、`hold` が `3` でないときは、閾値の部分の後（閾値の部分がなければ `--activations` の後）に ` --hold <h>` が続き、`--typing-split dev` のときは最後に ` --typing-split dev` が付く。閾値が `3.0 / 1.39` のとき、`hold` が `3` のとき、分割が `test` のときは何も付かない（だから `--hold` を入れる前の報告の `args:` は変わらない）。M004 の基準の `args:` には `--kernel` がなく、`auto` を意味する。`int8` を入れる前の自前のランタイムの報告の `args:` には `--activations` がなく、`f32` を意味する。sweet-zenz で記録した報告の `args:` にも `--activations` はない） |
 
 ### data
 
@@ -163,7 +164,7 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 nix run .#eval -- --compare baseline.txt
 ```
 
-`--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。実行し直せるのは `runtime: own` の行がある報告だけです。`runtime: own` がない報告（M004 の基準すべてと、ほかの sweet-zenz で記録した報告）は、消した sweet-zenz の採点器で記録したと標準エラーに 1 行を出して終了状態 1 です。`args:` に `--activations` がない報告（`int8` を入れる前の自前のランタイムの報告すべて）は `--activations f32` で実行し直します。`args:` に `--threshold-nats`・`--strong-nats` がない報告は、今の既定が何であっても `3.0 / 1.39` で、`--typing-split` がない報告は `test` の分割で実行し直します（T004 より前の報告すべて）。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
+`--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。実行し直せるのは `runtime: own` の行がある報告だけです。`runtime: own` がない報告（M004 の基準すべてと、ほかの sweet-zenz で記録した報告）は、消した sweet-zenz の採点器で記録したと標準エラーに 1 行を出して終了状態 1 です。`args:` に `--activations` がない報告（`int8` を入れる前の自前のランタイムの報告すべて）は `--activations f32` で実行し直します。`args:` に `--threshold-nats`・`--strong-nats` がない報告は、今の既定が何であっても `3.0 / 1.39` で、`--typing-split` がない報告は `test` の分割で実行し直します（T004 より前の報告すべて）。`args:` に `--hold` がない報告は、今のコマンドラインや既定が何であっても `hold` `3` で実行し直します（M006 の T002 より前の報告すべて）。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
 
 ## `--against`
 
@@ -356,6 +357,22 @@ dev での選び直し: sweet-zenz の dev の基準は 6.13 % / 70.27 % / 36.22
 2.65、2.60、2.55 は、2.7 が通ったので動かしていません（2.65 は 2.7 と並べて動かし始めたものを、結果を読まずに止めました）。
 
 決めたこと: **`2.7 / 1.39` に選び直し、T005 で切り替える（re-fit to 2.7 / 1.39, switched in by T005）。** この作業では IME の既定の閾値（`sweet_fcitx5::Settings::default()`）、判定の統計、呼び出しの順は変えていません。選んだ値は `eval/baseline/own-x86_64-xsmall.txt` の `args:` が持ち、T005 が採点器の切り替えと一緒に IME の既定をこの値にします。
+
+## M006 の hold の掃引
+
+M006 の T002 で、暗黙確定の決まった規則 `hold` がどれだけ流れ方を決めているかを測りました。今の変換器（zenz-v3.1-xsmall、自前のランタイム int8）・IME の既定の閾値 `2.7 / 1.39`・`full`・UD GSD のテストの分割で、`hold` を 1・2・3 にしました。遅延は測っていません（`--latency-passes 0`）。IME の `hold` は `3` のまま変えていません。結果と読み方は `docs/m006-mitsume.md` の「hold」の節です。
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/own-x86_64-xsmall-hold1.txt` | 自前のランタイム（int8）・x86_64・xsmall・`full`（`--subset full --latency-passes 0 --hold 1`、`args:` の最後は ` --threshold-nats 2.7 --strong-nats 1.39 --hold 1`）。標準出力をそのまま保存したもの |
+| `eval/baseline/own-x86_64-xsmall-hold2.txt` | 同じく `--hold 2`（`args:` の最後は ` --threshold-nats 2.7 --strong-nats 1.39 --hold 2`） |
+| `eval/baseline/own-x86_64-xsmall-hold-sweep.txt` | 1 つの `hold` に 1 行（`hold <h> threshold_nats 2.7 strong_nats 1.39: wrong-commit rate …, hold rate …, keystrokes until flush mean …, p50 …, p95 …, implicit flushes …, source <報告のファイル>`）。数は報告に出たとおりに写したもの。`hold 3` の行は測り直さず、M005 の `eval/baseline/own-x86_64-xsmall.txt`（遅延の回の数のほかは同じ args）の品質の部分から写しました（持ち主の訂正「zenz は記録を流用、測り直しは最小限で」）。zenz の経路は変わっていないので、`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` は `compare: identical` のままです |
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --subset full --latency-passes 0 --hold 1 > eval/baseline/own-x86_64-xsmall-hold1.txt
+unshare -rn "$ev/bin/fluentim-eval" --subset full --latency-passes 0 --hold 2 > eval/baseline/own-x86_64-xsmall-hold2.txt
+```
 
 ## 切り替えの判定
 

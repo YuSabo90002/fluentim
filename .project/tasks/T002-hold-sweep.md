@@ -3,9 +3,9 @@ id: T002
 title: 固定の hold の規則を測る — 評価コマンドに --hold、今の変換器で hold = 1・2・3 を 2.7 / 1.39 で再生し、流れ方をどれだけ決めているかを報告に書く
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 61887d2f61c7edc7415b34b54dec470c6daac809
 worktree: null
 task_branch: null
 files:
@@ -61,3 +61,27 @@ Heavy: yes
 
 - 2026-12-15 — created by planner
 - 2026-12-15 — revised by planner for the owner correction "zenz は記録を流用、測り直しは最小限で": hold 3 row copied from the committed M005 `own-x86_64-xsmall.txt` without a fresh full `--compare`; Verify no longer reruns the full hold 1 report (reduced `--hold 1` args check instead). The only full zenz runs here are hold 1 and hold 2.
+- 2026-12-15 — build_T002: implemented `--hold <h>` (cli.rs: `Options.hold`, `RECORDED_HOLD = 3`, `ime_hold()`, parse via `fluentim_rule::check_hold` → usage error exit 2 for 0/5, `canonical_args` appends ` --hold <h>` after the threshold part and before ` --typing-split dev` only when h != 3, `input_config()` sets `cfg.rule.hold`); compare.rs prepends `--hold 3` to recorded args. New test crates/eval/tests/hold_sweep.rs (5 tests). Full test-split reports measured offline (`unshare -rn`, `--subset full --latency-passes 0 --hold 1|2`, stdout unedited) → own-x86_64-xsmall-hold1.txt (wrong-commit 7.02%, hold 61.76%, KUF mean 16.911), hold2.txt (7.24%, 67.91%, 25.565); hold 3 row copied from committed own-x86_64-xsmall.txt (6.83%, 72.62%, 34.425), not re-measured. Conversion sections of hold1/hold2 identical to own-x86_64-xsmall.txt. `--compare eval/baseline/own-x86_64-xsmall-reduced.txt` → `compare: identical`. docs/evaluation.md documents `--hold`, args rule, compare default, the three files; docs/m006-mitsume.md created with the hold section. No latency measured. Coder Verify (dispatch_driver verify): pass, exit 0.
+- 2026-12-15 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```

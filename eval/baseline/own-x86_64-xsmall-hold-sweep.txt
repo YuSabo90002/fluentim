@@ -1,0 +1,4 @@
+hold 1 threshold_nats 2.7 strong_nats 1.39: wrong-commit rate 7.02%, hold rate 61.76%, keystrokes until flush mean 16.911, p50 14.000, p95 35.000, implicit flushes 955, source own-x86_64-xsmall-hold1.txt
+hold 2 threshold_nats 2.7 strong_nats 1.39: wrong-commit rate 7.24%, hold rate 67.91%, keystrokes until flush mean 25.565, p50 23.000, p95 43.000, implicit flushes 842, source own-x86_64-xsmall-hold2.txt
+hold 3 threshold_nats 2.7 strong_nats 1.39: wrong-commit rate 6.83%, hold rate 72.62%, keystrokes until flush mean 34.425, p50 32.000, p95 52.000, implicit flushes 732, source own-x86_64-xsmall.txt
+note: hold 3 is not re-measured; its row is copied from the committed M005 report own-x86_64-xsmall.txt (same args apart from --latency-passes 3)
