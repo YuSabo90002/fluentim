@@ -18,39 +18,39 @@ ev=$(nix build .#eval --no-link --print-out-paths)
 unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 ```
 
-aarch64 の品質の基準は、x86_64 の上で Nix の qemu-aarch64 のユーザーエミュレーションで動かします（遅延は測りません）。
-
-```sh
-nix run .#eval-aarch64 -- --subset reduced --latency-passes 0
-```
-
-`eval-aarch64` は `bin/fluentim-eval-aarch64` を持ち、同じオプション・同じデータ・同じ資産で動きます。報告の `emulation:` は `qemu-aarch64` になります。
+評価は x86_64-linux だけで動かします。M005 では別の ISA の品質もエミュレーションで確かめていましたが、その対象は M006 で外しました（コマンドも基準のファイルもありません）。
 
 進み具合は標準エラーにだけ出ます。標準出力は報告だけです。使い方の誤りは終了状態 2、実行時の誤りは 1 で、どちらも標準エラーに 1 行を出します。
 
 ## オプション
 
 ```text
-fluentim-eval [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--compare <file>]
+fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>]
 fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>] [--assets <dir>]
+fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>] [--assets <dir>]
 ```
 
 | オプション | 既定 | 意味 |
 |------------|------|------|
+| `--engine` | `zenz` | 評価する変換器。`zenz` は IME と同じ（sweet-engine の候補を自前のランタイムの zenz で採点）。`mitsume` は固定した mitsume-engine と mitsume-v1-nano（評価だけで使い、IME には入らない。下の「M006 の Mitsume と zenz の比べ」）。`mitsume` のとき `--kernel`・`--activations`・`--model`・`--strong-nats` は使い方の誤り（終了状態 2）で、`--threshold-nats` は文節の 1 位と 2 位の候補の点数の差（`gap`）の閾値。`zenz` の `args:` と報告は `--engine` を入れる前と同じ |
 | `--model` | `xsmall` | zenz のモデル。`small` は判定の閾値を測ったモデルではないので、報告に `(uncalibrated)` と付く |
 | `--subset` | `full` | 使うコーパスの部分（下の「部分集合」） |
 | `--seed` | `20261211` | `reduced` の選び方と UD GSD の分け方の種 |
 | `--threads` | `8` | 始めに、使ってよい CPU のうち先頭の n 個に CPU アフィニティを絞る。自前のランタイムの計算のスレッドの数にもなる |
 | `--latency-passes` | `3` | 遅延を測る回数。`0` で `== latency ==` の節を出さない |
-| `--kernel` | `auto` | 自前のランタイムの内積の計算の経路。`auto` は x86_64 で AVX2 があれば `avx2`、aarch64 では `neon`、ほかは `scalar`。`scalar` は基準のスカラーの経路。どれを選んでも点数のビットは同じ |
+| `--kernel` | `auto` | 自前のランタイムの内積の計算の経路。`auto` は AVX2 があれば `avx2`、なければ `scalar`。`scalar` は基準のスカラーの経路。どれを選んでも点数のビットは同じ |
 | `--activations` | `int8` | 自前のランタイムの、重みの行列に入る活性の形。`int8` は行の中の 8 個ずつの組ごとに量子化した int8 の活性と int32 の和（既定。注意の出力の射影だけは f32 の活性）、`f32` はすべての射影で f32 の活性（`int8` を入れる前の点数）。どちらかで点数のビットが変わる（下の「int8 化と再較正」）。採点器を選ぶものではない |
 | `--threshold-nats <x>` | IME の既定（`sweet_fcitx5::Settings::default()`、T005 から `2.7`） | 打鍵の再生と遅延の回の判定の閾値 `threshold_nats`。有限で 0 以上（config.txt のキーと同じ決まり）でなければ使い方の誤り（終了状態 2）。AJIMEE と Mozc の変換は閾値を使わないので、動くのは `== typing ==` の数と分布だけ |
 | `--strong-nats <y>` | IME の既定（今は `1.39`） | 同じく `strong_nats`。決まりは `--threshold-nats` と同じ |
+| `--hold <h>` | IME の既定（`sweet_fcitx5::Settings::default()` の `hold`、今は `3`） | 打鍵の再生と遅延の回の `hold`（先頭の文節を暗黙に確定するのに、その右に要る決まった入力の文節の数）。`1` から `4`（`fluentim_rule::check_hold`、config.txt のキーと同じ決まり）でなければ使い方の誤り（終了状態 2）。AJIMEE と Mozc の変換は 1 回の判定なので `hold` を使わず、動くのは `== typing ==` の数と分布だけ。IME の `hold` は変えない（M006 の hold の掃引のためのもの。下の「M006 の hold の掃引」） |
 | `--typing-split` | `test` | 打鍵の再生に使う UD GSD の分割。`dev` は除外しない dev の文を再生する（`corpus: ud-gsd dev, lines: <n>`）。AJIMEE と Mozc は変わらない。`dev` は `--subset full` とだけ使える（ほかは使い方の誤り、終了状態 2）。閾値を選び直すためのもの（下の「int8 化と再較正」） |
 | `--data` | ビルド時に埋めた `eval-data` のストアパス | 評価データのディレクトリ |
 | `--assets` | ビルド時に埋めた `.#fluentim` の `share/fluentim` | `system.dict` と `zenz-v3.1-{xsmall,small}/` |
+| `--mitsume-assets <dir>` | ビルド時に埋めた `.#mitsume-v1-nano` のストアパス（`fluentim_eval::mitsume::default_bundle_dir()`） | `--engine mitsume` の束（`config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors`）のディレクトリ。`args:` には入らない |
+| `--curves` | なし | 値をとらないフラグ。品質の節の後に `== curves ==` の節（切りはなしの確信度の risk-coverage 曲線）を足す（下の「M006 の切りはなしの確信度の曲線」）。どちらのエンジンでも、`--typing-split dev` とも使える。`args:` の最後に ` --curves` が付く。ほかの節は付けないときとバイト単位で同じ |
 | `--compare <file>` | なし | 前の報告と比べる（下の「基準との比べ方」） |
 | `--against <file>`・`--latency-against <file>`・`--report <file>` | なし | 3 つ一緒に使い、3 つの報告の出力の行を比べるだけ（何も実行せず、モデルも読まない。下の「`--against`」）。3 つのどれかが欠けるか、`--data`・`--assets` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
+| `--versus <file>`・`--report <file>` | なし | 2 つ一緒に使い、zenz の報告と Mitsume の報告の出力の行を指標ごとに比べるだけ（何も実行せず、モデルも読まない。下の「`--versus`」）。`--report` が欠けるか、`--data`・`--assets` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
 
 `--opt value` と `--opt=value` のどちらも使えます。同じオプションを 2 回書くと後のほうが効きます。`-h`・`--help` で使い方を出します。
 
@@ -68,7 +68,7 @@ fluentim-eval --against <quality baseline> --latency-against <latency baseline> 
 
 ## 報告の形
 
-UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`golden`・`latency` の順に並びます。`golden` は自前のランタイム（`runtime: own`）の報告にあり、M005 で消した sweet-zenz で記録した報告にはありません。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
+UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`golden`・`latency` の順に並びます。`--curves` のときは `distributions` の後に `curves` が入ります（`golden`、Mitsume では `mitsume` の前。比べる部分に入ります）。`golden` は自前のランタイム（`runtime: own`）の報告にあり、M005 で消した sweet-zenz で記録した報告にはありません。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
 
 数の形: 率は小数 2 桁の百分率（`12.34%`、整数の計算で四捨五入）、分布の要約は小数 3 桁、数は整数、遅延はミリ秒の小数 2 桁です。
 
@@ -81,13 +81,14 @@ UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`dat
 | `tool: fluentim-eval` | |
 | `commit: <rev>` | ビルド時に埋めた flake の rev（`self.rev`、なければ `self.dirtyRev`、なければ `unknown`） |
 | `machine: <CPU>` | `/proc/cpuinfo` の最初の `model name` |
-| `isa: x86_64\|aarch64` | |
-| `feature path: <経路>` | 読み込んだランタイムが選んだ経路（`Kernel::label()`）: `avx2`（x86_64 で AVX2 があり `--kernel auto`）、`neon`（aarch64 で `--kernel auto`）、`scalar`（`--kernel scalar`、または SIMD の経路がないとき）。sweet-zenz で記録した報告では、sweet-zenz が使った行列計算の経路（`avx2+fma` か `generic`） |
-| `emulation: none\|qemu-aarch64` | 環境変数 `FLUENTIM_EVAL_EMULATION`（ないときは `none`） |
+| `isa: x86_64` | コンパイルの対象の ISA。今は x86_64 だけ |
+| `feature path: <経路>` | 読み込んだランタイムが選んだ経路（`Kernel::label()`）: `avx2`（AVX2 があり `--kernel auto`）、`scalar`（`--kernel scalar`、または SIMD の経路がないとき）。sweet-zenz で記録した報告では、sweet-zenz が使った行列計算の経路（`avx2+fma` か `generic`） |
+| `emulation: none` | 環境変数 `FLUENTIM_EVAL_EMULATION`（ないときは `none`）。M006 でエミュレーションの実行を外したので、今はいつも `none`。header は比べないので、行は残しています |
 | `runtime: own` | 採点に使ったもの。`emulation:` のすぐ後で、今はいつも `own`。`runtime: sweet-zenz` の報告と、この行がない報告（M004 の基準）は、M005 で消した sweet-zenz で記録したもの |
 | `model: zenz-v3.1-xsmall` または `model: zenz-v3.1-small (uncalibrated)` | |
 | `seed: <u64>`・`subset: <名前>` | |
-| `args: <オプション>` | この実行を再現するオプション（`--data`・`--assets`・`--compare` を除き、決まった順に全部。`--kernel <auto\|scalar>` の後に ` --activations <int8\|f32>` が続く。閾値が `3.0 / 1.39` でないときは、その後に ` --threshold-nats <x> --strong-nats <y>`（Rust の `{:?}` の形、例えば `3.2`）が続き、`--typing-split dev` のときは最後に ` --typing-split dev` が付く。閾値が `3.0 / 1.39` のとき、分割が `test` のときは何も付かない。M004 の基準の `args:` には `--kernel` がなく、`auto` を意味する。`int8` を入れる前の自前のランタイムの報告の `args:` には `--activations` がなく、`f32` を意味する。sweet-zenz で記録した報告の `args:` にも `--activations` はない） |
+| `runtime: mitsume`・`model: mitsume-v1-nano` | `--engine mitsume` の報告。`feature path:` はそのときの ggml の CPU の機能を `+` でつないだもの（例 `avx+avx2+f16c+fma`）。`model:` の後に `mitsume engine: <40 桁の 16 進>`（mitsume-engine のコミット）、`mitsume model revision: <40 桁の 16 進>`（重みのリビジョン）、`mitsume backend: <エンジンの backend() の文字列>` が続き、そのあと `seed:`・`subset:`・`args:` |
+| `args: <オプション>` | この実行を再現するオプション（`--data`・`--assets`・`--compare` を除き、決まった順に全部。`--kernel <auto\|scalar>` の後に ` --activations <int8\|f32>` が続く。閾値が `3.0 / 1.39` でないときは、その後に ` --threshold-nats <x> --strong-nats <y>`（Rust の `{:?}` の形、例えば `3.2`）が続き、`hold` が `3` でないときは、閾値の部分の後（閾値の部分がなければ `--activations` の後）に ` --hold <h>` が続き、`--typing-split dev` のときは最後に ` --typing-split dev` が付く。閾値が `3.0 / 1.39` のとき、`hold` が `3` のとき、分割が `test` のときは何も付かない（だから `--hold` を入れる前の報告の `args:` は変わらない）。M004 の基準の `args:` には `--kernel` がなく、`auto` を意味する。`int8` を入れる前の自前のランタイムの報告の `args:` には `--activations` がなく、`f32` を意味する。sweet-zenz で記録した報告の `args:` にも `--activations` はない） |
 
 ### data
 
@@ -142,7 +143,16 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 - `score-dump hash: <16 桁の小文字の 16 進>`: 記録をすべて、呼んだ順に、次のバイト列にして、64 ビットの FNV-1a（offset basis `0xcbf29ce484222325`、prime `0x100000001b3`）をとったもの。1 件ごとに、族の 1 バイト（`Context` は 0、`Homophone` は 1）、プロンプトの UTF-8 のバイト数（u32 リトルエンディアン）とそのバイト、候補の数（u32 LE）、候補ごとに UTF-8 のバイト数（u32 LE）とそのバイト、そして `Scores` なら点数ごとの `f32::to_bits()`（u32 LE）、`TooLong` なら u32 の `0xFFFFFFFF` と `tokens`（u32 LE）。丸めた文字ではなく点数のビットそのものをとるので、どれか 1 つの点数の 1 ビットが変わってもハッシュは変わります。
 - `cold-prefill hash: <16 桁の小文字の 16 進>`: 同じ記録を同じ順に、別に読み込んだ自前の `Runtime`（同じ `--threads`・`--kernel`）で、呼び出しのたびに `clear_cache()` してから採点し直し（キャッシュなしの冷たい前処理）、その結果で同じように作ったハッシュ。`score-dump hash` と同じなら、打鍵の再生のように前の打鍵の接頭辞のキャッシュを使った採点（温かい）と、キャッシュなしの採点（冷たい）が同じビットを返したことになります。
 
-ランタイムは、スレッドの数・`--kernel`・ISA（x86_64 と aarch64）・キャッシュの状態によらず同じ点数のビットを返すように作ってあります（`crates/runtime/src/lib.rs`）。そのため、同じモデル・同じ部分集合・同じ種なら、`score-dump hash` は 2 回の実行でも、`--kernel scalar` と `auto` でも、`--threads 1` と `8` でも、x86_64 と qemu-aarch64 でも同じで、`cold-prefill hash` とも同じです。点数のビットは `crates/eval/tests/golden_bits.rs` が、決まったプロンプトの組をスカラーと SIMD の経路、1 と 8 スレッドで採点して確かめています。
+ランタイムは、スレッドの数・`--kernel`・キャッシュの状態によらず同じ点数のビットを返すように作ってあります（`crates/runtime/src/lib.rs`）。そのため、同じモデル・同じ部分集合・同じ種なら、`score-dump hash` は 2 回の実行でも、`--kernel scalar` と `auto` でも、`--threads 1` と `8` でも同じで、`cold-prefill hash` とも同じです（M005 では別の ISA をエミュレーションで動かしても同じでした。その対象は M006 で外しました）。点数のビットは `crates/eval/tests/golden_bits.rs` が、決まったプロンプトの組をスカラーと SIMD の経路、1 と 8 スレッドで採点して確かめています。
+
+### mitsume
+
+`--engine mitsume` の報告だけにあり、`== distributions ==`（`--curves` のときは `== curves ==`）の後、`== latency ==` の前に出ます。比べる部分に入ります。`== golden ==` はありません。`== typing ==` は zenz と同じ行で、`length-bound holds:` の行だけがありません。`== distributions ==` の `margin` は `gap`（1 位と 2 位の文節の候補の点数の差）です。
+
+- `convert calls: <n>`: 品質の回の Mitsume の変換の呼び出しの数。
+- `english.dat: not used`: 英語の表 `english.dat` は取得も使用もしない。
+- `quality threads: 1`: 品質の回は Mitsume を 1 スレッドで動かす（オーナーの判断「品質の回は 1 スレッドに固定 (推奨)」）。遅延の回は `--threads` のスレッドの数。
+- `result hash: <16 桁の小文字の 16 進>`: 品質の回の変換の結果のハッシュ。同じ `args:` の 2 回の実行で同じになる（`--compare` で確かめる）。
 
 ### score delta（消した節）
 
@@ -163,7 +173,7 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 nix run .#eval -- --compare baseline.txt
 ```
 
-`--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。実行し直せるのは `runtime: own` の行がある報告だけです。`runtime: own` がない報告（M004 の基準すべてと、ほかの sweet-zenz で記録した報告）は、消した sweet-zenz の採点器で記録したと標準エラーに 1 行を出して終了状態 1 です。`args:` に `--activations` がない報告（`int8` を入れる前の自前のランタイムの報告すべて）は `--activations f32` で実行し直します。`args:` に `--threshold-nats`・`--strong-nats` がない報告は、今の既定が何であっても `3.0 / 1.39` で、`--typing-split` がない報告は `test` の分割で実行し直します（T004 より前の報告すべて）。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
+`--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。実行し直せるのは `runtime: own` の行がある報告だけです。`runtime: own` がない報告（M004 の基準すべてと、ほかの sweet-zenz で記録した報告）は、消した sweet-zenz の採点器で記録したと標準エラーに 1 行を出して終了状態 1 です。`args:` に `--activations` がない報告（`int8` を入れる前の自前のランタイムの報告すべて）は `--activations f32` で実行し直します。`args:` に `--threshold-nats`・`--strong-nats` がない報告は、今の既定が何であっても `3.0 / 1.39` で、`--typing-split` がない報告は `test` の分割で実行し直します（T004 より前の報告すべて）。`args:` に `--hold` がない報告は、今のコマンドラインや既定が何であっても `hold` `3` で実行し直します（M006 の T002 より前の報告すべて）。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
 
 ## `--against`
 
@@ -185,11 +195,37 @@ verdict: not worse|worse
 
 `verdict: not worse` なら終了状態 0、`worse` なら 1 です。行が欠けている、または `model:`・`subset:` が報告どうしで違うときは、標準エラーに 1 行を出して終了状態 1 です。置き換えを入れるかどうかを決める、ずっと使うコマンドです（M006 でも使います）。
 
+## `--versus`
+
+```sh
+nix run .#eval -- --versus eval/baseline/own-x86_64-xsmall.txt --report eval/baseline/mitsume-v1-nano-x86_64.txt
+```
+
+`--versus <zenz の報告> --report <Mitsume の報告>` は、2 つの報告のファイルに出ている行を読んで指標ごとに比べるだけで、何も実行せず、モデルも読みません（M006 の比べのためのもの）。1 つ目は `runtime: own`（zenz）、2 つ目は `runtime: mitsume` で、`subset:`・`seed:`・打鍵の再生の分割（`corpus: ud-gsd <分割>,`）が同じで、どちらにも `== latency ==` の節がなければいけません。標準出力にちょうど次の行を出します（値はファイルに出ているとおり。`judgment p50`・`judgment p95`・`peak resident memory` は `== latency ==` の節から読みます）。
+
+```text
+== versus ==
+ajimee exact match: mitsume <v>% vs zenz <w>%: not worse: yes|no
+mozc oss accuracy: mitsume <v>% vs zenz <w>%: not worse: yes|no
+mozc regression accuracy: mitsume <v>% vs zenz <w>%: not worse: yes|no
+mozc accuracy: mitsume <v>% vs zenz <w>%: not worse: yes|no
+wrong-commit rate: mitsume <v>% vs zenz <w>%: not worse: yes|no
+hold rate: mitsume <v>% vs zenz <w>%: not worse: yes|no
+keystrokes until flush mean: mitsume <v> vs zenz <w>: not worse: yes|no
+judgment p50: mitsume <v> ms vs zenz <w> ms: not worse: yes|no
+judgment p95: mitsume <v> ms vs zenz <w> ms: not worse: yes|no
+peak resident memory: mitsume <v> MiB vs zenz <w> MiB: not worse: yes|no
+mitsume-v1-nano not worse on every metric: yes|no
+source: measured by fluentim-eval (<zenz の報告の args>) vs (<Mitsume の報告の args>)
+```
+
+「悪くない」（INTENT E4、オーナーの判断「許容幅 0、数字をそのまま記録 (推奨)」）は、出ている値（百分率は小数 2 桁、打鍵の数は 3 桁、遅延はミリ秒の 2 桁、メモリは MiB の整数）をそのまま比べ、許容幅を置きません。AJIMEE と Mozc の百分率は `>=`、ほかは `<=` で、等しいときは「悪くない」です。判定は M008 の判断の材料で、何も切り替えません。そのため、判定が `no` でも終了状態は 0 です。行が欠けている、`runtime:` が違う、`subset:`・`seed:`・分割が報告どうしで違うときは、標準エラーに 1 行を出して終了状態 1 です。
+
 ## 基準（baseline）
 
 `eval/baseline/` の報告は、どれもコマンドの標準出力をそのまま保存したもので、手で直していません。採点器で 2 つに分かれます。
 
-- **sweet-zenz の記録**（M005 で消した旧採点器で測ったもの。`runtime:` の行がないか `runtime: sweet-zenz`）: `x86_64-xsmall.txt`・`x86_64-small.txt`・`x86_64-xsmall-reduced.txt`・`aarch64-xsmall-reduced-qemu.txt`・`x86_64-xsmall-remeasured.txt`・`x86_64-xsmall-dev.txt`。もう実行し直せないので `--compare` は終了状態 1 で断りますが、`--against` の品質と遅延の基準としては読めます。`own-xsmall-score-delta.txt` も、消した `--score-delta` で作った記録です（`runtime: own` ですが `args:` の `--score-delta` が今は知らないオプションなので、`--compare` はできません）。
+- **sweet-zenz の記録**（M005 で消した旧採点器で測ったもの。`runtime:` の行がないか `runtime: sweet-zenz`）: `x86_64-xsmall.txt`・`x86_64-small.txt`・`x86_64-xsmall-reduced.txt`・`x86_64-xsmall-remeasured.txt`・`x86_64-xsmall-dev.txt`。もう実行し直せないので `--compare` は終了状態 1 で断りますが、`--against` の品質と遅延の基準としては読めます。`own-xsmall-score-delta.txt` も、消した `--score-delta` で作った記録です（`runtime: own` ですが `args:` の `--score-delta` が今は知らないオプションなので、`--compare` はできません）。
 - **自前のランタイムの基準**（`runtime: own`）: `own-` で始まるほかのファイル。`--compare` で実行し直して比べられます。
 
 下の M004 の節は、当時のエンジン（main 2562180 の系統で、エンジンに手を入れていないもの）を測った sweet-zenz の記録です。
@@ -198,50 +234,42 @@ verdict: not worse|worse
 |----------|------|
 | `eval/baseline/x86_64-xsmall.txt` | x86_64・xsmall・`full`。品質と遅延（3 回、8 スレッド） |
 | `eval/baseline/x86_64-small.txt` | x86_64・small・`full`。品質と遅延（3 回、8 スレッド）。small は判定の閾値を測ったモデルではないので、`model: zenz-v3.1-small (uncalibrated)`（未較正）です |
-| `eval/baseline/x86_64-xsmall-reduced.txt` | x86_64・xsmall・`reduced`。品質だけ（aarch64 と直接比べるため） |
-| `eval/baseline/aarch64-xsmall-reduced-qemu.txt` | aarch64・xsmall・`reduced`。Nix の qemu-aarch64 のユーザーエミュレーションで動かしたもので、品質だけ（`emulation: qemu-aarch64`、遅延の節なし）。エミュレーションなので遅延は測りません |
+| `eval/baseline/x86_64-xsmall-reduced.txt` | x86_64・xsmall・`reduced`。品質だけ（当時は別の ISA のエミュレーションの記録と比べるため。その記録は M006 で消しました） |
 
 測った環境: リポジトリのコミット `17a6e12`（wave 2 を入れた HEAD。報告の `commit:` は作業ツリーに `.project/` の変更があったため `17a6e12f39b3b6f2580d02b694e60377279fd7cb-dirty`。エンジンとコマンドのコードはこのコミットのまま）、機械は AMD Ryzen 7 9800X3D 8-Core Processor（x86_64、AVX2+FMA、`feature path: avx2+fma`）。通信を切って（`unshare -rn`）次のとおり動かしました。
 
 ```sh
 ev=$(nix build .#eval --no-link --print-out-paths)
-a=$(nix build .#eval-aarch64 --no-link --print-out-paths)
 unshare -rn "$ev/bin/fluentim-eval" --model xsmall --subset full > eval/baseline/x86_64-xsmall.txt
 unshare -rn "$ev/bin/fluentim-eval" --model small --subset full > eval/baseline/x86_64-small.txt
 unshare -rn "$ev/bin/fluentim-eval" --model xsmall --subset reduced --latency-passes 0 > eval/baseline/x86_64-xsmall-reduced.txt
-unshare -rn "$a/bin/fluentim-eval-aarch64" --model xsmall --subset reduced --latency-passes 0 > eval/baseline/aarch64-xsmall-reduced-qemu.txt
 ```
 
 注意:
 
 - 遅延（`== latency ==`）は x86_64 のこの機械だけのもので、回の数（`passes:`）とスレッド（`threads:`・`cpus:`）と一緒に記録しています。遅延と常駐メモリは実行ごとに違ってよく、比べる部分に入りません。遅延の p95 を比べるのは、同じ機械・同じコーパス・同じスレッドどうしだけです。
-- aarch64 は qemu のエミュレーションなので、品質の数だけを基準にします。`full` の再生はエミュレーションでは遅すぎるので、決まった `reduced`（種 `20261211`）を使い、同じ部分集合を x86_64 でも測っています（`== data ==` の節は同じです）。
-- aarch64 の報告の `machine:` は qemu が見せる CPU（`ARMv8 Processor rev 0 (v8l)`）で、`feature path:` は `generic` です。測った時点で、x86_64 の `reduced` と aarch64 の `reduced` の違いは `== distributions ==` の `margin:` の p10 の 1 行（`0.656` と `0.657`）だけでした。浮動小数点の計算の経路の違いによるもので、ISA ごとに基準を持つのはこのためです。
+- `reduced`（種 `20261211`）の記録は、M005 で別の ISA をエミュレーションで動かしたとき（`full` の再生は遅すぎました）に同じ部分集合で比べるためのものでした。その ISA は M006 で外し、その記録も消しました。
 - AJIMEE-Bench と zenz の学習データはどちらも Wikipedia を使っているので、AJIMEE の数は実行どうしを比べるためのもので、絶対の精度ではありません。
 
 これらは sweet-zenz の記録なので、M005 で sweet-zenz を消した後は `--compare` で実行し直せません（終了状態 1）。品質と遅延を比べるときは、下の「切り替えの判定」のように `--against` の基準として使います。
 
 ### 自前のランタイムの基準
 
-M005 で、自前のランタイムの `reduced` の報告を足しました（記録したときはまだ旧採点器があり、`--runtime own` を付けて動かしました。今はこのオプションはありません）。どちらもコマンドの標準出力をそのまま保存したもので、手で直していません。遅延の回はなく（`--latency-passes 0`）、品質と `== golden ==` だけです。
+M005 で、自前のランタイムの `reduced` の報告を足しました（記録したときはまだ旧採点器があり、`--runtime own` を付けて動かしました。今はこのオプションはありません）。コマンドの標準出力をそのまま保存したもので、手で直していません。遅延の回はなく（`--latency-passes 0`）、品質と `== golden ==` だけです（M005 では別の ISA のエミュレーションの報告もありましたが、M006 で外しました）。
 
 | ファイル | 中身 |
 |----------|------|
 | `eval/baseline/own-x86_64-xsmall-reduced.txt` | 自前のランタイム・x86_64・xsmall・`reduced`（`--subset reduced --latency-passes 0`、`feature path: avx2`。`args:` に `--activations` がないので `f32`） |
-| `eval/baseline/own-aarch64-xsmall-reduced-qemu.txt` | 自前のランタイム・aarch64・xsmall・`reduced`。`.#eval-aarch64` を qemu-aarch64 で動かしたもの（`--subset reduced --latency-passes 0`、`feature path: neon`、`emulation: qemu-aarch64`）。`score-dump hash` は x86_64 の `reduced` と同じです（自前のランタイムには ISA をまたいで同じ点数を求めます。旧採点器は ISA ごとの基準のまま） |
 
 ```sh
 ev=$(nix build .#eval --no-link --print-out-paths)
-a=$(nix build .#eval-aarch64 --no-link --print-out-paths)
 unshare -rn "$ev/bin/fluentim-eval" --subset reduced --latency-passes 0 --activations f32 --threshold-nats 3.0 --strong-nats 1.39 > eval/baseline/own-x86_64-xsmall-reduced.txt
-unshare -rn "$a/bin/fluentim-eval-aarch64" --subset reduced --latency-passes 0 --activations f32 --threshold-nats 3.0 --strong-nats 1.39 > eval/baseline/own-aarch64-xsmall-reduced-qemu.txt
 ```
 
 今の既定は int8 と `2.7 / 1.39` なので、上のとおり f32 と `3.0 / 1.39` を付けると同じ比べる部分になります（新しく作ると `args:` に ` --activations f32` が入ります）。自前のランタイムの報告と比べるときは `--compare` を使います。
 
 ```sh
 unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/own-x86_64-xsmall-reduced.txt
-unshare -rn "$a/bin/fluentim-eval-aarch64" --compare eval/baseline/own-aarch64-xsmall-reduced-qemu.txt
 ```
 
 M005 の途中で、自前のランタイムを点数を 1 ビットも変えずに速くしました（`score-dump hash` は `reduced` で `bfceb4f8fd0daa2f`、`smoke` で `1fcb198368c457a5` のまま）。AVX2 の経路で行と列のタイルをまとめて計算し、各出力の足し算の順は基準のスカラーの経路と同じにしています。NEON の内積のコードは変えていません。そのあと活性を int8 にし（`--activations int8`、既定。下の「int8 化と再較正」）、判定の閾値を `2.7 / 1.39` に選び直しました。
@@ -253,12 +281,10 @@ M005 の途中で、自前のランタイムを点数を 1 ビットも変えず
 | ファイル | 中身 |
 |----------|------|
 | `eval/baseline/own-x86_64-xsmall-smoke-f32.txt` | f32 の記録。速くした後のコードの自前のランタイム・x86_64・`smoke`（`--subset smoke --latency-passes 0`、`3.0 / 1.39`。`args:` に `--activations` がないので `f32`）。`score-dump hash: 1fcb198368c457a5` |
-| `eval/baseline/own-aarch64-xsmall-smoke-qemu-f32.txt` | f32 の記録。同じものを `.#eval-aarch64` で qemu-aarch64 で動かしたもの（`feature path: neon`、`emulation: qemu-aarch64`）。`score-dump hash` は x86_64 と同じ `1fcb198368c457a5` |
 | `eval/baseline/own-x86_64-xsmall-f32.txt` | f32 の記録。自前のランタイム（f32）・`full`・`--threads 8 --latency-passes 3`。2026-12-13、持ち主が Windows の VM とほかの重い作業を止めた静かな機械で測った、別に測った f32 の段の遅延（`judgment p95: 96.09 ms`。sweet-zenz より高いので int8 を入れました） |
 | `eval/baseline/x86_64-xsmall-remeasured.txt` | sweet-zenz の記録。sweet-zenz の遅延の測り直し（記録したときは `--runtime sweet-zenz --subset full --threads 8 --latency-passes 3`）。2026-12-12、同じ静かな条件（持ち主が Windows の VM とほかの重い作業を止めた、同じ機械、8 スレッド、3 回）。`judgment p95: 66.80 ms`。比べる部分は `eval/baseline/x86_64-xsmall.txt` と同じです。int8 の遅延と比べるときもこの値を使い、sweet-zenz の遅延はもう測り直しません |
 | `eval/baseline/own-x86_64-xsmall-reduced-int8.txt` | int8 の基準。自前のランタイム・x86_64・`reduced`（`--subset reduced --latency-passes 0 --threshold-nats 2.7 --strong-nats 1.39`、`feature path: avx2`）。`score-dump hash: 4c396d84eb45a662`（`cold-prefill hash` と同じ。`--kernel auto`・`scalar` と `--threads 1`・`8` のどれでも同じ。f32 の `bfceb4f8fd0daa2f` とは違う） |
 | `eval/baseline/own-x86_64-xsmall-smoke.txt` | int8 の基準。自前のランタイム・x86_64・`smoke`（`--subset smoke --latency-passes 0 --threshold-nats 2.7 --strong-nats 1.39`）。`score-dump hash: d5cbd696b3cc708f` |
-| `eval/baseline/own-aarch64-xsmall-smoke-qemu.txt` | int8 の基準。同じものを `.#eval-aarch64` で qemu-aarch64 で動かしたもの（`feature path: neon`、`emulation: qemu-aarch64`）。`score-dump hash` は x86_64 の `smoke` と同じ `d5cbd696b3cc708f` です |
 | `eval/baseline/own-x86_64-xsmall-test-sweep.txt` | 閾値の細かい格子をテストの分割で試した記録（1 回の実行に 1 行、最後に `chosen: threshold_nats 2.7 strong_nats 1.39 (selected on the test split)`）。下の「int8 化と再較正」 |
 | `eval/baseline/x86_64-xsmall-dev.txt` | sweet-zenz の記録。参考の記録（うまくいかなかった dev での選び直し）。sweet-zenz の dev の分割の報告（記録したときは `--runtime sweet-zenz --subset full --typing-split dev --latency-passes 0`） |
 | `eval/baseline/own-x86_64-xsmall-dev.txt` | 参考の記録。dev で選んだ点（`2.5 / 1.39`）の自前の int8 の dev の報告 |
@@ -267,15 +293,13 @@ M005 の途中で、自前のランタイムを点数を 1 ビットも変えず
 | `eval/baseline/own-xsmall-score-delta.txt` | 記録（消した `--score-delta` の出力。`--compare` できない）。旧採点器との点数の差。自前のランタイム（int8）・x86_64・xsmall・`full`（記録したときは `--runtime own --score-delta --subset full --latency-passes 0`、切り替えの後の既定の閾値 `2.7 / 1.39`）。比べる部分は `== score delta ==` を除いて `eval/baseline/own-x86_64-xsmall.txt` と同じ（`score-dump hash: 9f1421d1cce4bf95`）。下の「切り替えの判定」 |
 | `eval/baseline/own-x86_64-small.txt` | 自前のランタイム（int8）・x86_64・small・`full`（`--model small --subset full --latency-passes 0`）。閾値は xsmall で選んだものなので `model: zenz-v3.1-small (uncalibrated)` |
 
-`smoke`（打鍵の再生 10 文、AJIMEE 5 項目、Mozc 10 行。採点の呼び出しは 763 回）は、qemu で `reduced`（2160 回）を動かすより短い時間で、共通のコードが NEON の経路でも同じビットを出すことを確かめるためのものです。
+`smoke`（打鍵の再生 10 文、AJIMEE 5 項目、Mozc 10 行。採点の呼び出しは 763 回）は、`reduced`（2160 回）より短い時間で同じビットを確かめるための小さな部分集合です。M005 では、別の ISA をエミュレーションで動かしても同じビットが出ることを確かめるのに使いました（その ISA は M006 で外しました）。
 
 ```sh
 ev=$(nix build .#eval --no-link --print-out-paths)
-a=$(nix build .#eval-aarch64 --no-link --print-out-paths)
 t="--threshold-nats 2.7 --strong-nats 1.39"
 unshare -rn "$ev/bin/fluentim-eval" --subset reduced --latency-passes 0 $t > eval/baseline/own-x86_64-xsmall-reduced-int8.txt
 unshare -rn "$ev/bin/fluentim-eval" --subset smoke --latency-passes 0 $t > eval/baseline/own-x86_64-xsmall-smoke.txt
-unshare -rn "$a/bin/fluentim-eval-aarch64" --subset smoke --latency-passes 0 $t > eval/baseline/own-aarch64-xsmall-smoke-qemu.txt
 unshare -rn "$ev/bin/fluentim-eval" --subset full --threads 8 --latency-passes 3 $t > eval/baseline/own-x86_64-xsmall.txt
 ```
 
@@ -357,6 +381,91 @@ dev での選び直し: sweet-zenz の dev の基準は 6.13 % / 70.27 % / 36.22
 
 決めたこと: **`2.7 / 1.39` に選び直し、T005 で切り替える（re-fit to 2.7 / 1.39, switched in by T005）。** この作業では IME の既定の閾値（`sweet_fcitx5::Settings::default()`）、判定の統計、呼び出しの順は変えていません。選んだ値は `eval/baseline/own-x86_64-xsmall.txt` の `args:` が持ち、T005 が採点器の切り替えと一緒に IME の既定をこの値にします。
 
+## M006 の hold の掃引
+
+M006 の T002 で、暗黙確定の決まった規則 `hold` がどれだけ流れ方を決めているかを測りました。今の変換器（zenz-v3.1-xsmall、自前のランタイム int8）・IME の既定の閾値 `2.7 / 1.39`・`full`・UD GSD のテストの分割で、`hold` を 1・2・3 にしました。遅延は測っていません（`--latency-passes 0`）。IME の `hold` は `3` のまま変えていません。結果と読み方は `docs/m006-mitsume.md` の「hold」の節です。
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/own-x86_64-xsmall-hold1.txt` | 自前のランタイム（int8）・x86_64・xsmall・`full`（`--subset full --latency-passes 0 --hold 1`、`args:` の最後は ` --threshold-nats 2.7 --strong-nats 1.39 --hold 1`）。標準出力をそのまま保存したもの |
+| `eval/baseline/own-x86_64-xsmall-hold2.txt` | 同じく `--hold 2`（`args:` の最後は ` --threshold-nats 2.7 --strong-nats 1.39 --hold 2`） |
+| `eval/baseline/own-x86_64-xsmall-hold-sweep.txt` | 1 つの `hold` に 1 行（`hold <h> threshold_nats 2.7 strong_nats 1.39: wrong-commit rate …, hold rate …, keystrokes until flush mean …, p50 …, p95 …, implicit flushes …, source <報告のファイル>`）。数は報告に出たとおりに写したもの。`hold 3` の行は測り直さず、M005 の `eval/baseline/own-x86_64-xsmall.txt`（遅延の回の数のほかは同じ args）の品質の部分から写しました（持ち主の訂正「zenz は記録を流用、測り直しは最小限で」）。zenz の経路は変わっていないので、`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` は `compare: identical` のままです |
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --subset full --latency-passes 0 --hold 1 > eval/baseline/own-x86_64-xsmall-hold1.txt
+unshare -rn "$ev/bin/fluentim-eval" --subset full --latency-passes 0 --hold 2 > eval/baseline/own-x86_64-xsmall-hold2.txt
+```
+
+## M006 の切りはなしの確信度の曲線（`--curves`）
+
+M006 の T005 で、切りはなしの確信度の試作を打鍵の再生で比べるために足しました。結果と読み方は `docs/m006-mitsume.md` の「動作点」と「確信度の曲線」の節です。
+
+`--curves` を付けると、品質の節の後（`== distributions ==` の後、zenz では `== golden ==`、Mitsume では `== mitsume ==` の前）に `== curves ==` の節が出ます。確信度ごと、閾値の格子の点ごとに 1 行で、打鍵の再生だけを、その実行の `InputConfig` の `threshold_nats` だけを格子の値にして再生した結果です（AJIMEE と Mozc は使いません）。
+
+```text
+<確信度> <閾値>: hold rate <x>%, wrong-commit rate <y>%, keystrokes until flush mean <m>, implicit flushes <n>
+marginal <閾値>: hold rate <x>%, wrong-commit rate <y>%, keystrokes until flush mean <m>, implicit flushes <n>, unmatched <u>/<s>
+```
+
+- 確信度: zenz は `margin`（今の余裕、nats）。Mitsume は `gap`（文節の 1 位と 2 位の候補の点数の差。`--engine mitsume` の `SegmentView.margin` と同じ）のあと `marginal`（下の決まり）。
+- 閾値は格子の昇順で、`args:` の閾値と同じく `{:?}` の形（`2.7`、`0.0`）。率・打鍵の数の形と定義は `== typing ==` と同じ。
+- 格子はコードに固定（`crates/eval/src/cutoff.rs`）: `margin` は `0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 2.7, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0`（IME の `2.7` を含む）、`gap` は `0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.7, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0`（0 と選んだ動作点を含む。dev でも test でも同じ格子）、`marginal` は `0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99, 1.0`（どれも 0 より大きく 1 以下なので、確信度 0 の文節はいつも保留）。
+- `unmatched <u>/<s>`: その点の再生で判定した文節の数 `s` のうち、合う DAG の辺がなかった文節の数 `u`。
+
+**周辺確率の合わせ方（`marginal`）。** Mitsume の変換の 1 位の候補の文節ごとに、枝刈りした DAG の辺のうち、始まり・終わり・表記が文節と同じ最初の辺（DAG の並びの順）の `attn_marginal` を確信度にします（`fluentim_eval::cutoff::match_marginals`）。始まりと終わりは読みの Unicode のスカラー値（Rust の `char`）の番号で比べ、バイトの位置では比べません。合う辺がない文節の確信度は 0 で（いつも保留）、`unmatched` に数えます。`--engine mitsume` の判定の写し方（バイトの範囲、候補、`agree` など）は `margin` に入れる値のほかは変えません。
+
+**推論の使い回し。** 曲線の点ごとに打鍵の再生を最初からやり直すと、推論の回数が点の数だけ増えます。そこで 1 回の実行の中で、格子の点どうしと、同じエンジンの確信度どうし（Mitsume の `gap` と `marginal`）で推論の結果を使い回します。
+
+- 再生は 1 行ずつです。打鍵の 1 行を、そのエンジンのすべての（確信度、格子の点）について、毎回新しい `InputMachine` で再生し、点ごとの合計を行の順に足します。1 行を終えるたびに使い回しの表を空にします。表に入るのは、多くて 1 行ぶんの（すべての点とすべての確信度を合わせた）違う呼び出しだけです。
+- 鍵は呼び出しの入力のすべてです。zenz は判定の呼び出し（`fluentim_eval::cutoff::JudgeCache`）で、呼び方（`judge`・`judge_spelled`・`draft`）、確定した左の文（`left_context`）、読み、`fixed`、`right_context`、`detect`、`cut`、英語の綴り（`spellings`）。Mitsume は確信度へ写す手前の変換の呼び出し（`fluentim_eval::cutoff::ConvertCache`）で、`(context, reading, k)`。鍵は全体を等しいかで比べ、ハッシュだけでは比べません。どれか 1 つでも違う呼び出し（たとえば別の点で別のところが確定した後の呼び出し）は表に当たらず、実際に推論します。Mitsume は変換の結果をそのまま持ち、点ごと・確信度ごとに毎回 `SegmentView` へ写すので、`gap` と `marginal` は 1 組の変換の呼び出しを分け合います。
+- どの点の数も、その点だけを最初から再生したときとビット単位で同じです（`crates/eval/tests/cutoff_curves.rs` が、使い回すときと使い回さないときで点の行と合計が同じことを確かめます）。報告では、実行の閾値の行（Mitsume は `gap <x>`、zenz は `margin 2.7`）が、同じ報告の `== typing ==`（使い回しのない主の回）の `hold rate:`・`wrong-commit rate:` と同じになります。
+- 実際の推論の数と使い回した数は標準エラーにだけ出ます（`fluentim-eval: curves: <n> inference calls, <h> reused`）。標準出力には出ません。
+- 主の回（品質の節）は `--curves` がないときとまったく同じに、使い回しのない判定で動きます。zenz は曲線の前に採点の記録を取り出して止めるので `== golden ==` は主の回だけのもの、Mitsume の `== mitsume ==` の `convert calls`・`result hash` も曲線の前に取るので主の回だけのものです。`== distributions ==` も主の回だけです。
+- 遅延の回は、使い回しの層を通りません。回ごとにエンジンを新しく読み直し、そのまま `latency::pass` に渡すので、遅延は実際の推論の時間です。曲線の報告は `--latency-passes 0` で記録し、常駐メモリは測る節（`== latency ==`）にだけ出ます。
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/own-x86_64-xsmall-dev-m006.txt` | zenz（自前のランタイム int8）・`full`・UD GSD dev・IME の既定 `2.7 / 1.39`（`--subset full --typing-split dev --latency-passes 0`）。Mitsume の動作点を選ぶための zenz の dev の保留率 |
+| `eval/baseline/mitsume-v1-nano-dev-curves.txt` | Mitsume・`full`・dev・`--curves`（`--engine mitsume --subset full --typing-split dev --latency-passes 0 --curves`）。`gap` の行が dev の掃引 |
+| `eval/baseline/mitsume-v1-nano-dev-sweep.txt` | 1 行目が zenz の dev の基準、続いて `gap` の格子の点ごとに 1 行（`threshold-nats <x>: wrong-commit rate …, hold rate …, keystrokes until flush mean …, feasible: yes\|no`。数は dev の曲線の `gap <x>:` の行から写したもの）、最後に `chosen:` の行 |
+| `eval/baseline/mitsume-v1-nano-dev.txt` | 選んだ閾値での Mitsume の dev の報告（`--curves` なし）。`wrong-commit rate:`・`hold rate:` は dev の曲線の `gap <x>:` の行と同じ |
+| `eval/baseline/mitsume-v1-nano-curves.txt` | Mitsume・`full`・test・選んだ閾値・`--curves`・遅延なし |
+| `eval/baseline/own-x86_64-xsmall-curves.txt` | zenz・`full`・test・IME の既定・`--curves`・遅延なし |
+| `eval/baseline/mitsume-v1-nano-curves-reduced.txt` | Mitsume・`reduced`・選んだ閾値・`--curves`・遅延なし。`--compare` で速く確かめるためのもの |
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --subset full --typing-split dev --latency-passes 0 > eval/baseline/own-x86_64-xsmall-dev-m006.txt
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --subset full --typing-split dev --latency-passes 0 --curves > eval/baseline/mitsume-v1-nano-dev-curves.txt
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --subset full --typing-split dev --latency-passes 0 --threshold-nats <x> > eval/baseline/mitsume-v1-nano-dev.txt
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --subset full --latency-passes 0 --threshold-nats <x> --curves > eval/baseline/mitsume-v1-nano-curves.txt
+unshare -rn "$ev/bin/fluentim-eval" --subset full --latency-passes 0 --curves > eval/baseline/own-x86_64-xsmall-curves.txt
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --subset reduced --latency-passes 0 --threshold-nats <x> --curves > eval/baseline/mitsume-v1-nano-curves-reduced.txt
+```
+
+`<x>` は `eval/baseline/mitsume-v1-nano-dev-sweep.txt` の `chosen:` の閾値です。
+
+## M006 の Mitsume と zenz の比べ
+
+M006 の T006 で、mitsume-v1-nano と zenz-v3.1-xsmall を同じ機械・同じ条件で比べました。結果と読み方は `docs/m006-mitsume.md` の「Mitsume と zenz の比べ」の節です。
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/mitsume-v1-nano-x86_64.txt` | Mitsume・`full`・UD GSD test・`--threshold-nats` は `eval/baseline/mitsume-v1-nano-dev-sweep.txt` の `chosen:` の値・品質の回は 1 スレッド（`quality threads: 1`）・遅延は 8 スレッドで 3 回（`--engine mitsume --subset full --threads 8 --latency-passes 3 --threshold-nats <x>`）。オーナーが静かだと確かめた機械で測り、標準出力をそのまま保存したもの |
+| `eval/baseline/mitsume-v1-nano-versus.txt` | `--versus eval/baseline/own-x86_64-xsmall.txt --report eval/baseline/mitsume-v1-nano-x86_64.txt` の標準出力をそのまま保存したもの |
+
+zenz の側は測り直さず、M005 の `eval/baseline/own-x86_64-xsmall.txt`（zenz-v3.1-xsmall、自前のランタイム int8、`full`、test、IME の既定 `2.7 / 1.39`、`hold 3`、8 スレッドで 3 回の遅延、同じ機械で静かなときに測ったもの）をそのまま使います（持ち主の訂正「zenz は記録を流用、測り直しは最小限で」）。zenz の経路は M006 で変わっておらず、`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` は `compare: identical` のままです。そのため 2 つのエンジンの遅延は、同じ機械の別の日の回で測ったものです。
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --subset full --threads 8 --latency-passes 3 --threshold-nats <x> > eval/baseline/mitsume-v1-nano-x86_64.txt
+"$ev/bin/fluentim-eval" --versus eval/baseline/own-x86_64-xsmall.txt --report eval/baseline/mitsume-v1-nano-x86_64.txt > eval/baseline/mitsume-v1-nano-versus.txt
+unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/mitsume-v1-nano-x86_64.txt
+```
+
+`<x>` は `chosen:` の閾値（`2.0`）です。遅延はオーナーが機械が静か（Windows の VM などの重い作業を止めた）と確かめてから測ります。
+
 ## 切り替えの判定
 
 M005 の T005 で、自前のランタイムを既定にしました（IME と評価コマンドの既定）。同じ変更で、IME の既定の閾値（`sweet_fcitx5::Settings::default()`）を、`eval/baseline/own-x86_64-xsmall.txt` の `args:` が持つ再較正の値 `2.7 / 1.39` にしました（評価コマンドの既定の閾値もこれに従います）。config.txt の key と `fluentim_rule::RuleConfig::default()` は変えていません。そのあと T006 で、旧採点器 sweet-zenz（`crates/zenz`）と `sweet-cli`（`crates/cli`）、それを選ぶ評価の `--runtime`・`--score-delta` と IME の環境変数を消しました。今の採点器は自前のランタイムだけです。
@@ -396,5 +505,21 @@ abs delta: p50 0.038, p95 0.156, max 5.257
 | ITA コーパス | <https://github.com/mmorise/ita-corpus>（`*_transcript_ruby_utf8.txt`、`LICENCE.txt`） | `994844bcac6925c900fd4ab45beab11b0b9ea7bd` | Unlicense | 打鍵の生成器の確かめ（`smoke` の再生） |
 
 リポジトリに入れている評価のファイルは `eval/ud-gsd-reading-sample.tsv` だけです。UD Japanese GSD の test の 50 文の `sent_id` と本文に、読みを足した標本です。ファイルの先頭の `#` の行のとおり、確かめた読み（`checked`）は、GSD Path のコーダーのエージェント `build_t001`（Claude）が 2026-12-11 に本文だけから書いたもの（作り直しの読み `rebuilt` を写していない）で、リポジトリの持ち主が出荷の前に行を抜き取って確かめます。人がすべての行を手で確かめたものではありません。先頭の `#` の行には、ほかに出典（URL とコミット）、ライセンス（CC BY-SA 4.0）、加えた変更、選び方も書いています。このファイルは CC BY-SA 4.0 で配布します。
+
+### Mitsume（評価だけ）
+
+`--engine mitsume` の部品は `nix/mitsume.nix` が、コミットとハッシュを固定して取得します（エンジンは `fetchgit`、重みはファイルごとの `fetchurl`）。どれも評価のコマンド（`.#eval`）の中だけで使い、IME・C ABI・インストールするパッケージには入りません（`.#fluentim` には入らない）。
+
+| 部品 | 出典 | 固定したもの | ライセンス |
+|------|------|--------------|------------|
+| mitsume-engine | <https://github.com/sizumita/mitsume-engine> | コミット `2eb502377e1b4fcb04fdd3fa20f801dca2b86772` | Apache-2.0 |
+| エンジンに組み込まれた Mozc の表 `single_kanji.tsv` | mitsume-engine の中 | 同じコミット | BSD-3-Clause（Mozc） |
+| エンジンに組み込まれた Unicode の表 `signs.tsv`・`emoji_versions.tsv` | mitsume-engine の中 | 同じコミット | Unicode License v3 |
+| ggml | <https://github.com/ggml-org/ggml>（mitsume-engine の `third_party/ggml` のサブモジュール） | コミット `4b326040f9303c302abf1ab9703261be2286b167` | MIT |
+| mitsume-v1-nano の重み（`config.json`・`vocab.json`・`model.safetensors`） | <https://huggingface.co/sizumita/mitsume-v1-nano> | リビジョン `439969321d08f1a198bb0ce77cb933d98b35bd3f`、ファイルごとの SHA-256 | Apache-2.0 |
+| `lexicon.dict` | 同じリビジョン。中身は Mozc OSS の辞書と SudachiDict（Apache-2.0）から | 同じ | Mozc OSS の辞書の条件と Apache-2.0 |
+| `english.dat` | 出典の記載がない | 取得も使用もしない（`english.dat: not used`） | — |
+
+重みは F16 のまま（固定したコミットの既定）で動かします。Mitsume の作者は、学習データから AJIMEE-Bench の項目を正解表記の 12 文字の一致で除いたと書いています（作者の記載。fluentim は確かめていません）。
 
 評価のコード（`crates/eval`）は fluentim が書いたもので、sweet-ime・sweet-cli から写していません。ライセンスは fluentim と同じ MIT です。

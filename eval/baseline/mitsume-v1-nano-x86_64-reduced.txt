@@ -1,14 +1,18 @@
 == header ==
 tool: fluentim-eval
-commit: 17a6e12f39b3b6f2580d02b694e60377279fd7cb-dirty
-machine: ARMv8 Processor rev 0 (v8l)
-isa: aarch64
-feature path: generic
-emulation: qemu-aarch64
-model: zenz-v3.1-xsmall
+commit: 096780ae8eb93b7e14118ef0bb16f411ec29c554-dirty
+machine: AMD Ryzen 7 9800X3D 8-Core Processor
+isa: x86_64
+feature path: avx+avx2+f16c+fma
+emulation: none
+runtime: mitsume
+model: mitsume-v1-nano
+mitsume engine: 2eb502377e1b4fcb04fdd3fa20f801dca2b86772
+mitsume model revision: 439969321d08f1a198bb0ce77cb933d98b35bd3f
+mitsume backend: pruner(ggml-cpu(1t)+direct(avx2)) | lm.shared(bidir=false, direct-cpu(avx2-f16c,f16))
 seed: 20261211
 subset: reduced
-args: --model xsmall --subset reduced --seed 20261211 --threads 8 --latency-passes 0
+args: --engine mitsume --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --threshold-nats 2.7
 == data ==
 ud-gsd train sentences: 7050
 ud-gsd train excluded: 3078
@@ -52,18 +56,18 @@ keystroke lines: 5192, round-trip failures: 0
 reading sample: 48/50 agree (96.00%)
 == typing ==
 corpus: ud-gsd test, lines: 15
-keystrokes: 1006, judgments: 582, dropped: 0
-implicit flushes: 23
-wrong-commit rate: 8.70%
-lines with a wrong commit: 2/15 (13.33%)
-hold rate: 79.13%
-tokens flushed on a gold prefix: 63/262
-keystrokes until flush: mean 33.127, p50 33.000, p95 46.000
+keystrokes: 1006, judgments: 614, dropped: 0
+implicit flushes: 55
+wrong-commit rate: 5.45%
+lines with a wrong commit: 3/15 (20.00%)
+hold rate: 79.69%
+tokens flushed on a gold prefix: 58/262
+keystrokes until flush: mean 15.776, p50 14.000, p95 27.000
 == conversion ==
 ajimee items: 50, judged: 45, untypable: 5
-ajimee exact match: 36/45 (80.00%)
-ajimee MinCER: 2.82%
-ajimee caveat: AJIMEE-Bench and the zenz training data both draw on Wikipedia, so these numbers are for comparison between runs, not absolute accuracy
+ajimee exact match: 41/45 (91.11%)
+ajimee MinCER: 0.71%
+ajimee caveat: Mitsume's author reports removing AJIMEE-Bench items from its training data by 12-character match, but that data includes Wikipedia, which AJIMEE-Bench also draws on, so these numbers are for comparison between runs, not absolute accuracy
 mozc rows: 100, judged: 55, untypable: 1, other commands: 44
 mozc excluded command Conversion Expected 2: 5
 mozc excluded command Conversion Expected 9: 14
@@ -71,21 +75,26 @@ mozc excluded command Conversion Expected 99: 8
 mozc excluded command Conversion Expected 999: 4
 mozc excluded command Prediction Expected: 12
 mozc excluded command Suggestion Not Expected: 1
-mozc oss Conversion Expected: 22/33 (66.67%)
+mozc oss Conversion Expected: 26/33 (78.79%)
 mozc oss Conversion Match: 6/7 (85.71%)
 mozc oss Conversion Not Match: 7/7 (100.00%)
-mozc oss accuracy: 35/47 (74.47%)
+mozc oss accuracy: 39/47 (82.98%)
 mozc regression Conversion Expected: 7/8 (87.50%)
 mozc regression Conversion Match: 0/0 (0.00%)
 mozc regression Conversion Not Match: 0/0 (0.00%)
 mozc regression accuracy: 7/8 (87.50%)
-mozc Conversion Expected: 29/41 (70.73%)
+mozc Conversion Expected: 33/41 (80.49%)
 mozc Conversion Match: 6/7 (85.71%)
 mozc Conversion Not Match: 7/7 (100.00%)
-mozc accuracy: 42/55 (76.36%)
+mozc accuracy: 46/55 (83.64%)
 == distributions ==
-segments: 1887
-margin: count 1839, min 0.007, p10 0.657, p50 3.672, p90 9.253, max 19.579
-margin non-finite: 48 (+inf 48, -inf 0, nan 0)
-homophone gap: count 1778, min 0.002, p10 0.265, p50 2.205, p90 6.838, max 10.837
-homophone gap non-finite: 109 (+inf 109, -inf 0, nan 0)
+segments: 4103
+margin: count 4103, min 0.002, p10 1.254, p50 6.739, p90 11.671, max 23.292
+margin non-finite: 0 (+inf 0, -inf 0, nan 0)
+homophone gap: count 0, min 0.000, p10 0.000, p50 0.000, p90 0.000, max 0.000
+homophone gap non-finite: 4103 (+inf 4103, -inf 0, nan 0)
+== mitsume ==
+convert calls: 714
+english.dat: not used
+quality threads: 1
+result hash: 0dfff88400b45175

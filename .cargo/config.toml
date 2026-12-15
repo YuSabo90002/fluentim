@@ -1,0 +1,12 @@
+# The Mitsume engine (a git dependency of fluentim-eval only, pinned in
+# nix/mitsume.nix) comes from the Nix store, never from the network: the
+# devShell's shell hook links target/nix-mitsume to the vendored crates and the
+# pinned ggml. Run cargo inside `nix develop` from the repository. Nix builds
+# do not read this file (their source has no .cargo/).
+[source.mitsume-engine]
+git = "https://github.com/sizumita/mitsume-engine"
+rev = "2eb502377e1b4fcb04fdd3fa20f801dca2b86772"
+replace-with = "nix-mitsume"
+
+[source.nix-mitsume]
+directory = "target/nix-mitsume/vendor"

@@ -8,7 +8,9 @@
   pkg-config,
   fcitx5,
   fetchFromGitHub,
+  fetchgit,
   fetchurl,
+  runCommand,
   unzip,
   writeText,
   removeReferencesTo,
@@ -16,6 +18,11 @@
 }:
 
 let
+  # Only the output hash of the Mitsume git dependency in the shared Cargo.lock
+  # (fluentim-eval's), so that the vendor directory can be built. Nothing of
+  # Mitsume or ggml is built into or installed with this package
+  # (scripts/check-ime-free.sh).
+  mitsume = import ./mitsume.nix { inherit lib fetchgit fetchurl runCommand; };
   mozc = fetchFromGitHub {
     owner = "google";
     repo = "mozc";
@@ -93,7 +100,10 @@ stdenv.mkDerivation (finalAttrs: {
     ];
   };
 
-  cargoDeps = rustPlatform.importCargoLock { lockFile = ../Cargo.lock; };
+  cargoDeps = rustPlatform.importCargoLock {
+    lockFile = ../Cargo.lock;
+    outputHashes = mitsume.cargoOutputHashes;
+  };
 
   nativeBuildInputs = [
     cmake

@@ -6,38 +6,30 @@
   outputs =
     { self, nixpkgs }:
     let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-      ];
+      # x86_64-linux only (charter correction 2026-12-12: the aarch64 target
+      # and its qemu evaluation are gone).
+      systems = [ "x86_64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      # The pinned Mitsume engine and mitsume-v1-nano bundle (evaluation only).
+      mitsumeFor = pkgs: import ./nix/mitsume.nix { inherit (pkgs) lib fetchgit fetchurl runCommand; };
     in
     {
       packages = forAllSystems (
         pkgs:
         let
           rev = self.rev or self.dirtyRev or "unknown";
+          mitsume = mitsumeFor pkgs;
         in
         rec {
           fluentim = pkgs.callPackage ./nix/package.nix { };
           default = fluentim;
           eval-data = pkgs.callPackage ./nix/eval-data.nix { };
+          # The Mitsume bundle: config.json, vocab.json, lexicon.dict and
+          # model.safetensors at the pinned revision (FLUENTIM_TEST_MITSUME).
+          mitsume-v1-nano = mitsume.bundle;
           eval = pkgs.callPackage ./nix/eval.nix {
             evalData = eval-data;
-            inherit fluentim rev;
-          };
-        }
-        # The aarch64 quality baseline: fluentim-eval cross-built for
-        # aarch64-linux and run under Nix's qemu-aarch64 user emulation, with
-        # the same eval-data, .#fluentim assets and reading sample as .#eval.
-        # No host binfmt registration is needed.
-        // nixpkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
-          eval-aarch64 = pkgs.callPackage ./nix/eval.nix {
-            evalData = self.packages.x86_64-linux.eval-data;
-            fluentim = self.packages.x86_64-linux.fluentim;
-            inherit rev;
-            aarch64Cross = pkgs.pkgsCross.aarch64-multiplatform;
-            qemuUser = pkgs.qemu-user;
+            inherit fluentim rev mitsume;
           };
         }
       );
@@ -54,20 +46,32 @@
             meta.description = "fluentim-eval: offline evaluation report";
           };
         }
-        // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
-          eval-aarch64 = {
-            type = "app";
-            program = "${self.packages.${system}.eval-aarch64}/bin/fluentim-eval-aarch64";
-            meta.description = "fluentim-eval for aarch64 under qemu-aarch64 user emulation";
-          };
-        }
       );
 
       overlays.default = final: _prev: {
         fluentim = final.callPackage ./nix/package.nix { };
       };
 
-      devShells = forAllSystems (pkgs: {
+      devShells = forAllSystems (
+        pkgs:
+        let
+          system = pkgs.stdenv.hostPlatform.system;
+          mitsume = mitsumeFor pkgs;
+          # The Mitsume git dependency for cargo in the devShell, from the Nix
+          # store instead of a network fetch: the two crates as vendored for
+          # .#fluentim, with the pinned ggml at vendor/../third_party/ggml
+          # where mitsume-ggml's CMake file looks for it. .cargo/config.toml
+          # replaces the git source with target/nix-mitsume/vendor, which the
+          # shell hook links here.
+          mitsumeDevVendor = pkgs.runCommand "fluentim-mitsume-dev-vendor" { } ''
+            mkdir -p "$out/vendor" "$out/third_party"
+            for crate in mitsume-core-0.1.0 mitsume-ggml-0.1.0; do
+              cp -rL ${self.packages.${system}.fluentim.cargoDeps}/$crate "$out/vendor/$crate"
+            done
+            ln -s ${mitsume.ggmlSrc} "$out/third_party/ggml"
+          '';
+        in
+        {
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.fluentim ];
           packages = [
@@ -83,7 +87,18 @@
           SWEET_TEST_DBUS_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
           FCITX_ADDON_DIRS = "${pkgs.fcitx5}/lib/fcitx5";
           XDG_DATA_DIRS = "${pkgs.fcitx5}/share:/usr/local/share:/usr/share";
+          # The same ggml kernels as .#eval (nix/eval.nix): AVX2, FMA and F16C,
+          # not the build host's -march=native.
+          NIX_ENFORCE_NO_NATIVE = "1";
+          NIX_CFLAGS_COMPILE = "-mavx -mavx2 -mfma -mf16c";
+          shellHook = ''
+            if root="$(git rev-parse --show-toplevel 2>/dev/null)" && [ -f "$root/.cargo/config.toml" ]; then
+              mkdir -p "$root/target"
+              ln -sfn ${mitsumeDevVendor} "$root/target/nix-mitsume"
+            fi
+          '';
         };
-      });
+        }
+      );
     };
 }

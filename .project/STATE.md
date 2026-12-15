@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: own-runtime
+milestone: prefix-cutoff
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M005
+branch: gsd-path/M006
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/005-own-runtime
+archive: .project/archive/006-prefix-cutoff
 integration_default: direct
 integration: direct
 integration_source: default
@@ -134,3 +134,15 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-13 — ship — build done; final review pending
 - 2026-12-13 — ship — final gate passed; shipping approval pending
 - 2026-12-13 — shipped — archive preflight passed; shipment recorded
+- 2026-12-14 — inspect — next milestone bound: base fc458b1f317db7b953cb7d4fac699ce9c2f36f06, previous archive .project/archive/005-own-runtime, ship 764df683511a8117dcfb5d02d7b9121464013ff2, integration fc458b1f317db7b953cb7d4fac699ce9c2f36f06, previous branch gsd-path/M005
+- 2026-12-14 — inspect — inspection artifacts passed
+- 2026-12-14 — define — define started (milestone, brownfield)
+- 2026-12-15 — define — program roadmap re-slice approved
+- 2026-12-15 — define — milestone intent approved
+- 2026-12-15 — plan — planning started
+- 2026-12-15 — plan — plan approved
+- 2026-12-15 — build — build started
+- 2026-12-15 — build — T001 landing Verify failed only at strict check-privacy tree check (uncommitted task patch): plan defect repair of T001 Verify to CHECK_PRIVACY_SCOPE=generated; attempt 1 patch preserved
+- 2026-12-16 — ship — build done; final review pending
+- 2026-12-16 — ship — final gate passed; shipping approval pending
+- 2026-12-16 — shipped — archive preflight passed; shipment recorded

@@ -37,6 +37,10 @@ pub const LEFT_CONTEXT_CHARS: usize = 200;
 /// The one-line caveat printed next to the AJIMEE numbers.
 pub const AJIMEE_CAVEAT: &str = "ajimee caveat: AJIMEE-Bench and the zenz training data both draw on Wikipedia, so these numbers are for comparison between runs, not absolute accuracy";
 
+/// [`AJIMEE_CAVEAT`] for a `--engine mitsume` run: Mitsume's training data,
+/// not zenz's.
+pub const AJIMEE_CAVEAT_MITSUME: &str = "ajimee caveat: Mitsume's author reports removing AJIMEE-Bench items from its training data by 12-character match, but that data includes Wikipedia, which AJIMEE-Bench also draws on, so these numbers are for comparison between runs, not absolute accuracy";
+
 /// The three Mozc commands judged, in report order.
 pub const MOZC_COMMANDS: [&str; 3] = ["Conversion Expected", "Conversion Match", "Conversion Not Match"];
 
@@ -216,12 +220,17 @@ fn rate(label: &str, a: u64, n: u64) -> String {
 
 /// The `== conversion ==` section.
 pub fn section(a: &AjimeeTotals, m: &MozcTotals) -> Section {
+    section_with_caveat(a, m, AJIMEE_CAVEAT)
+}
+
+/// [`section`] with the AJIMEE caveat line `caveat`.
+pub fn section_with_caveat(a: &AjimeeTotals, m: &MozcTotals, caveat: &str) -> Section {
     let mut s = Section::new("conversion");
     s.line(format!("ajimee items: {}, judged: {}, untypable: {}", a.items, a.judged, a.untypable));
     s.line(rate("ajimee exact match", a.exact, a.judged));
     let mean = if a.judged == 0 { 0.0 } else { a.cer_sum / a.judged as f64 };
     s.line(format!("ajimee MinCER: {}%", pct_f(mean)));
-    s.line(AJIMEE_CAVEAT);
+    s.line(caveat);
     let other: u64 = m.other.values().sum();
     s.line(format!("mozc rows: {}, judged: {}, untypable: {}, other commands: {other}", m.rows, m.rows - m.untypable - other, m.untypable));
     for (cmd, n) in &m.other {
