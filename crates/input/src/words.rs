@@ -10,7 +10,8 @@
 //! bundled-reading exclusion: no other table removes readings from it, so every
 //! listed word's readings are in it.
 //!
-//! The index is built once per process, at its first use.
+//! The index is built once per process, at its first use or by [`warm`]
+//! (`InputMachine` construction calls it).
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -70,6 +71,11 @@ fn index() -> &'static HashMap<String, &'static str> {
         }
         map
     })
+}
+
+/// Builds the reading index now if it is not built yet (a no-op afterwards).
+pub(crate) fn warm() {
+    index();
 }
 
 /// The listed word whose typed keys give `reading` (てst -> test), from the reading

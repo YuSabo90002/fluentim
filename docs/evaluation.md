@@ -28,7 +28,6 @@ unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>]
 fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>] [--assets <dir>]
 fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>] [--assets <dir>]
-fluentim-eval --equality [--data <dir>]
 ```
 
 | オプション | 既定 | 意味 |
@@ -98,7 +97,7 @@ UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`dat
 - `ud-gsd <train|dev|test> sentences: <n>`、`ud-gsd <split> excluded: <n>`: UD GSD の各分けの文の数と、読みを作り直せずに除いた文の数（読みが欠けている・数字・ラテン文字・記号・仮名でない読み・語幹の不一致・発音の不一致・打てない文字。理由ごとの数が `excluded by <理由>` の行に出る）。除いた文は一部だけ再生することはしない。
 - `ud-gsd <split> bunsetsu: <n>`: 文節の数（正解の区切り）。
 - `ita <recitation|emotion> lines: <n>, untypable: <n>`、`ajimee items: <n>, typable readings: <n>`、`mozc <oss|regression> rows: <n>`。
-- `keystroke lines: <n>, round-trip failures: <n>`: 作ったローマ字の打鍵の行の数と、IME の composer に通して元の読みに戻らなかった行の数。
+- `keystroke lines: <n>, round-trip failures: <n>`: 作ったローマ字の打鍵の行の数と、IME の composer（M007 の T003 からは自前の `fluentim_input::kana::Composer`）に通して元の読みに戻らなかった行の数。
 - `reading sample: <a>/<n> agree (<pct>%)`: 読みの標本（`eval/ud-gsd-reading-sample.tsv`。下の「データの出典とライセンス」）の確かめた読み（`checked`）と、今の作り直しの読みが一致した数。
 
 ### typing
@@ -230,7 +229,7 @@ source: measured by fluentim-eval (<zenz の報告の args>) vs (<Mitsume の報
 - **自前のランタイムの基準**（`runtime: own`）: `own-` で始まるほかのファイル（下の見出しのない要約を除く）。`--compare` で実行し直して比べられます。
 - **Mitsume の基準**（`runtime: mitsume`）: `mitsume-v1-nano-` で始まるファイル（下の見出しのない要約を除く）。`--compare` で実行し直して比べられます（記録した `args:` と、今のコマンドラインの `--mitsume-assets`）。
 
-`== header ==` で始まらないファイルは報告ではなく、`--compare` もできません。掃引の要約（`*-sweep.txt`: `own-x86_64-xsmall-dev-sweep.txt`・`own-x86_64-xsmall-test-sweep.txt`・`own-x86_64-xsmall-hold-sweep.txt`・`mitsume-v1-nano-dev-sweep.txt`）、`--versus` の出力（`*-versus.txt`: `mitsume-v1-nano-versus.txt`）、`--equality` の出力（`composer-equality.txt`、下の「M007 の合成器と英単語の判別の等価の報告」）がそれです。
+`== header ==` で始まらないファイルは報告ではなく、`--compare` もできません。掃引の要約（`*-sweep.txt`: `own-x86_64-xsmall-dev-sweep.txt`・`own-x86_64-xsmall-test-sweep.txt`・`own-x86_64-xsmall-hold-sweep.txt`・`mitsume-v1-nano-dev-sweep.txt`）、`--versus` の出力（`*-versus.txt`: `mitsume-v1-nano-versus.txt`）、M007 の T003 で消した `--equality` の出力（`composer-equality.txt`、下の「M007 の合成器と英単語の判別の等価の報告」）がそれです。
 
 下の M004 の節は、当時のエンジン（main 2562180 の系統で、エンジンに手を入れていないもの）を測った sweet-zenz の記録です。
 
@@ -470,14 +469,18 @@ unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/mitsume-v1-nano-x86_
 
 `<x>` は `chosen:` の閾値（`2.0`）です。遅延はオーナーが機械が静か（Windows の VM などの重い作業を止めた）と確かめてから測ります。
 
-## M007 の合成器と英単語の判別の等価の報告（`--equality`）
+## M007 の合成器と英単語の判別の等価の報告（`composer-equality.txt`）
+
+`--equality` のモードは、M007 の T003 で古い合成器（sweet-engine の `romaji::Composer`）と一緒に消しました。今の `fluentim-eval` に `--equality` を渡すと、知らないオプションとして使い方の誤り（終了状態 2）になります。T003 からは IME（`InputMachine`）と `fluentim_input::{classify, english_word}`、評価の打鍵の生成（`keys::{compose, round_trip}`）が自前の `fluentim_input::kana::Composer` と SCOWL の表だけを読む `fluentim_input::words` で動き、`fluentim-input` と `fluentim-eval` は sweet-engine に直接は依存しません。
+
+比べた記録は、コミットした `eval/baseline/composer-equality.txt` です。これは T002 のコミット（3ea86c5、古い import を外す前の木）で `.#eval` を作り、次のコマンドの標準出力をそのまま保存したもので、T003 では変えていません。以下はそのときのモードの説明です（T003 より前の木でだけ動きます）。
 
 ```sh
 ev=$(nix build .#eval --no-link --print-out-paths)
 unshare -rn "$ev/bin/fluentim-eval" --equality > eval/baseline/composer-equality.txt
 ```
 
-`--equality` は、古いローマ字の合成器と英単語の判別（sweet-engine の `romaji::Composer` と、今の IME が使う `fluentim_input::{classify, english_word}`）と、自前のもの（`fluentim_input::kana::Composer` と、SCOWL の表だけを読む `fluentim_input::own_english::{classify, english_word}`）を 1 つのプロセスで並べて比べます（M007 の INTENT SC1、E1〜E5）。モデル・アセット・Mitsume の束は読まず、何も取りに行かず、固定した評価データのディレクトリ（`--data`、なければビルド時に埋めたもの）だけを読みます。`--data` のほかのオプションと一緒に使うと使い方の誤り（終了状態 2）です。報告を書けば中身が何であれ終了状態 0、実行時の誤りは 1 です。標準出力は報告だけで、コミット・機械・時間の行はなく、同じデータからはバイト単位で同じになります（進み具合とかかった時間は標準エラー）。
+`--equality` は、古いローマ字の合成器と英単語の判別（sweet-engine の `romaji::Composer` と、今の IME が使う `fluentim_input::{classify, english_word}`）と、自前のもの（`fluentim_input::kana::Composer` と、SCOWL の表だけを読む `fluentim_input::own_english::{classify, english_word}`。T003 で `own_english` は `fluentim_input::{classify, english_word}` そのものになりました）を 1 つのプロセスで並べて比べます（M007 の INTENT SC1、E1〜E5）。モデル・アセット・Mitsume の束は読まず、何も取りに行かず、固定した評価データのディレクトリ（`--data`、なければビルド時に埋めたもの）だけを読みます。`--data` のほかのオプションと一緒に使うと使い方の誤り（終了状態 2）です。報告を書けば中身が何であれ終了状態 0、実行時の誤りは 1 です。標準出力は報告だけで、コミット・機械・時間の行はなく、同じデータからはバイト単位で同じになります（進み具合とかかった時間は標準エラー）。
 
 比べるもの:
 
@@ -488,7 +491,26 @@ unshare -rn "$ev/bin/fluentim-eval" --equality > eval/baseline/composer-equality
 
 節は `== composer equality ==`（比べるものの説明）、`== corpora ==`（コーパスごとに `<corpus>: lines <n>, round-trip old <a>, round-trip own <b>, round-trip differs <d>, reading differs <r>, runs <k>, class differs <x>, start differs <y>`、最後に `total: round-trip differs <d>, reading differs <r>, class differs <x>, start differs <y>, unexplained <z>`）、`== corpus differences ==`（`by table: english.tsv <a>, tech_terms.tsv <b>, vrchat.tsv <c>, unexplained <z>` と、違いごとにタブ区切りの `<corpus> <run> old <none|Class@start> own <none|Class@start> <表:綴り,…|unexplained> <数>`）、`== table spellings ==`（表ごとに `<table>: spellings <n>, class differs <x>, start differs <y>` と、違う綴りの `<spelling> <keys> old … own …`）、`== composer corner cases ==`（打鍵ごとに `<keys> old <kana>|<pending> own <kana>|<pending> <same|differs>`、`flush` した後は `<keys> flush` の行）の順です。
 
-コミットした `eval/baseline/composer-equality.txt` は、古い import を外す前（M007 の T002）の木で `.#eval` を作り、上のコマンドの標準出力をそのまま保存したものです。報告ではないので `--compare` はできません。このモードは一時的なもので、sweet-engine の合成器が要るため、IME と評価を自前のものに切り替える M007 の T003 で一緒に消します。ファイルはそのまま残します。
+`eval/baseline/composer-equality.txt` は報告ではないので `--compare` はできません。このモードは sweet-engine の合成器が要るため、IME と評価を自前のものに切り替えた M007 の T003 で一緒に消しました。ファイルは比べた記録としてそのまま残します。
+
+### 捨てた表のために変えたテストとハーネスの確かめ（M007 の T003）
+
+`english.tsv`・`tech_terms.tsv`・`vrchat.tsv` を英単語の判別から外したので、`GitHub` は SCOWL にない綴りになり、`GitHub` + Space は `GitHub ` でなく `ぎてゅb ` を確定するようになりました（INTENT の C13）。それを決めた報告の行は `== table spellings ==` の `tech_terms.tsv` の行です（タブ区切り）。
+
+```text
+GitHub	GitHub	old English@0	own English@5
+```
+
+`GitHub` を確かめていたテストとハーネスの確かめは、目的（大文字を含む語が打ったとおりの大文字小文字で確定する）をそのままにして、SCOWL の語 `keyboard` を大文字まじりで打つ `KeyBoard` に替えました。`keyboard` は報告の `== table spellings ==` にも `== corpus differences ==` にも出ず、替えた確かめは T003 の `base`（cb6151a、古い合成器と sweet-engine の英単語の判別）でも自前の合成器でも通ります。ほかの確かめは変えていません。
+
+| ファイル | テストまたは確かめ | 前 → 後 |
+|----------|--------------------|---------|
+| `crates/input/tests/english_space.rs` | `held_segments_left_of_the_word_flush_first` | `GitHub` → `KeyBoard` |
+| `crates/input/tests/english_space.rs` | `case_is_restored_and_not_used` | `GitHub`・`gitHUB` → `KeyBoard`・`keyBOARD` |
+| `crates/input/tests/english_space.rs` | `period_and_enter_flush_the_word_without_a_space` | `GitHub.` → `KeyBoard.` |
+| `crates/input/tests/log_events.rs` | `english_word_and_space`（打ったとおりの大文字小文字の断片） | `GitHub` → `KeyBoard` |
+| `crates/input/tests/log_events.rs` | `english_word_before_period_and_enter` | `GitHub.` → `KeyBoard.` |
+| `crates/fcitx5/tests/dbus_harness.py` | 確かめ (29) とモジュールの説明 | `GitHub` → `KeyBoard` |
 
 ## 切り替えの判定
 

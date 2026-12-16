@@ -4,7 +4,8 @@
 //! Known differences from sweet-engine's composer with the default table: none. The
 //! corner rows the corpora never type (the digit separator `5.5`/`1,000`, the `z`
 //! symbol rows, full-width digits) are implemented too and pinned below; the
-//! temporary `old_new_parity.rs` compares both composers exhaustively.
+//! committed `eval/baseline/composer-equality.txt` records the comparison with the
+//! old composer.
 
 use fluentim_input::kana::{Composer, to_hiragana};
 

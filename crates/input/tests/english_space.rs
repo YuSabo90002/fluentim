@@ -125,8 +125,8 @@ fn held_segments_left_of_the_word_flush_first() {
     // Not judged after this keystroke.
     type_keys(&mut m, "ne");
     assert_eq!(m.take_commit(), "");
-    let (out, rest) = type_joined(&mut m, &mut j, " GitHub ");
-    assert_eq!(out, format!("今日はね{SPACE}GitHub "));
+    let (out, rest) = type_joined(&mut m, &mut j, " KeyBoard ");
+    assert_eq!(out, format!("今日はね{SPACE}KeyBoard "));
     assert_eq!(rest, "");
     assert!(!m.is_active());
 }
@@ -135,7 +135,7 @@ fn held_segments_left_of_the_word_flush_first() {
 /// romaji English.
 #[test]
 fn case_is_restored_and_not_used() {
-    for word in ["Test", "GitHub", "TEST", "gitHUB"] {
+    for word in ["Test", "KeyBoard", "TEST", "keyBOARD"] {
         let mut m = machine();
         type_keys(&mut m, word);
         assert!(m.handle(Key::Space));
@@ -185,9 +185,9 @@ fn period_and_enter_flush_the_word_without_a_space() {
     assert_eq!(m.preedit().text, "〔か〕");
 
     let mut m = machine();
-    type_keys(&mut m, "GitHub.");
+    type_keys(&mut m, "KeyBoard.");
     assert!(!m.handle(Key::Enter));
-    assert_eq!(m.take_commit(), "GitHub。");
+    assert_eq!(m.take_commit(), "KeyBoard。");
 
     for (keys, want) in [("kyouhatest", "きょうはtest"), ("Test", "Test"), ("x86-64", "x86-64"), ("kyou", "きょう")] {
         let mut m = machine();

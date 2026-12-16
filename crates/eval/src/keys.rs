@@ -8,9 +8,9 @@
 //! follows, っ doubles the next consonant (or is `xtu` when no consonant
 //! follows), small kana that do not combine are typed with an `x` prefix.
 //! Every generated line is checked by feeding it through the composer the IME
-//! uses ([`round_trip`]).
+//! uses, fluentim's own [`fluentim_input::kana::Composer`] ([`round_trip`]).
 
-use sweet_engine::romaji::Composer;
+use fluentim_input::kana::Composer;
 
 /// Half-width katakana U+FF66..=U+FF9D, widened, in code point order.
 const HALF_KATAKANA: &str = "ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン";

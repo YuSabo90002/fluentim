@@ -76,19 +76,6 @@ fn main() -> ExitCode {
             Err(e) => error(e),
         };
     }
-    if opts.equality {
-        // Informational: exit 0 whenever the report is written.
-        return match fluentim_eval::data_dir(&opts).and_then(|d| fluentim_eval::equality::run(&d)) {
-            Ok(text) => {
-                if write_out(&text).is_err() {
-                    eprintln!("fluentim-eval: error: cannot write the report");
-                    return ExitCode::from(1);
-                }
-                ExitCode::SUCCESS
-            }
-            Err(e) => error(e),
-        };
-    }
     if let Some(path) = opts.compare.clone() {
         return compare_run(&opts, &path);
     }

@@ -4,9 +4,9 @@ title: 入力の状態機械と評価の打鍵生成を自前の合成器と SCO
 wave: 2
 deps: [T001, T002]
 supersedes: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: cb6151a0a475bd313193852c8c60a614e4643e75
 worktree: null
 task_branch: null
 files:
@@ -93,3 +93,30 @@ Heavy: yes
   NEEDS-ORCHESTRATOR: The switch changes `GitHub`+Space from committing `GitHub ` to `ぎてゅb ` (report line `GitHub	GitHub	old English@0	own English@5`), which the unmodifiable D-Bus harness (dbus_harness.py:737) and `log_events.rs` (not in files) assert — how is SC3 ("same preedit and commits as before", harness passes) reconciled with dropping the tables? — readings: (a) owner accepts the listed change and the plan adds `crates/fcitx5/tests/dbus_harness.py` and `crates/input/tests/log_events.rs` to T003's files so their `GitHub` cases change to a word with the same old/own segment (or to the new commit), alongside `english_space.rs`; (b) the own path must keep `GitHub` (and the other `start differs` table spellings) cut at 0, which needs a non-SCOWL word source and contradicts the drop-the-tables scope/E3; (c) owner rules SC3/N3 conflict via define corrections before T003 continues.
 - 2026-12-16 — orchestrator: attempt 1 blocked (NEEDS-ORCHESTRATOR above). Owner ruling (verbatim): "変化を受け入れる (推奨) — 「すべて捨て、影響を評価で示す」の決定どおり。成功条件 3 を「同一性の報告に載せた差を除いて同じ」に直し（INTENT の訂正＋ロードマップの小さな差し替え）、ハーネスと log_events.rs の GitHub の確かめを SCOWL にある単語に差し替えて T003 に含める。英単語は M008 以降で自分の表を持つか別途決める". The ruling changes SC3, so the build returns to define corrections (build-recovery). Attempt-1 product diff (17 paths, /home/yuta/.gsd-path/preserve/M007-T003-attempt1.paths) preserved at /home/yuta/.gsd-path/preserve/M007-T003-attempt1.patch (sha256 ea139502…d052c); primary restored to base; task returned to pending with null dispatch metadata.
 - 2026-12-16 — planner (build repair after C13/C14): files += `crates/input/tests/log_events.rs`, `crates/input/tests/kana.rs`, `crates/fcitx5/tests/dbus_harness.py`; SC3 context, Approach (dropped-table test cases, N3), AC1 and Verify updated so the `GitHub` cases become a SCOWL word with identical old/own behaviour recorded in `docs/evaluation.md` with the report line; all other contract items unchanged.
+- 2026-12-16 — build_T003 (coder, retry after build recovery): ready. Preflight: `eval/baseline/composer-equality.txt` `total: round-trip differs 0, reading differs 0, class differs 5, start differs 1280, unexplained 0` (switch allowed); attempt-1 patch (sha256 ea139502…d052c) applied cleanly at base cb6151a with `git apply` (working tree only) and kept as is. Dropped-table cases (C13, N3) forced by report line `GitHub	GitHub	old English@0	own English@5` (`== table spellings ==`, tech_terms.tsv): `GitHub`→`KeyBoard` (and `gitHUB`→`keyBOARD`) in `english_space.rs` (`held_segments_left_of_the_word_flush_first`, `case_is_restored_and_not_used`, `period_and_enter_flush_the_word_without_a_space`), `log_events.rs` (`english_word_and_space` case-as-typed piece, `english_word_before_period_and_enter`), `dbus_harness.py` check (29) and module docstring; no other assertion or check changed. `keyboard` is a word line of `crates/input/src/english_words.txt`, absent from the report (no `== table spellings ==` / `== corpus differences ==` line) and from the three tables. Word choice: `DeskTop` passed the unit tests on both paths but failed harness check (29) on the base package (real judge committed `でskTop `), so a probe on the base package (`/nix/store/kgp4myl2…-fluentim-0.1.0`, base product + test-only edits) chose `KeyBoard` (committed `KeyBoard `). Old-composer proof at base: `git archive cb6151a` export with the changed `english_space.rs`/`log_events.rs`, `cargo test -p fluentim-input --test english_space --test log_events` → 10 passed, 17 passed; full harness (changed `dbus_harness.py`) against the base package → exit 0, 218 ok, no FAIL, check (29) `KeyBoard` ok. `docs/evaluation.md` gains "捨てた表のために変えたテストとハーネスの確かめ（M007 の T003）" listing each changed case with the report line. `crates/input/tests/kana.rs` module doc no longer names `old_new_parity.rs` (assertions unchanged).
+  Verify (dispatch_driver.py verify, not evidence): pass, exit 0 (cargo test --workspace all ok, D-Bus harness incl. (29) `KeyBoard` ok, greps, `--equality` exit 2, both `--compare` identical, privacy/provenance).
+- 2026-12-16 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-16 — orchestrator regression Verify of T001 retired: superseded by T003
+- 2026-12-16 — orchestrator regression Verify of T002 retired: superseded by T003
