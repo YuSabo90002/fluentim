@@ -188,8 +188,8 @@ Open questions
 Goal: fluentim's own romaji composer and English/Japanese word-class handling, reading the third-party SCOWL list, replace sweet-engine's for `fluentim-input` and `fluentim-eval`, proven by identical readings and classes over every corpus keystroke stream.
 Depends on: [M005]
 Surfaces: evaluation command, fcitx5 IME
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/007-own-composer-english
 Integrated: null
 
 Scope: in
