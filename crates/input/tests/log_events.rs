@@ -466,22 +466,22 @@ fn english_word_and_space() {
 
     // The case as typed.
     let mut r = Rec::new(machine(), Mock::new(&[]));
-    r.typ("GitHub ");
-    assert_eq!(r.take(), [piece("GitHub ", "GitHub", "GitHub", true, FlushTrigger::EnglishSpace)]);
+    r.typ("KeyBoard ");
+    assert_eq!(r.take(), [piece("KeyBoard ", "KeyBoard", "KeyBoard", true, FlushTrigger::EnglishSpace)]);
 }
 
 /// AC4: an English word before a period or Enter is one English piece without a space.
 #[test]
 fn english_word_before_period_and_enter() {
     let mut r = Rec::new(machine(), Mock::new(&[]));
-    r.raw("GitHub.");
+    r.raw("KeyBoard.");
     assert!(!r.key(Key::Enter));
-    assert_eq!(r.text(), "GitHub。");
+    assert_eq!(r.text(), "KeyBoard。");
     let ev = r.take();
     assert_eq!(
         ev,
         [
-            piece("GitHub", "GitHub", "GitHub", true, FlushTrigger::Enter),
+            piece("KeyBoard", "KeyBoard", "KeyBoard", true, FlushTrigger::Enter),
             piece("。", "。", ".", false, FlushTrigger::Enter),
             LogEvent::Boundary(BoundaryCause::Enter),
         ]

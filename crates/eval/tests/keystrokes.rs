@@ -3,12 +3,12 @@
 //! romaji generation; ん before a vowel or y is typed as `nn`, っ as a doubled
 //! consonant; every generated line must round-trip through the composer to the
 //! same reading". Every case feeds the generated keys through
-//! `sweet_engine::romaji::Composer` (one `push` per key, then `flush`), the
-//! composer `InputMachine` uses.
+//! fluentim's own `fluentim_input::kana::Composer` (one `push` per key, then
+//! `flush`), the composer `InputMachine` uses.
 
 use fluentim_eval::corpus::{build_line, TokenSpan};
 use fluentim_eval::keys::{normalize, romanize, romanize_tokens};
-use sweet_engine::romaji::Composer;
+use fluentim_input::kana::Composer;
 
 fn composed(keys: &str) -> String {
     let mut c = Composer::new();

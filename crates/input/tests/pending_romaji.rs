@@ -3,8 +3,8 @@
 mod support;
 
 use fluentim_input::Key;
+use fluentim_input::kana::to_hiragana;
 use support::*;
-use sweet_engine::romaji::to_hiragana;
 
 /// `k`, `ky` and a trailing `n` stay out of the reading: the ticket's
 /// reading does not change and the generation does not grow.

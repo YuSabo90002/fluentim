@@ -195,7 +195,9 @@
 //! log and the judge requests are the same. Nothing is written anywhere.
 
 mod english;
+pub mod kana;
 mod log;
+pub mod words;
 
 pub use english::{WordClass, classify, english_word};
 pub use log::{BoundaryCause, FlushPiece, FlushTrigger, LogEvent};
@@ -208,7 +210,7 @@ use fluentim_rule::{
     Bound, Counting, FixedSpan, Request, Response, RuleConfig, SegmentView, SpanCandidate, attach_punct, bound,
     carry_survival, flush_count, hold_reasons, is_period, is_punct, right_counts, stable_counts,
 };
-use sweet_engine::romaji::Composer;
+use kana::Composer;
 
 /// What the Space key inserts into the preedit and the reading. Full width, the form
 /// the conversion prompt uses for a space.
@@ -569,6 +571,9 @@ impl InputMachine {
     }
 
     pub fn with_config(cfg: InputConfig) -> InputMachine {
+        // The reading index of the English word split is built here, once per process,
+        // never inside a keystroke's judgment.
+        words::warm();
         InputMachine {
             cfg,
             flushed: 0,

@@ -43,7 +43,7 @@ them too. These checks do not replace the walkthrough by hand of each path.
 
 The English-Japanese scenes follow: an
 English word and Space after Japanese (`kyouha` then `test`, and `kyouhatest`
-in one run), a word with capitals (`GitHub`), an English word right before a
+in one run), a word with capitals (`KeyBoard`), an English word right before a
 period and Enter, and a word readable both ways (`made`) held after Space until
 the right context and Enter flush it. Their pass/fail checks look only at the
 text committed around the word, the U+0020 after it, the preedit being empty
@@ -732,10 +732,10 @@ for name, parts in (("kyouha, then test", ("kyouha", "test")), ("kyouhatest", ("
 
 # (29) The word flushes in the case it was typed in.
 fresh_focus()
-check("English + Space (GitHub): every letter eaten", type_cased("GitHub"), True)
-check("English + Space (GitHub): Space eaten", key("space"), True)
-check("English + Space (GitHub): the commit ends with 'GitHub '", state["commit"].endswith("GitHub "), True)
-check("English + Space (GitHub): the preedit is empty", state["preedit"], "")
+check("English + Space (KeyBoard): every letter eaten", type_cased("KeyBoard"), True)
+check("English + Space (KeyBoard): Space eaten", key("space"), True)
+check("English + Space (KeyBoard): the commit ends with 'KeyBoard '", state["commit"].endswith("KeyBoard "), True)
+check("English + Space (KeyBoard): the preedit is empty", state["preedit"], "")
 flush_with_return()
 
 # (30) An English word right before a period flushes without a

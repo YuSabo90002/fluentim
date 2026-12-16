@@ -10,7 +10,6 @@ path = "src/lib.rs"
 
 [dependencies]
 fluentim-rule = { path = "../rule" }
-sweet-engine = { path = "../engine" }
 
 [dev-dependencies]
 # Only to name `anyhow::Result` in the mock `fluentim_rule::Judge` of the tests.

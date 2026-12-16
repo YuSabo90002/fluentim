@@ -1,0 +1,1447 @@
+== composer equality ==
+old: sweet_engine::romaji::Composer (default table), fluentim_input::{classify, english_word} (sweet-engine word lookup)
+own: fluentim_input::kana::Composer, fluentim_input::own_english::{classify, english_word} (SCOWL only)
+line set: the old composer's round trip (keys::round_trip); round-trip differs counts lines whose outcome differs
+reading: kana() after every key and flush, line-final, on the old line set
+class units: english_word of the english_tail run of every keystroke prefix, on the old line set
+explained: a dropped english.tsv / tech_terms.tsv / vrchat.tsv spelling is the run's tail at the old or own start, or its letters' old reading occurs in the run's old reading
+== corpora ==
+ud-gsd train: lines 3972, round-trip old 3972, round-trip own 3972, round-trip differs 0, reading differs 0, runs 294734, class differs 4, start differs 1039
+ud-gsd dev: lines 284, round-trip old 284, round-trip own 284, round-trip differs 0, reading differs 0, runs 21091, class differs 0, start differs 56
+ud-gsd test: lines 328, round-trip old 328, round-trip own 328, round-trip differs 0, reading differs 0, runs 23828, class differs 0, start differs 76
+ita: lines 424, round-trip old 424, round-trip own 424, round-trip differs 0, reading differs 0, runs 19223, class differs 0, start differs 56
+ajimee: lines 184, round-trip old 184, round-trip own 184, round-trip differs 0, reading differs 0, runs 9033, class differs 0, start differs 34
+mozc: lines 393, round-trip old 393, round-trip own 393, round-trip differs 0, reading differs 0, runs 6248, class differs 1, start differs 19
+total: round-trip differs 0, reading differs 0, class differs 5, start differs 1280, unexplained 0
+== corpus differences ==
+by table: english.tsv 1236, tech_terms.tsv 381, vrchat.tsv 0, unexplained 0
+ud-gsd train	aduminotokitaarupusunochoubougatotemoiikanjinoikedamac	old English@51	own English@53	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	aemirianusuniyorunumanthiakougekijinieng	old English@38	own English@39	english.tsv:NG	1
+ud-gsd train	agehatousubadouyounikunaiyaning	old English@29	own English@30	english.tsv:NG	1
+ud-gsd train	ahirunoshitawotab	old English@14	own English@16	english.tsv:tab	1
+ud-gsd train	aichikennnaidehatoukaikoukounikurabetekyoudaiyakokkouritsuigakubug	old English@63	own English@65	english.tsv:IDE,english.tsv:bug	1
+ud-gsd train	aiduwakamatsujounishing	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	aitenotobidougunisousaimohang	old English@27	own English@25	english.tsv:NG	1
+ud-gsd train	akairyuutohaedennnosonodekindannnokajitsuwotab	old English@43	own English@45	english.tsv:tab	1
+ud-gsd train	akatsukafujiotonarabunipponnnogyagumang	old English@37	own English@38	english.tsv:NG	1
+ud-gsd train	akihoonsentokawasakimac	old English@20	own English@22	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	akkadogohakussetsugonosemukeigeng	old English@31	own English@32	english.tsv:NG	1
+ud-gsd train	amagit	old English@3	own English@5	tech_terms.tsv:Git	1
+ud-gsd train	amanogawaging	old English@11	own English@7	english.tsv:NG	1
+ud-gsd train	amanogawaginganimobouuzumakiging	old English@30	own English@31	english.tsv:NG	1
+ud-gsd train	amerikadenosaibanhaamarinimokanjoutekinabeng	old English@42	own English@43	english.tsv:NG	1
+ud-gsd train	anke-toyoushihagaibukikang	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	anzenmenwokang	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	anzenmenwokangaetab	old English@16	own English@18	english.tsv:tab	1
+ud-gsd train	anzennnakoukaikunreng	old English@19	own English@20	english.tsv:NG	1
+ud-gsd train	arakawanihaeteiruyoshitoiushokubutsuwotsukauang	old English@45	own English@46	english.tsv:NG	1
+ud-gsd train	arefukaranodakkaiwokang	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	arisagainakerebazeusunoyabouhatasseidekinaitokang	old English@47	own English@48	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	aruihasetsurinikenkinsurutamenihajimetab	old English@37	own English@39	english.tsv:tab	1
+ud-gsd train	arujeyachunisunoyounamagurebuhokubunomac	old English@37	own English@39	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	arujeyachunisunoyounamagurebuhokubunomachimac	old English@42	own English@44	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	atonihachiisanakinzokubang	old English@24	own English@22	english.tsv:NG	1
+ud-gsd train	atoshashing	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	bachikang	old English@7	own English@8	english.tsv:NG	1
+ud-gsd train	bachikanginkouhaitarianmafiayaamerikang	old English@37	own English@38	english.tsv:NG	1
+ud-gsd train	bachikanginkouhaitarianmafiayaamerikangyang	old English@41	own English@42	english.tsv:NG	1
+ud-gsd train	baffaro-mang	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	baffaro-mangasupuring	old English@19	own English@17	english.tsv:NG	1
+ud-gsd train	baffaro-mangasupuringumannninandom	old English@31	own English@33	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	bandom	old English@3	own English@5	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	bandousanjanainodetamagotab	old English@24	own English@26	english.tsv:tab	1
+ud-gsd train	barubutaiming	old English@11	own English@12	english.tsv:NG	1
+ud-gsd train	barudorunokyoudaidemoumokunotameniyuuginowakarahazureteitakamihezuwotab	old English@68	own English@70	english.tsv:IDE,english.tsv:tab	1
+ud-gsd train	bashirikanihairiguchinohantaigawanookuniookimenoekusedorag	old English@55	own English@57	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	basunoribag	old English@8	own English@10	english.tsv:bag	1
+ud-gsd train	beppushinoshimaitoshikankokumopposhinokoushikihoumondang	old English@54	own English@55	english.tsv:NG	1
+ud-gsd train	bi-ruwonomisugit	old English@13	own English@15	tech_terms.tsv:Git	1
+ud-gsd train	bo-ring	old English@5	own English@3	english.tsv:NG	1
+ud-gsd train	bubung	old English@4	own English@2	english.tsv:NG	1
+ud-gsd train	bukanikomonjowohisshasasetakendedang	old English@34	own English@35	english.tsv:NG	1
+ud-gsd train	buraganomac	old English@8	own English@10	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	burajirunikatsutesundeitaporutogarujing	old English@37	own English@38	english.tsv:NG	1
+ud-gsd train	burokkori-hasukoshianchobigatsuyosugit	old English@35	own English@37	tech_terms.tsv:Git	1
+ud-gsd train	busshitsugayuusurunendanseinouchidanseinitokunichakumokushitab	old English@59	own English@61	english.tsv:tab	1
+ud-gsd train	butabaradong	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	butanikunorag	old English@10	own English@12	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	chenjiapp	old English@6	own English@7	english.tsv:app	1
+ud-gsd train	chi-mumeihaamac	old English@12	own English@14	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	chihounokotobahasoyanamonodearutosurunitodom	old English@41	own English@43	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	chiikisang	old English@8	own English@6	english.tsv:NG	1
+ud-gsd train	chiisanakodom	old English@10	own English@12	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	chijiseng	old English@7	own English@8	english.tsv:NG	1
+ud-gsd train	chikakunichuuouinta-teng	old English@22	own English@23	english.tsv:NG	1
+ud-gsd train	chinaminibaitosakinokataniburoguwokaitemitaradoukatoiuaideawoitadaiteinakattarajugyoudesukoshidakeriyoushitab	old English@106	own English@108	english.tsv:IDE,english.tsv:tab	1
+ud-gsd train	chuukang	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	chuunichihadoutennnioitsukarehashitamononoichidom	old English@46	own English@48	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	chuuouyorisayuunizeng	old English@19	own English@20	english.tsv:NG	1
+ud-gsd train	dabaonosang	old English@9	own English@7	english.tsv:NG	1
+ud-gsd train	dabaonosangyouhanougyoukanrensang	old English@31	own English@29	english.tsv:NG	1
+ud-gsd train	dagamagi-hahadosong	old English@17	own English@15	english.tsv:NG	1
+ud-gsd train	daibujikang	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	daigakuinnnokang	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	daigakuzaigakujihataiikukaikikkubokushing	old English@39	own English@40	english.tsv:NG	1
+ud-gsd train	daijunoirokarag	old English@12	own English@14	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	daikusutorag	old English@9	own English@11	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	daikusutoragateishoushitakouzoukapuroguram	old English@39	own English@41	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	daikusutoragateishoushitakouzoukapuroguraming	old English@43	own English@44	english.tsv:NG	1
+ud-gsd train	daininooumushinrikyoutodemoyobubekishuudang	old English@41	own English@42	english.tsv:NG	1
+ud-gsd train	daininooumushinrikyoutodemoyobubekishuudangadekidaininosarinjikeng	old English@64	own English@65	english.tsv:NG	1
+ud-gsd train	daiyonkikarahaeta-naruse-ra-mu-nnnipawa-app	old English@40	own English@41	english.tsv:app	1
+ud-gsd train	danseinoryoushing	old English@15	own English@16	english.tsv:NG	1
+ud-gsd train	danseinoryoushingaryoushatokankeisharanisong	old English@42	own English@40	english.tsv:NG	1
+ud-gsd train	dara-rakarasonochiiwokeishoushitab	old English@31	own English@33	english.tsv:tab	1
+ud-gsd train	dauntaunshuennnoshinnyabang	old English@25	own English@23	english.tsv:NG	1
+ud-gsd train	dededening	old English@8	own English@9	english.tsv:NG	1
+ud-gsd train	dehasouchoukaram	old English@13	own English@15	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	deitore-dodeshikinwofuyasoutokang	old English@31	own English@32	english.tsv:NG	1
+ud-gsd train	deitore-dodeshikinwofuyasoutokangaetakojing	old English@41	own English@42	english.tsv:NG	1
+ud-gsd train	dejikameshashindenoneng	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	demotaitochianbutaigashoutotsushitab	old English@33	own English@35	english.tsv:tab	1
+ud-gsd train	dengeng	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	denryokuinfuranadowoikashitejouhougijutsusang	old English@43	own English@41	english.tsv:NG	1
+ud-gsd train	denshinnnikawaruhijoujinotsuushinshudang	old English@38	own English@39	english.tsv:NG	1
+ud-gsd train	dezaing	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	dhirekuta-modouishitetokureisochidekariikatenking	old English@47	own English@45	english.tsv:NG	1
+ud-gsd train	dochirag	old English@5	own English@7	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	doitsunojuujigunkishirag	old English@21	own English@23	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	dokkeng	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	dokonogasorinsutandom	old English@18	own English@20	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	dokuritsushitab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	dokushoshinagaram	old English@14	own English@16	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	donarudogaitonandeirufisshing	old English@27	own English@28	english.tsv:NG	1
+ud-gsd train	donokurainonedanmadenarag	old English@22	own English@24	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	doramac	old English@4	own English@6	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	doramanonakademottomohi-toapp	old English@26	own English@27	english.tsv:app	1
+ud-gsd train	dori-nehachikanokuudounotenjoubug	old English@30	own English@32	english.tsv:bug	1
+ud-gsd train	doubunoshishinnnisotteguru-pukakushanosekkyakutaiounokinnitsukayareberuapp	old English@71	own English@72	english.tsv:app	1
+ud-gsd train	doukang	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	douritsumonbetsubyouintohokkaidoukang	old English@35	own English@36	english.tsv:NG	1
+ud-gsd train	douritsumonbetsubyouintohokkaidoukangokyoukaienmonshibug	old English@53	own English@55	english.tsv:bug	1
+ud-gsd train	doushinonakademojindainahigaigadetaminamihamac	old English@43	own English@45	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	doushitejuuming	old English@13	own English@14	english.tsv:NG	1
+ud-gsd train	douyaram	old English@5	own English@7	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	edekang	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	eikokuseifunokoutekikikandearuing	old English@31	own English@28	english.tsv:NG	1
+ud-gsd train	eishounokashiram	old English@13	own English@15	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	endoresushinjakenkinnyareikanshouhounadodenipponkarafutounisuiagetakyogakunookanegasonoshiking	old English@92	own English@90	english.tsv:NG	1
+ud-gsd train	enkabenzoirutokasankanatoriumukarag	old English@32	own English@34	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	enn-onomac	old English@7	own English@9	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	ennning	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	esutesaronhekayoihajimetanohakochirag	old English@34	own English@36	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	faia-marionihenshinsurunadom	old English@25	own English@27	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	fing	old English@2	own English@3	english.tsv:NG	1
+ud-gsd train	firam	old English@2	own English@4	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	firipinhaseng	old English@11	own English@12	english.tsv:NG	1
+ud-gsd train	fo-ram	old English@3	own English@5	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	fu-doko-tonotab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	fujiminoshinihatakusanseitaiing	old English@29	own English@30	english.tsv:NG	1
+ud-gsd train	fujinhabeng	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	fujinnnoisannnosouzokukeng	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	fukkatsusaretab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	fukuharam	old English@6	own English@8	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	fukuyabag	old English@6	own English@8	english.tsv:bag	1
+ud-gsd train	fukuzatsunatoukeiyakorisugit	old English@25	own English@27	tech_terms.tsv:Git	1
+ud-gsd train	furaming	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	furi-kameram	old English@9	own English@11	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	furikkinja-hashiming	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	furuimac	old English@5	own English@7	english.tsv:Mac,english.tsv:iMac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	fushigit	old English@5	own English@7	tech_terms.tsv:Git	1
+ud-gsd train	futabashahakkounohiseinenshiteiseijinmukemang	old English@43	own English@44	english.tsv:NG	1
+ud-gsd train	futarinotamenoookinashuunyuugeng	old English@30	own English@31	english.tsv:NG	1
+ud-gsd train	futatab	old English@4	own English@6	english.tsv:tab	1
+ud-gsd train	fuufusoshiteshakainohitotohitonokizunawotorimodosunoniyuuekinamonodatokang	old English@72	own English@73	english.tsv:NG	1
+ud-gsd train	gakkunainihafutsuukasecchikoukougasukunaitameshinrohakokkouritsudaigakukarasenmong	old English@80	own English@81	english.tsv:NG	1
+ud-gsd train	gakueng	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	ganraigakojinkeieinopannyayasakayakaranotenkang	old English@45	own English@46	english.tsv:NG	1
+ud-gsd train	garettogatab	old English@9	own English@11	english.tsv:tab	1
+ud-gsd train	gasshoudannnonenshoushamenba-hazenning	old English@36	own English@37	english.tsv:NG	1
+ud-gsd train	genjitsunimac	old English@10	own English@12	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	genzaidehadaibubung	old English@17	own English@15	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	genzaihao-sutoriaong	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	genzaimadenieigakasaisannniwataruterebidoram	old English@41	own English@43	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	giinfo-ram	old English@7	own English@9	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	gireitekinagaram	old English@13	own English@15	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	giring	old English@4	own English@2	english.tsv:NG	1
+ud-gsd train	goshujing	old English@7	own English@8	english.tsv:NG	2
+ud-gsd train	guatemarag	old English@7	own English@9	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	gui	old Both@0	own none	english.tsv:GUI,tech_terms.tsv:GUI	1
+ud-gsd train	gunseitoyobug	old English@10	own English@12	english.tsv:bug	1
+ud-gsd train	guranpurinozenreinonaiindoshusshinnnoyang	old English@39	own English@40	english.tsv:NG	1
+ud-gsd train	guro-houdenwoshiyoushitateidennatsuhoudenkang	old English@43	own English@44	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	gurutaminsang	old English@11	own English@9	english.tsv:NG	1
+ud-gsd train	gyoshakaratadunawoubaitorimizukarag	old English@32	own English@34	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	gyoutohashinkuinosang	old English@19	own English@17	english.tsv:NG	1
+ud-gsd train	ha-monikaniatsumigaarisugit	old English@24	own English@26	tech_terms.tsv:Git	1
+ud-gsd train	ha-monikaniatsumigaarisugitekodom	old English@30	own English@32	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	ha-noienokawarag	old English@13	own English@15	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	hadenabakuhatsushi-nnyajishinnnoshi-ng	old English@36	own English@37	english.tsv:NG	1
+ud-gsd train	hadenakanbang	old English@11	own English@9	english.tsv:NG	1
+ud-gsd train	hageshiijoukanhyougennnitomumadoriga-reyashuukyouong	old English@50	own English@51	english.tsv:NG	1
+ud-gsd train	hajimetenokatanihakinchousarerukamoshiremaseng	old English@44	own English@45	english.tsv:NG	1
+ud-gsd train	hakarazumotouitsukyoukainokannyosurusenkyonishoukyoureng	old English@54	own English@55	english.tsv:NG	1
+ud-gsd train	hanakaraboranthiawoakuyousurudantaigaarutohakang	old English@46	own English@47	english.tsv:NG	1
+ud-gsd train	hanaretab	old English@6	own English@8	english.tsv:tab	1
+ud-gsd train	hanbaimokadokawaguru-pupaburisshing	old English@33	own English@34	english.tsv:NG	1
+ud-gsd train	hangakuentoshisaiensuga-dhiang	old English@28	own English@29	english.tsv:NG	1
+ud-gsd train	hangakuentoshisaiensuga-dhiangabag	old English@31	own English@33	english.tsv:bag	1
+ud-gsd train	hannning	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	hannnyasenzokunosutairisutodeuzakawanaakikosang	old English@45	own English@43	english.tsv:NG	1
+ud-gsd train	hanojininarandakokuhang	old English@21	own English@19	english.tsv:NG	1
+ud-gsd train	hansaientoroji-shuudansaientoroji-woochokurumang	old English@46	own English@47	english.tsv:NG	1
+ud-gsd train	hanshatekichousetsunikiyosurutamedehanaikatokang	old English@46	own English@47	english.tsv:NG	1
+ud-gsd train	hari-hauzeng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	hasegawasannnosenkyonobigindenoshikihakusanoneri-da-nokobayashisang	old English@65	own English@63	english.tsv:NG	1
+ud-gsd train	hashidumesannnoyounakojing	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	hashigaookukakaruyousukaram	old English@24	own English@26	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	hatehafung	old English@8	own English@9	english.tsv:NG	1
+ud-gsd train	hatteng	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	hawaidekekkonshikiwoagerunarazettaios	old English@34	own English@36	english.tsv:iOS,english.tsv:IDE	1
+ud-gsd train	herikoputa-karaosatsuwobaram	old English@25	own English@27	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	hi-ring	old English@5	own English@3	english.tsv:NG	1
+ud-gsd train	hi-ta-nadodenenshousaiseisaseruserufukuri-ning	old English@44	own English@45	english.tsv:NG	1
+ud-gsd train	hiarabujinhakaishuushiteisuram	old English@27	own English@29	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	hidarine-ta-tekikatsumigine-ta-tekidearukanharyougawane-ta-kantoyobug	old English@66	own English@68	english.tsv:bug	1
+ud-gsd train	higashiguchimaedefutatab	old English@21	own English@23	english.tsv:tab	1
+ud-gsd train	higoshugenhenjouing	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	hiirag	old English@3	own English@5	english.tsv:RAG,tech_terms.tsv:RAG	2
+ud-gsd train	hijounidasseng	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	hikakutekiatarashiihonnnanodemac	old English@29	own English@31	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	hikkoshinadom	old English@10	own English@12	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	hikuikaunta-karam	old English@14	own English@16	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	hindogatakakunarisounarakang	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	hisaichikarahanaretab	old English@18	own English@20	english.tsv:tab	1
+ud-gsd train	hitokoronikuraberutogenzainoshinanomac	old English@35	own English@37	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	hitorihitorinoishanonakanichibettoigakunoseishing	old English@47	own English@48	english.tsv:NG	1
+ud-gsd train	hitotsuhashisoutekiurag	old English@20	own English@22	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	ho-muobuha-tohigaishanominasamayakitoubeng	old English@40	own English@41	english.tsv:NG	1
+ud-gsd train	ho-muobuha-tohigaishanominasamayakitoubengoshiranosubetenokanrensaibang	old English@69	own English@67	english.tsv:NG	1
+ud-gsd train	hobomaruichinichiwotsukattekakudantainomogit	old English@41	own English@43	tech_terms.tsv:Git	1
+ud-gsd train	hokanodouzokunogeng	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	hokenshinryoudeokonawaretab	old English@24	own English@26	english.tsv:tab	1
+ud-gsd train	honhadaibesutosera-tonarieigakayadoram	old English@35	own English@37	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	honkaigijouyatokubetsuiinkaishitsudegirong	old English@40	own English@41	english.tsv:NG	1
+ud-gsd train	honkensousakyouryokuwoyouseishitechakushusasenakerebakyouhanshazenninwokakuhodekinaios	old English@83	own English@85	english.tsv:iOS	1
+ud-gsd train	honnninnnarinikorekarag	old English@20	own English@22	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	honnninnnointab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	honraihakiyowadepuram	old English@18	own English@20	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	honsakunomaruchipureiya-hashing	old English@29	own English@24	english.tsv:NG	1
+ud-gsd train	honshagafutanshitasong	old English@20	own English@18	english.tsv:NG	1
+ud-gsd train	hontounikibung	old English@12	own English@10	english.tsv:NG	1
+ud-gsd train	hoshibunekaranotensouniyorikiokuwoushinattaguing	old English@46	own English@47	english.tsv:NG,english.tsv:GUI,tech_terms.tsv:GUI	1
+ud-gsd train	houdousekinihaterebikyokunokameram	old English@31	own English@33	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	housouyao-dhiokikidenoong	old English@23	own English@24	english.tsv:NG	1
+ud-gsd train	housouyao-dhiokikidenoongakunadonoo-dhioshing	old English@43	own English@44	english.tsv:NG	1
+ud-gsd train	howaitoning	old English@9	own English@5	english.tsv:NG	1
+ud-gsd train	ichidokuchiwohirakutokagekinahatsugeng	old English@36	own English@37	english.tsv:NG	1
+ud-gsd train	ichiichihonbug	old English@11	own English@13	english.tsv:bug	1
+ud-gsd train	ichinenhodom	old English@9	own English@11	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	ide	old Both@0	own none	english.tsv:IDE	1
+ud-gsd train	igainanenpouapp	old English@12	own English@13	english.tsv:app	1
+ud-gsd train	iiot	old English@1	own English@3	english.tsv:IoT	1
+ud-gsd train	iiuo-ming	old English@7	own English@8	english.tsv:NG	1
+ud-gsd train	iiuo-minguapp	old English@10	own English@11	english.tsv:app	1
+ud-gsd train	ikanoteieng	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	ikebukuroekikaram	old English@14	own English@16	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	ikitairyoujinruigakutoshiteigakubuyayakugakubunokarikyuram	old English@55	own English@57	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	ikoutoshitehagoteng	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	ikoutoshitehagotengenkang	old English@23	own English@24	english.tsv:NG	1
+ud-gsd train	ikoutoshitehagotengenkangakouminkang	old English@34	own English@35	english.tsv:NG	1
+ud-gsd train	ikurakurag	old English@7	own English@9	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	ikurakuragaridatohaiekyakusekinodom	old English@32	own English@34	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	ikutsukadang	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	imademotamanitab	old English@13	own English@15	english.tsv:tab	1
+ud-gsd train	imahahikkoshitetookuikemaseng	old English@27	own English@28	english.tsv:NG	1
+ud-gsd train	imamadekayottetab	old English@14	own English@16	english.tsv:tab	1
+ud-gsd train	imanaraotokunatokuteng	old English@20	own English@21	english.tsv:NG	1
+ud-gsd train	ime	old Both@0	own none	tech_terms.tsv:IME	1
+ud-gsd train	inekawochuushintosurusougeng	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	inokashirakouennnainihasenzenkaranoidom	old English@36	own English@38	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	insatsukimoshashokukimokameram	old English@27	own English@29	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	iong	old English@2	own English@3	english.tsv:NG	1
+ud-gsd train	iongashimeshitameyasunohang	old English@25	own English@23	english.tsv:NG	1
+ud-gsd train	ionring	old English@5	own English@3	english.tsv:NG	1
+ud-gsd train	ippanjoushikiwoitsudatsushisugit	old English@29	own English@31	tech_terms.tsv:Git	1
+ud-gsd train	ippantekinasouryuuyokugatatokurabefuatsuchuushing	old English@47	own English@48	english.tsv:NG	1
+ud-gsd train	ippounosankeishinbung	old English@19	own English@17	english.tsv:NG	1
+ud-gsd train	iroirotab	old English@6	own English@8	english.tsv:tab	1
+ud-gsd train	iryouhokeng	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	ishinoteineinashinsatsuyakensanihaanshinkang	old English@42	own English@43	english.tsv:NG	1
+ud-gsd train	ishokujinhashujutsugokekkang	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	ishokujinhashujutsugokekkangafung	old English@31	own English@32	english.tsv:NG	1
+ud-gsd train	ishokujinnnokyoketsuniyorinyousaikannnosaibougaeshiwookoshiteitab	old English@62	own English@64	english.tsv:tab	1
+ud-gsd train	ishukakutougit	old English@11	own English@13	tech_terms.tsv:Git	1
+ud-gsd train	isuram	old English@3	own English@5	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	itainosobaniyoshizumisannnomonotomirarerutesagebag	old English@47	own English@49	english.tsv:bag	1
+ud-gsd train	itarianosoburinsaimondaigatakokunihakyuusurutonokeneng	old English@52	own English@53	english.tsv:NG	1
+ud-gsd train	itarianwokigarunitab	old English@17	own English@19	english.tsv:tab	1
+ud-gsd train	itattenichijoutekinadoram	old English@22	own English@24	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	itsumoindokare-yasannniikutokare-wotsukezuniyakitatenobata-nanwotab	old English@64	own English@66	english.tsv:tab	1
+ud-gsd train	iwasenokyuuentoushujing	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	iwayuruo-sutorofashizumutaiseitoyobareruisshunokatorikkunokenninimotoduitakennishugit	old English@82	own English@84	tech_terms.tsv:Git	1
+ud-gsd train	izennnikinjonoseikeigekanikayotteimashitagamattakuchiryounokoukaganakuakiram	old English@73	own English@75	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	izennnokatatohikakushitetoriga-nikakarutenshong	old English@45	own English@46	english.tsv:NG	1
+ud-gsd train	izennnoyounikankeishawotsugit	old English@26	own English@28	tech_terms.tsv:Git	1
+ud-gsd train	izennnoyounikankeishawotsugitsugit	old English@31	own English@33	tech_terms.tsv:Git	1
+ud-gsd train	jaakusonomonotoittahougatadashiitokang	old English@36	own English@37	english.tsv:NG	1
+ud-gsd train	jeseruounokaidanpiram	old English@18	own English@20	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	jettoenjing	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	jibung	old English@4	own English@2	english.tsv:NG	1
+ud-gsd train	jibunhafukeshounanodetouhikuri-ning	old English@33	own English@34	english.tsv:NG	1
+ud-gsd train	jibunmokodom	old English@9	own English@11	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	jibyoudatoakiram	old English@13	own English@15	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	jikanseigeng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	jikonokagaishagawanokanyuushiteiruhokenkaram	old English@41	own English@43	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	jimukyokuhatoukyoutomac	old English@20	own English@22	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	jinnyaatohayatab	old English@13	own English@15	english.tsv:tab	1
+ud-gsd train	jissainiseisakushitekudasarugikoushisang	old English@38	own English@36	english.tsv:NG	1
+ud-gsd train	jissenshugit	old English@9	own English@11	tech_terms.tsv:Git	1
+ud-gsd train	jitsuhaseitainihamac	old English@17	own English@19	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	jiyuushuginofuuchoukaraseinitaisurukang	old English@37	own English@38	english.tsv:NG	1
+ud-gsd train	joseifo-ram	old English@8	own English@10	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	joseigaseng	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	joshikouseieromang	old English@16	own English@17	english.tsv:NG	1
+ud-gsd train	jouindenohouanshing	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	joumyakuketsugatainainitamariketsuekinojunkang	old English@44	own English@45	english.tsv:NG	1
+ud-gsd train	jounainishinnnyuushikyonfong	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	jouryuukaikyuunomotsukihintokoukisawotaigenshitab	old English@46	own English@48	english.tsv:tab	1
+ud-gsd train	jundaeng	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	juuminnnogouikeiseiganasarerumadeshigakushing	old English@43	own English@44	english.tsv:NG	1
+ud-gsd train	juurainokougakukatsutsuujoutonatteitafigyuaseizounokang	old English@53	own English@54	english.tsv:NG	1
+ud-gsd train	juurainomaruchisureddhing	old English@23	own English@24	english.tsv:NG	1
+ud-gsd train	kabenonaimenwoootteitab	old English@20	own English@22	english.tsv:tab,tech_terms.tsv:IME	1
+ud-gsd train	kabunihasharing	old English@13	own English@11	english.tsv:NG	1
+ud-gsd train	kachiarugirong	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	kagakutekitore-ning	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	kageguchiwotatakinagarahang	old English@25	own English@23	english.tsv:NG	1
+ud-gsd train	kaigaidemotakaininkiwohokorusenpaikakunodoraemong	old English@47	own English@48	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	kaigaikaram	old English@8	own English@10	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	kaigankaram	old English@8	own English@10	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	kaiinnnodanjosuuning	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	kaijouhoanchounojunshisentochuugokugyoseng	old English@40	own English@41	english.tsv:NG	1
+ud-gsd train	kaijouhoanchounojunshisentochuugokugyosengashoutotsushitasainidouchougasatsueishitab	old English@81	own English@83	english.tsv:tab	1
+ud-gsd train	kaikeng	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	kaikengennanwoshing	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	kaikishounogenning	old English@16	own English@17	english.tsv:NG	1
+ud-gsd train	kaisang	old English@5	own English@3	english.tsv:NG	1
+ud-gsd train	kaishanimotarasuriekiwokang	old English@25	own English@26	english.tsv:NG	1
+ud-gsd train	kaishitoujihao-puning	old English@19	own English@20	english.tsv:NG	1
+ud-gsd train	kaiteijishinnniyottehasseishitaootsunamiwomatomoniuketaposeidong	old English@62	own English@63	english.tsv:NG	1
+ud-gsd train	kajitsuyashushiwotab	old English@17	own English@19	english.tsv:tab	1
+ud-gsd train	kajiyaminarainobenibanashing	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	kakikamameshiwotab	old English@15	own English@17	english.tsv:tab	1
+ud-gsd train	kakinotsukudanihajimetetab	old English@23	own English@25	english.tsv:tab	1
+ud-gsd train	kakuchiwojung	old English@11	own English@12	english.tsv:NG	1
+ud-gsd train	kakuchiwotab	old English@9	own English@11	english.tsv:tab	1
+ud-gsd train	kakujichitaigatsugit	old English@17	own English@19	tech_terms.tsv:Git	1
+ud-gsd train	kakujichitaigatsugitsugit	old English@22	own English@24	tech_terms.tsv:Git	1
+ud-gsd train	kakujing	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	kameram	old English@4	own English@6	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	kanarinomonoganutadeoishikutab	old English@27	own English@29	english.tsv:tab	1
+ud-gsd train	kanbukaram	old English@7	own English@9	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	kanbunnnenkannnisonming	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	kanenitaisurukeppekikang	old English@22	own English@23	english.tsv:NG	1
+ud-gsd train	kangaeteirukang	old English@13	own English@14	english.tsv:NG	1
+ud-gsd train	kangoshisang	old English@10	own English@8	english.tsv:NG	1
+ud-gsd train	kankokudoram	old English@9	own English@11	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	kannnadukikyoujirag	old English@16	own English@18	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	kanojonoong	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	kanojowofutatab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	kansainojunki-kyokunokanbug	old English@24	own English@26	english.tsv:bug	1
+ud-gsd train	kaonohanbung	old English@10	own English@8	english.tsv:NG	1
+ud-gsd train	karaagetoudetab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	karadanishougaiganokorukouishouwokakaerubyoukinogokeikeng	old English@55	own English@56	english.tsv:NG	1
+ud-gsd train	karehagenzaimore-shing	old English@20	own English@21	english.tsv:NG	1
+ud-gsd train	karejishinnyashuuinitsugit	old English@23	own English@25	tech_terms.tsv:Git	1
+ud-gsd train	karejishinnyashuuinitsugitsugit	old English@28	own English@30	tech_terms.tsv:Git	1
+ud-gsd train	karerahajibunrag	old English@13	own English@15	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	karewotaosutoiukotohahoukaitaikawofusegushudang	old English@45	own English@46	english.tsv:NG	1
+ud-gsd train	katsudounadom	old English@10	own English@12	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	katsuteiberiahantoukarashinnnyuushitekitaisuram	old English@44	own English@46	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	kattsunogif	old English@8	own English@10	tech_terms.tsv:GIF	1
+ud-gsd train	kaunsering	old English@8	own English@6	english.tsv:NG	1
+ud-gsd train	kawarinihoikusa-bisunadonogenbutsukyuufunisuruang	old English@47	own English@48	english.tsv:NG	1
+ud-gsd train	kawasakimac	old English@8	own English@10	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	kawasakimachinihairishibarakuhashirutokyuukoubaitokyuuka-bug	old English@57	own English@59	english.tsv:bug	1
+ud-gsd train	keibag	old English@3	own English@5	english.tsv:bag	1
+ud-gsd train	keiketsuwoseikakunajunjodetapping	old English@31	own English@26	english.tsv:NG	1
+ud-gsd train	keizaijinfo-ram	old English@12	own English@14	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	keizaisang	old English@8	own English@6	english.tsv:NG	1
+ud-gsd train	kekkong	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	kenkanoshi-ng	old English@11	own English@12	english.tsv:NG	1
+ud-gsd train	kennnaizennikideniwatoriyakijinadowoshiikusurunoujounikeng	old English@56	own English@57	english.tsv:NG	1
+ud-gsd train	kenpouinfo-ram	old English@11	own English@13	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	ketsuekihaseimeiwoshouchousurumonotoshiteyounotouzaiwotowazuookunotang	old English@68	own English@66	english.tsv:NG,tech_terms.tsv:IME	1
+ud-gsd train	ketsurakushagatoraeraremizukaranoishidekikanshitab	old English@47	own English@49	english.tsv:tab	1
+ud-gsd train	kibishiineng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	kibung	old English@4	own English@2	english.tsv:NG	1
+ud-gsd train	kihontekinisatsujinkinoshisong	old English@28	own English@26	english.tsv:NG	1
+ud-gsd train	kiitakotomonaios	old English@13	own English@15	english.tsv:iOS	1
+ud-gsd train	kijiinnyoububunnnosaigonoichibung	old English@31	own English@29	english.tsv:NG	1
+ud-gsd train	kikaigaarebazehikataritsugit	old English@25	own English@27	tech_terms.tsv:Git	1
+ud-gsd train	kikaigaarebazehikataritsugitaitokang	old English@34	own English@35	english.tsv:NG	1
+ud-gsd train	kinkouwomeateniatsumattamonotachiniyottekeiseisaretamac	old English@52	own English@54	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	kinkyuujihinanjunbikuikinoshichousong	old English@35	own English@33	english.tsv:NG	1
+ud-gsd train	kinnnenmadekyouikuhakodom	old English@22	own English@24	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	kinnyuusa-bisunokakujuuhahonrainoyuubinchoking	old English@44	own English@42	english.tsv:NG	1
+ud-gsd train	kirisutokyouning	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	kirisutokyouningeng	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	kiritsunomidarewoshuuikaram	old English@24	own English@26	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	kishagashirunakadedakkaiwokang	old English@28	own English@29	english.tsv:NG	1
+ud-gsd train	kishioyobikizaidannnoookunoippanshiming	old English@37	own English@38	english.tsv:NG	1
+ud-gsd train	kishounomendemokodaitekinabubung	old English@30	own English@28	english.tsv:NG	1
+ud-gsd train	kisotang	old English@6	own English@4	english.tsv:NG	1
+ud-gsd train	kitachousennnokinshounichisoushokinoshikyodeookikuyuretakankokunokabushikishijounokong	old English@84	own English@85	english.tsv:NG	1
+ud-gsd train	kittokarag	old English@7	own English@9	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	kizaikaranagareruong	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	ko-eng	old English@4	own English@5	english.tsv:NG	1
+ud-gsd train	kobetsuressunnnijishing	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	kochirag	old English@5	own English@7	english.tsv:RAG,tech_terms.tsv:RAG	4
+ud-gsd train	kodawarinoko-hi-totennnaideyakaretapang	old English@37	own English@35	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	kodawarinoko-hi-totennnaideyakaretapangatab	old English@40	own English@42	english.tsv:IDE,english.tsv:tab	1
+ud-gsd train	kodomotachihenoeikyouwokang	old English@25	own English@26	english.tsv:NG	1
+ud-gsd train	koe-kawarag	old English@8	own English@10	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	kohokushoubeng	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	kojing	old English@4	own English@5	english.tsv:NG	1
+ud-gsd train	kokkaigiing	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	kokodeagerareteiruigainoshokuhing	old English@31	own English@32	english.tsv:NG	1
+ud-gsd train	kokonoriyouhanandom	old English@16	own English@18	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	kokuritsuyaseiseibutsuhogokuhabeikokuyaseiseibutsubug	old English@50	own English@52	english.tsv:bug	1
+ud-gsd train	kokusaireng	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	kokusairengoukenshoudekiteisaretakokureng	old English@39	own English@40	english.tsv:NG	1
+ud-gsd train	komakaiot	old English@6	own English@8	english.tsv:IoT	1
+ud-gsd train	komonoyabag	old English@8	own English@10	english.tsv:bag	1
+ud-gsd train	konchuuruitouwotab	old English@15	own English@17	english.tsv:tab	1
+ud-gsd train	konekonoinochiwomamorukinadom	old English@26	own English@28	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	kongokouittajoseinosuta-toapp	old English@26	own English@27	english.tsv:app	1
+ud-gsd train	konobang	old English@6	own English@4	english.tsv:NG	1
+ud-gsd train	konobeng	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	konobengoshihaookawagasoukatonozenmensensouwokikakushiteirutomadehakang	old English@69	own English@70	english.tsv:NG	1
+ud-gsd train	konobunshodetakeshimanadotodouyouninipponnnoshiseikeng	old English@52	own English@53	english.tsv:NG	1
+ud-gsd train	konodaihyoudannnopokotarigohoumong	old English@32	own English@33	english.tsv:NG	1
+ud-gsd train	konohittokyokunoichibug	old English@20	own English@22	english.tsv:bug	1
+ud-gsd train	konoibentohaseng	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	konoibentonitaishitehaisuram	old English@25	own English@27	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	konoibentonitaishitehaisuramukyoutohamochironkirisutokyoutokaram	old English@61	own English@63	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	konoibentonitaishitehaisuramukyoutohamochironkirisutokyoutokaramohantaiikeng	old English@74	own English@75	english.tsv:NG	1
+ud-gsd train	konoibentonokikanchuuhamedhitere-nianha-ba-nisamazamanadekore-shonnyafotoroke-shong	old English@81	own English@82	english.tsv:NG	1
+ud-gsd train	konojidorinigohanwobukkakemazetetab	old English@32	own English@34	english.tsv:tab	1
+ud-gsd train	konojitaiworiyoushitejuuming	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	konokeng	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	konokenkyuuhagijutsutekiniketsurakushitakashoganaitosarenagaram	old English@60	own English@62	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	konokotokaram	old English@10	own English@12	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	konokouchikarareng	old English@16	own English@17	english.tsv:NG	1
+ud-gsd train	konomac	old English@4	own English@6	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	konoreinoyounigeng	old English@16	own English@17	english.tsv:NG	1
+ud-gsd train	konoshiuchihabarentaing	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	konoshutsuryokuteikanogenning	old English@27	own English@28	english.tsv:NG	1
+ud-gsd train	konosuishinnnokadaiwokaiketsushitashing	old English@37	own English@38	english.tsv:NG	1
+ud-gsd train	konotab	old English@4	own English@6	english.tsv:tab	1
+ud-gsd train	konotameamerikaseifuhareng	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	konotennnikanshitehasatonaosannnoikanokotobag	old English@42	own English@44	english.tsv:bag	1
+ud-gsd train	konoto-ruking	old English@11	own English@9	english.tsv:NG	1
+ud-gsd train	konotokimoriokahannnodekasegiroudoushanoichibug	old English@44	own English@46	english.tsv:bug	1
+ud-gsd train	konotokinimaketab	old English@14	own English@16	english.tsv:tab	1
+ud-gsd train	konotokinimaketabang	old English@18	own English@16	english.tsv:NG	1
+ud-gsd train	konotokinimaketabanguminoshikaishagakattabang	old English@43	own English@41	english.tsv:NG	1
+ud-gsd train	konotsurugihasuujuuneng	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	konoyounahigaishakaradamashitottaokanewofukumereikanshouhounouriageyashinjakenking	old English@80	own English@78	english.tsv:NG	1
+ud-gsd train	konsutanthinusuhasugunihikikaeshiarera-tenitegif	old English@45	own English@47	tech_terms.tsv:GIF	1
+ud-gsd train	korederi-doshitab	old English@14	own English@16	english.tsv:tab	1
+ud-gsd train	korehaatakamodamuteitaikanimattonoyounikonkuri-towoshikitsumerukotokaram	old English@69	own English@71	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	korehageng	old English@8	own English@9	english.tsv:NG	1
+ud-gsd train	korehajuurainodokushinkyariau-mang	old English@32	own English@33	english.tsv:NG	1
+ud-gsd train	korekarag	old English@6	own English@8	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	korekaram	old English@6	own English@8	english.tsv:RAM,tech_terms.tsv:M.2	4
+ud-gsd train	korekaramoke-taring	old English@17	own English@15	english.tsv:NG	1
+ud-gsd train	korekaramokoufukujitsugentoukaram	old English@30	own English@32	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	korekaranonipponrag	old English@16	own English@18	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	korekaratokkyoshutokumadehamadajikang	old English@35	own English@36	english.tsv:NG	1
+ud-gsd train	korenitaishitedhizure-ritobenthinkukyouwonozokupi-ruwoshikkyakusasetahoshutougiinrag	old English@81	own English@83	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	korenitaishitehong	old English@16	own English@17	english.tsv:NG	1
+ud-gsd train	korerag	old English@4	own English@6	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	koreram	old English@4	own English@6	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	korewotab	old English@6	own English@8	english.tsv:tab	1
+ud-gsd train	kosodatenoshiyasuichiikiyakosodateshieng	old English@38	own English@39	english.tsv:NG	1
+ud-gsd train	kossoridakkaishiteshimaupata-ng	old English@29	own English@30	english.tsv:NG	1
+ud-gsd train	koubenoshinrikaunsering	old English@21	own English@19	english.tsv:NG	1
+ud-gsd train	koubunigairing	old English@12	own English@10	english.tsv:NG	1
+ud-gsd train	koudounojiyuuyapuraibashi-woshing	old English@31	own English@32	english.tsv:NG	1
+ud-gsd train	koudounojiyuuyapuraibashi-woshingaisaretab	old English@39	own English@41	english.tsv:tab	1
+ud-gsd train	koufukujitsugentoumeigidereigeng	old English@30	own English@31	english.tsv:NG	1
+ud-gsd train	koufukunokagakugakueng	old English@20	own English@21	english.tsv:NG	1
+ud-gsd train	koufukunokagakugakuengateishutsushitagakkousecchininkashinseiwokeng	old English@65	own English@66	english.tsv:NG	1
+ud-gsd train	kouhyoushiteinaidenwabang	old English@23	own English@21	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	kouikihinanbashoyakyuukyuushiteibyouinnnadom	old English@41	own English@43	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	kouittaennnoshitachikaram	old English@22	own English@24	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	koujutsunoshataikara-ring	old English@23	own English@21	english.tsv:NG	1
+ud-gsd train	koukyuukannnoarukagunikakomaretewaing	old English@35	own English@36	english.tsv:NG	1
+ud-gsd train	kousatennnochikakunitometakurumanonakaniitanakamurayougishawofushinnniomottakeisatsukang	old English@86	own English@87	english.tsv:NG	1
+ud-gsd train	koushaoyobijimukyokuhahiroshimakenhiroshimashinakakunakajimac	old English@58	own English@60	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	koushienkyuujoudeokonawaretakesshousenwokanseng	old English@45	own English@46	english.tsv:NG	1
+ud-gsd train	koushikisaitohenojikirinkuwotab	old English@28	own English@30	english.tsv:tab	1
+ud-gsd train	koushuunoomonashopping	old English@20	own English@14	english.tsv:NG	1
+ud-gsd train	koushuunoomonashoppingusupottohaizuremomac	old English@39	own English@41	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	koutekikaigohokentominkankaigohokeng	old English@34	own English@35	english.tsv:NG	1
+ud-gsd train	kouzannnokamotsuyusounadogokuichibunoyusoushudannnitodom	old English@53	own English@55	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	kuchimawarinimosurudoikibag	old English@24	own English@26	english.tsv:bag	1
+ud-gsd train	kunainonousakuchinodaibubung	old English@26	own English@24	english.tsv:NG	1
+ud-gsd train	kuradukuritoyoufuukenchikugamac	old English@28	own English@30	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	kuranomac	old English@6	own English@8	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	kurashikishioyobiaomorikenmomoishimac	old English@34	own English@36	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	kuraudohenode-tanobakkuapp	old English@23	own English@24	english.tsv:app	1
+ud-gsd train	kurukuminnnokeikousesshuwomokutekitoshitetsukuraretab	old English@50	own English@52	english.tsv:tab	1
+ud-gsd train	kusshinosenshitsuwomochinagaram	old English@28	own English@30	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	kutsutotsutsuuyainkaisang	old English@23	own English@21	english.tsv:NG	1
+ud-gsd train	kutsutotsutsuuyainkaisangakeitokuwokorosuyoushing	old English@47	own English@48	english.tsv:NG	1
+ud-gsd train	kuuhakukinokokkennnikanshitehatennnosadametajunninishitagaubekitokang	old English@67	own English@68	english.tsv:NG	1
+ud-gsd train	kyanberurokking	old English@13	own English@14	english.tsv:NG	1
+ud-gsd train	kyojinnnoshugoshinkuru-ng	old English@23	own English@24	english.tsv:NG	1
+ud-gsd train	kyokutannnikougakunajikofutang	old English@28	own English@26	english.tsv:NG	1
+ud-gsd train	kyonenkochiradehowaitoning	old English@24	own English@20	english.tsv:NG	1
+ud-gsd train	kyouginonikkoukazang	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	kyoukarag	old English@6	own English@8	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	kyoukaraganbatteoshietemorattasutairing	old English@37	own English@35	english.tsv:NG	1
+ud-gsd train	kyounomac	old English@6	own English@8	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	kyousantouwotab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	kyoutoshiritsugeijutsudaigakuong	old English@30	own English@31	english.tsv:NG	1
+ud-gsd train	kyuusainotamenihasenreigafukaketsudatokang	old English@40	own English@41	english.tsv:NG	1
+ud-gsd train	kyuusainotamenihasenreigafukaketsudatokangaerushing	old English@49	own English@44	english.tsv:NG	1
+ud-gsd train	ma-kething	old English@8	own English@5	english.tsv:NG	3
+ud-gsd train	maatab	old English@3	own English@5	english.tsv:tab	1
+ud-gsd train	machinakadeonajidaketab	old English@20	own English@22	english.tsv:tab	1
+ud-gsd train	madadekitab	old English@8	own English@10	english.tsv:tab	1
+ud-gsd train	maemaekarahi-tahi-ring	old English@20	own English@18	english.tsv:NG	1
+ud-gsd train	maeninaratteirukodom	old English@17	own English@19	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	magurora-mendenakufutsuunomisonora-meng	old English@37	own English@38	english.tsv:NG	1
+ud-gsd train	mahoning	old English@6	own English@2	english.tsv:NG	1
+ud-gsd train	maigasutori-togyang	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	maigasutori-togyangunikaram	old English@24	own English@26	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	makineng	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	makukantsuutanpakuwomakunikoteisurupepuchidodom	old English@44	own English@46	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	manabetota-nyagasumumac	old English@20	own English@22	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	mannyoushuudemojoukinoyouniutawareteitakotowokang	old English@47	own English@48	english.tsv:NG	1
+ud-gsd train	matahatab	old English@6	own English@8	english.tsv:tab	1
+ud-gsd train	matakomyunithipurazanihatominagaichirounogeng	old English@43	own English@44	english.tsv:NG	1
+ud-gsd train	matamaruekigif	old English@11	own English@13	tech_terms.tsv:GIF	1
+ud-gsd train	matamaruekigifukeng	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	matamaruekigifukengif	old English@18	own English@20	tech_terms.tsv:GIF	1
+ud-gsd train	meiousauronwochouhatsusurutamenishing	old English@35	own English@36	english.tsv:NG	1
+ud-gsd train	meireisettoa-kitekuchaniyottehakorerag	old English@35	own English@37	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	mekishikonominzokuong	old English@19	own English@20	english.tsv:NG	1
+ud-gsd train	mekishikonominzokuongakuwosekainihiromeyoutokakuchiwotab	old English@53	own English@55	english.tsv:tab	1
+ud-gsd train	menhanyuuwanagaram	old English@15	own English@17	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	menshoutoiudakeattemeng	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	merodhiasunagit	old English@12	own English@14	tech_terms.tsv:Git	1
+ud-gsd train	minamatab	old English@6	own English@8	english.tsv:tab	1
+ud-gsd train	minasang	old English@6	own English@4	english.tsv:NG	1
+ud-gsd train	minasanmoichidom	old English@13	own English@15	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	minatoripuruakuseruwoyaranakattakimuyonanohougateng	old English@49	own English@50	english.tsv:NG	1
+ud-gsd train	minige-muhabo-dom	old English@14	own English@16	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	minowamac	old English@6	own English@8	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	minowamachinonousanbutsuwotsukattaminowamac	old English@40	own English@42	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	minwanosaiwayaning	old English@16	own English@17	english.tsv:NG	1
+ud-gsd train	misenourakaram	old English@11	own English@13	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	mitamenoutsukushisatokinouseiworyouritsushitateng	old English@47	own English@48	english.tsv:NG	1
+ud-gsd train	mizuharakantokukaram	old English@17	own English@19	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	mizukaram	old English@6	own English@8	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	mizutab	old English@4	own English@6	english.tsv:tab	1
+ud-gsd train	moderuhasang	old English@10	own English@8	english.tsv:NG	1
+ud-gsd train	moe	old Both@0	own none	tech_terms.tsv:MoE	1
+ud-gsd train	moejimakaisoutoyobarerukaigarawofukumuchisouhashuuinokaigannyadang	old English@64	own English@65	english.tsv:NG,tech_terms.tsv:MoE	1
+ud-gsd train	mojiretsunosetsumeinonagasahamojiretsusonomononofukuzatsusatokankeishiteirutokang	old English@79	own English@80	english.tsv:NG	1
+ud-gsd train	mokuseinookinameng	old English@16	own English@17	english.tsv:NG	1
+ud-gsd train	monomanewooboerutokinihahajimehakagamitoseitaishinagaram	old English@53	own English@55	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	monomanewooboerutokinihahajimehakagamitoseitaishinagaramigit	old English@57	own English@59	tech_terms.tsv:Git	1
+ud-gsd train	moritsukenadom	old English@11	own English@13	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	moshikashitarahokennniokanewokakesugit	old English@35	own English@37	tech_terms.tsv:Git	1
+ud-gsd train	motomac	old English@4	own English@6	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	motopuroyakyuukyojinnnokuwatamasumishigareddosokkusu-enzerususeng	old English@63	own English@64	english.tsv:NG	1
+ud-gsd train	motopuroyakyuukyojinnnokuwatamasumishigareddosokkusu-enzerususengaokonawaretab	old English@75	own English@77	english.tsv:tab	1
+ud-gsd train	mottomojuuyounarontendearuasaharanoseishinjoutainitsuitenorong	old English@60	own English@61	english.tsv:NG	1
+ud-gsd train	mouhitotsuhasaikaininattamononihatarentopurofi-runiryouribang	old English@59	own English@57	english.tsv:NG	1
+ud-gsd train	mukashikaram	old English@9	own English@11	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	mukashikaramatsurinoennnichiyataidehakodom	old English@39	own English@41	english.tsv:IDE,english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	mushirodaikang	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	musukohaookinarousokunihiwotsugikaetekuretokong	old English@45	own English@46	english.tsv:NG	1
+ud-gsd train	musukotachinoong	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	musukotachinoongakunosainounikiduitajosefuhakareraniong	old English@53	own English@54	english.tsv:NG	1
+ud-gsd train	nabenadom	old English@6	own English@8	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	nadonorenshuuseng	old English@15	own English@16	english.tsv:NG	1
+ud-gsd train	nagashimang	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	nagashimangannnoyounihokanoyakutofukugoushinaitokushumang	old English@55	own English@56	english.tsv:NG	1
+ud-gsd train	nakamatobo-ring	old English@13	own English@11	english.tsv:NG	1
+ud-gsd train	nakamatsushitonakaishigawagakeisaishitahonnyakubung	old English@49	own English@47	english.tsv:NG	1
+ud-gsd train	nakamuratoshihaissaiuram	old English@21	own English@23	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	nakanakajoukennniaubukkeng	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	nakanihatedukurikare-tab	old English@21	own English@23	english.tsv:tab	1
+ud-gsd train	nakanihatedukurikare-tabehoudaiyatonjirutab	old English@40	own English@42	english.tsv:tab	1
+ud-gsd train	nanbuhakaram	old English@9	own English@11	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	nandom	old English@3	own English@5	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	nandomonandom	old English@10	own English@12	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	nanikarananimademuryoudewagamamawokiitekurerukaigishitsudekang	old English@60	own English@61	english.tsv:NG	1
+ud-gsd train	nantoharunasang	old English@13	own English@11	english.tsv:NG	1
+ud-gsd train	nantotorennnuhadochiram	old English@20	own English@22	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	naojikosharyouhakong	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	naokeisaisareteirukakuko-na-nohousoujikanhabang	old English@45	own English@43	english.tsv:NG	1
+ud-gsd train	nashiyabudounonoueng	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	nayamidokorodesugapankushinaitaiyahaimajibung	old English@43	own English@41	english.tsv:NG	1
+ud-gsd train	nazekaging	old English@8	own English@9	english.tsv:NG	1
+ud-gsd train	nazekagingahyoujung	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	nedang	old English@4	own English@5	english.tsv:NG	2
+ud-gsd train	nedangahang	old English@9	own English@7	english.tsv:NG	1
+ud-gsd train	nedanwokang	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	nedanwokangaerebaripi-tohatab	old English@26	own English@28	english.tsv:tab	1
+ud-gsd train	netahakekkoushinsendekitaiwoyoiimideurag	old English@37	own English@39	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	netahakekkoushinsendekitaiwoyoiimideuragit	old English@39	own English@41	tech_terms.tsv:Git	1
+ud-gsd train	nikkeiheikinkabukaniram	old English@20	own English@22	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	ningeng	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	nippong	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	nishikunainokoinpa-king	old English@21	own English@19	english.tsv:NG	1
+ud-gsd train	nishikutenmac	old English@10	own English@12	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	nishikutenmachounokurankukaishounotamehiroshimadentetsuhonsennnoenshing	old English@69	own English@70	english.tsv:NG	1
+ud-gsd train	nisurukotomokang	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	niwanohiroiikenihayanetsukinohirobag	old English@33	own English@35	english.tsv:bag	1
+ud-gsd train	nochininipponkaigunnnokaiboukannios	old English@32	own English@34	english.tsv:iOS	1
+ud-gsd train	nochinireikuguntohyu-rong	old English@23	own English@24	english.tsv:NG	1
+ud-gsd train	nochinireikuguntohyu-rongung	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	nohyougennnobaaihakazokukankeidenakutemootonagakodom	old English@49	own English@51	english.tsv:IDE,english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	nokang	old English@4	own English@5	english.tsv:NG	1
+ud-gsd train	nokatsuyouwokang	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	nondemodokunimokusurinimonarimaseng	old English@33	own English@34	english.tsv:NG	1
+ud-gsd train	nonomurag	old English@6	own English@8	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	norikaekyakunonakanihatochuudekonoyounashouteng	old English@45	own English@46	english.tsv:NG	1
+ud-gsd train	noritsugikuukoudezenbinnnotouchakugasuufunteidochienshitab	old English@55	own English@57	english.tsv:tab	1
+ud-gsd train	noritsugikuukoudezenbinnnotouchakugasuufunteidochienshitabaaihajibing	old English@67	own English@63	english.tsv:NG	1
+ud-gsd train	noroinoning	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	nosorezoredehyoukasaretajunnniranking	old English@35	own English@33	english.tsv:NG	1
+ud-gsd train	notosennamadaeki-ooshimaeki-nototakahamaekisenroatonosaikuring	old English@60	own English@58	english.tsv:NG	1
+ud-gsd train	nyu-kama-nokankokujing	old English@20	own English@21	english.tsv:NG	1
+ud-gsd train	nyuujoushasuukaram	old English@15	own English@17	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	nyuusekishinaimamaakirag	old English@21	own English@23	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	o-na-nosugayasang	old English@15	own English@13	english.tsv:NG	1
+ud-gsd train	o-puning	old English@6	own English@7	english.tsv:NG	2
+ud-gsd train	o-shianohawa-dogaishouhadoujitsushutsuenshitanyu-subang	old English@53	own English@51	english.tsv:NG	1
+ud-gsd train	ochikomuchichioyanotameniatarashiiokusang	old English@39	own English@37	english.tsv:NG	1
+ud-gsd train	ohirukarashabushabuwotab	old English@21	own English@23	english.tsv:tab	1
+ud-gsd train	oimotomeruhodonifukamarukodom	old English@26	own English@28	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	oishiimotsunabewomotometewazawazafukuokamadedang	old English@46	own English@47	english.tsv:NG	1
+ud-gsd train	oitamac	old English@4	own English@6	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	ojisang	old English@5	own English@3	english.tsv:NG	1
+ud-gsd train	okanekaesunosaigomadeshibuttemashitakedoheyanosetsubihahobonanimotsukattenainodekoushoushitezeng	old English@94	own English@95	english.tsv:NG	1
+ud-gsd train	okiniirinoshashinwohang	old English@21	own English@19	english.tsv:NG	1
+ud-gsd train	okubag	old English@3	own English@5	english.tsv:bag	1
+ud-gsd train	okyakusamatonokomyunike-shonwoichibantaisetsunikang	old English@49	own English@50	english.tsv:NG	1
+ud-gsd train	okyakusang	old English@8	own English@6	english.tsv:NG	3
+ud-gsd train	okyakusangaookattaseimoarunokamoshiremaseng	old English@41	own English@42	english.tsv:NG	1
+ud-gsd train	ome-rag	old English@4	own English@6	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	omisedeyakitatenoomanjuuwotab	old English@26	own English@28	english.tsv:tab	1
+ud-gsd train	omoitodom	old English@6	own English@8	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	omoniisuram	old English@8	own English@10	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	omonisofutowheakaihatsuniokeruseisang	old English@35	own English@33	english.tsv:NG	1
+ud-gsd train	ookinaimidemac	old English@11	own English@13	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	oosumisenseinohitogaram	old English@20	own English@22	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	oowadaairarag	old English@10	own English@12	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	orishimodainijisekaitaiseng	old English@25	own English@26	english.tsv:NG	1
+ud-gsd train	osakedaisukinawatashihazehikondohacharenjishitemitaina-tokang	old English@59	own English@60	english.tsv:NG	1
+ud-gsd train	osharesugit	old English@8	own English@10	tech_terms.tsv:Git	1
+ud-gsd train	osobayasang	old English@9	own English@7	english.tsv:NG	1
+ud-gsd train	osorakuhasubetenokitaigahikoukanoujoutaininaitokang	old English@49	own English@50	english.tsv:NG	1
+ud-gsd train	osumanteikokukadenoseitekikankouhakyouzonsurukirisutokyoutokaratab	old English@63	own English@65	english.tsv:tab	1
+ud-gsd train	osumanteikokukadenoseitekikankouhakyouzonsurukirisutokyoutokaratabitab	old English@67	own English@69	english.tsv:tab	1
+ud-gsd train	osusumenotopping	old English@14	own English@9	english.tsv:NG	1
+ud-gsd train	otonawoyobuhazugajintachikodom	old English@27	own English@29	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	oujinanodeouikeishoukeng	old English@22	own English@23	english.tsv:NG	1
+ud-gsd train	ounokotobawomac	old English@12	own English@14	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	oushuusaimukeneng	old English@15	own English@16	english.tsv:NG	1
+ud-gsd train	oyobikentakki-shuuganang	old English@22	own English@23	english.tsv:NG	1
+ud-gsd train	oyobikentakki-shuuganangundearukotonoshuchougadekirutokang	old English@56	own English@57	english.tsv:NG	1
+ud-gsd train	pannnimotsukattemitaitokang	old English@25	own English@26	english.tsv:NG	1
+ud-gsd train	parandasang	old English@9	own English@7	english.tsv:NG	1
+ud-gsd train	parithibittomofukumetekisuukonobittogatensouchuunihenkashitab	old English@58	own English@60	english.tsv:tab	1
+ud-gsd train	po-randoong	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	puroguram	old English@6	own English@8	english.tsv:RAM,tech_terms.tsv:M.2	2
+ud-gsd train	puroguraming	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	puroguramutobijuaruwodoujinikang	old English@30	own English@31	english.tsv:NG	1
+ud-gsd train	purojekutonizaisekisurumenba-gaarag	old English@32	own English@34	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	puromo-shonbideohaong	old English@19	own English@20	english.tsv:NG	1
+ud-gsd train	rainnapp	old English@5	own English@6	english.tsv:app	1
+ud-gsd train	rakuseihinnoyobiwainnnoseisanwofukumukariforuniashuunoshuyousang	old English@62	own English@60	english.tsv:NG	1
+ud-gsd train	randoserunishinpinnnoenpitsuyano-tonadonobung	old English@43	own English@41	english.tsv:NG	1
+ud-gsd train	reidanboukaram	old English@11	own English@13	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	reikanshouhouyagisoukannyuuwookonaizenkokukakuchidemondaiwohikiokoshitekitadantainokyousonojijodenbang	old English@100	own English@98	english.tsv:NG	1
+ud-gsd train	reinoushayageinoujing	old English@19	own English@20	english.tsv:NG	1
+ud-gsd train	reinoushayageinoujingaotozurerujinjayashizeng	old English@43	own English@44	english.tsv:NG	1
+ud-gsd train	reios	old English@2	own English@4	english.tsv:iOS	1
+ud-gsd train	reiosunotenonakadeshigunaruthing	old English@30	own English@27	english.tsv:NG	1
+ud-gsd train	reishihamennekishisutemunobyoukidearuryu-mac	old English@41	own English@43	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	rengoukokukenpouhagasshuukokunooomototonattareng	old English@46	own English@47	english.tsv:NG	1
+ud-gsd train	rengoukokukenpouhagasshuukokunooomototonattarengoukiyakutoamerikagasshuukokukenpounoryouhouniaruteidom	old English@99	own English@101	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	rifurechuunimeidosang	old English@19	own English@17	english.tsv:NG	1
+ud-gsd train	rigaigafukuzatsunikaram	old English@20	own English@22	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	rihabiritofijikarutore-ning	old English@25	own English@26	english.tsv:NG	1
+ud-gsd train	rikarudonourag	old English@11	own English@13	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	rikutsukarashikanaritatteinaios	old English@28	own English@30	english.tsv:iOS	1
+ud-gsd train	rirakkusudekimasunodetab	old English@21	own English@23	english.tsv:tab	1
+ud-gsd train	riso-susutab	old English@9	own English@11	english.tsv:tab	1
+ud-gsd train	risuna-karam	old English@9	own English@11	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	risuna-tonodenwato-kubatorunadom	old English@29	own English@31	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	rojidehyokkorigendaia-tosakuhing	old English@30	own English@31	english.tsv:NG	1
+ud-gsd train	rokuonmotab	old English@8	own English@10	english.tsv:tab	1
+ud-gsd train	rokuonmotabitab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	romanhaong	old English@8	own English@9	english.tsv:NG	1
+ud-gsd train	roshutsukyoutokashitetab	old English@21	own English@23	english.tsv:tab	1
+ud-gsd train	rosshihaensekiyorisaraniing	old English@25	own English@26	english.tsv:NG	1
+ud-gsd train	ru-dendorufushougung	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	rugaing	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	ryokufuukaikaram	old English@13	own English@15	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	ryoukokunokyouteiniyoriamerikagunhafiripinkokunainitodom	old English@53	own English@55	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	ryouming	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	ryourinojidouseizoukikaitopuronoshokuning	old English@39	own English@40	english.tsv:NG	1
+ud-gsd train	ryoushinnnimondaiganaitohaiimaseng	old English@32	own English@33	english.tsv:NG	1
+ud-gsd train	ryu-mac	old English@4	own English@6	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	sagyouinrag	old English@8	own English@10	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	saibannnadowookonausainiseimukanrag	old English@32	own English@34	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	saikinhayokutab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	sairentohirunirinsetsusuruburam	old English@28	own English@30	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	saishohatakasukurinikkunotakasukatsuyashitomang	old English@45	own English@46	english.tsv:NG	1
+ud-gsd train	saishonichuumonshitahamac	old English@22	own English@24	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	saishonichuumonshitahamachigajikang	old English@33	own English@34	english.tsv:NG	1
+ud-gsd train	saishuushudantoshitewhirusuwomamononibaram	old English@39	own English@41	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	saishuutekinihajibunnnodenbunonikugasotonihamidashitajoutaidesuwarudakenitodom	old English@75	own English@77	english.tsv:IDE,english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	saishuutekinihakodom	old English@17	own English@19	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	saishuutekinihatoni-niyottemac	old English@27	own English@29	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	sakuchuudenodebang	old English@16	own English@14	english.tsv:NG	1
+ud-gsd train	sakufuuhagenbashugit	old English@17	own English@19	tech_terms.tsv:Git	1
+ud-gsd train	sakunennnoshuuinseng	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	sakurag	old English@4	own English@6	english.tsv:RAG,tech_terms.tsv:RAG	3
+ud-gsd train	sakuragawashiisobechikunoisobeinamurajinjasandoushuuhennnosakurag	old English@62	own English@64	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	sakushamoikounomang	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	sakushanokokyoudearuniigatakeng	old English@29	own English@30	english.tsv:NG	1
+ud-gsd train	samazamanagirong	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	sanbunori-guseng	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	sani-de-ruwootozuretab	old English@19	own English@21	english.tsv:tab	1
+ud-gsd train	sankashakaram	old English@10	own English@12	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	sankasharahakatsudounowakuwokoetekang	old English@35	own English@36	english.tsv:NG	1
+ud-gsd train	sannyoudeng	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	sanpaishuushuuunpang	old English@18	own English@16	english.tsv:NG	1
+ud-gsd train	saranikonokawawokudatteniang	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	saranisanjonodom	old English@13	own English@15	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	sasuganisokohamuridaroutoakiram	old English@28	own English@30	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	satsumahanteinihairuwakenihaikanaitoryoumahaoumiyanitodom	old English@54	own English@56	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	se-futhi-dehasanruisennnoraing	old English@28	own English@29	english.tsv:NG	1
+ud-gsd train	seihantainorebyu-gafushigisugit	old English@28	own English@30	tech_terms.tsv:Git	1
+ud-gsd train	seiikuchidearukakinochihoukoukyoudantaigasakuseishitareddode-tab	old English@61	own English@63	english.tsv:tab	1
+ud-gsd train	seikakunaseineng	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	seikatsusutairunadowohiaring	old English@26	own English@24	english.tsv:NG	1
+ud-gsd train	seikeng	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	seikigunhenoheikouryokutoshiteisuram	old English@33	own English@35	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	seishaing	old English@7	own English@8	english.tsv:NG	1
+ud-gsd train	seishaingatsugit	old English@13	own English@15	tech_terms.tsv:Git	1
+ud-gsd train	seishaingatsugitsugit	old English@18	own English@20	tech_terms.tsv:Git	1
+ud-gsd train	seishainwoherashitesakuhing	old English@25	own English@26	english.tsv:NG	1
+ud-gsd train	sekaidemottomoutsukushiitoiwareruhowaitohebunbi-chiyaha-tonokatachiwoshitasang	old English@76	own English@74	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	sekaiseifukuwotakuram	old English@18	own English@20	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	sekaiseifukuwotakuramuakunososhikidamudogataikaidekouseisekiwonokoshitab	old English@69	own English@71	english.tsv:IDE,english.tsv:tab	1
+ud-gsd train	sekaiseifukuwotakuramuakunososhikidamudogataikaidekouseisekiwonokoshitabutoukawoning	old English@82	own English@83	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	senjitsuhatsuraitennnosainihatenshong	old English@35	own English@36	english.tsv:NG	1
+ud-gsd train	senkyoihang	old English@9	own English@7	english.tsv:NG	1
+ud-gsd train	senmonhahokeng	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	senseinimochiisanaokosang	old English@23	own English@21	english.tsv:NG	1
+ud-gsd train	sentainihajuuryokutofuryokunofutatsunochikarag	old English@43	own English@45	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	sentang	old English@5	own English@3	english.tsv:NG	1
+ud-gsd train	setsuritokaram	old English@11	own English@13	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	setthing	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	shaing	old English@4	own English@5	english.tsv:NG	1
+ud-gsd train	shaingureimong	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	shainsang	old English@7	own English@5	english.tsv:NG	1
+ud-gsd train	shakaiyakugakufo-ram	old English@17	own English@19	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	sharing	old English@5	own English@3	english.tsv:NG	1
+ud-gsd train	shataihadaiyonrikugung	old English@20	own English@21	english.tsv:NG	1
+ud-gsd train	shiang	old English@4	own English@5	english.tsv:NG	1
+ud-gsd train	shidousareruminshushugit	old English@21	own English@23	tech_terms.tsv:Git	1
+ud-gsd train	shientadayoushibuiot	old English@17	own English@19	english.tsv:IoT	1
+ud-gsd train	shigenariharouninshuunikang	old English@25	own English@26	english.tsv:NG	1
+ud-gsd train	shigotowoyametamononijibung	old English@25	own English@23	english.tsv:NG	1
+ud-gsd train	shihariikugaboukokuwokeikensuruzeng	old English@33	own English@34	english.tsv:NG	1
+ud-gsd train	shikashihonshiniokerumang	old English@23	own English@24	english.tsv:NG	1
+ud-gsd train	shikashikoitaikinioowareteitefumeiteng	old English@36	own English@37	english.tsv:NG	1
+ud-gsd train	shikashimukaeirerugawanokigyounitottehariteng	old English@43	own English@44	english.tsv:NG	1
+ud-gsd train	shikashinagarag	old English@12	own English@14	english.tsv:RAG,tech_terms.tsv:RAG	2
+ud-gsd train	shikashitounonanakanihauram	old English@24	own English@26	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	shikokuchihoudehaichidom	old English@21	own English@23	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	shimainihareberokaram	old English@18	own English@20	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	shimong	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	shinanomac	old English@7	own English@9	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	2
+ud-gsd train	shinanomachihakiwadattetokushunamac	old English@32	own English@34	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	shinbishikanoking	old English@15	own English@13	english.tsv:NG	1
+ud-gsd train	shinbyouheng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	shinjukushuuhendehamac	old English@19	own English@21	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	shinkonryokoudehafutatab	old English@21	own English@23	english.tsv:tab	1
+ud-gsd train	shinkuganatsuyasuminifutatab	old English@25	own English@27	english.tsv:tab	1
+ud-gsd train	shinraidom	old English@7	own English@9	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	shinraidomojakkannapp	old English@18	own English@19	english.tsv:app	1
+ud-gsd train	shinrang	old English@6	own English@4	english.tsv:NG	1
+ud-gsd train	shinryoujikang	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	shinsaing	old English@7	own English@8	english.tsv:NG	1
+ud-gsd train	shinsang	old English@6	own English@4	english.tsv:NG	1
+ud-gsd train	shinsetsunasenseiniyorukojinressung	old English@33	own English@34	english.tsv:NG	1
+ud-gsd train	shirinda-niyottehafunshakarakyuunyuumadeyayataimurag	old English@49	own English@51	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	shiroing	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	shirowainnnofuumitomochittoshitachi-zunoshokkang	old English@46	own English@47	english.tsv:NG	1
+ud-gsd train	shiseiiinkaigateikitekiniraitoapp	old English@30	own English@31	english.tsv:app	1
+ud-gsd train	shitagattesanmyoutosang	old English@21	own English@19	english.tsv:NG	1
+ud-gsd train	shizensekipanoram	old English@14	own English@16	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	shizuokakeng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	shizuokanikonnnake-kiyasang	old English@25	own English@23	english.tsv:NG	1
+ud-gsd train	shodaisang	old English@8	own English@6	english.tsv:NG	1
+ud-gsd train	shodaisangiing	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	shoinnyakenkeikidousousataiinrag	old English@29	own English@31	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	shokupantoto-sutowotaiwang	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	shoruinoshouning	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	shoshinhaku-pong	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	shouboushayakyuukyuushashikakyuuyudekinaisutandom	old English@46	own English@48	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	shouchikushinkigekitaidang	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	shougekidekitaikoubug	old English@18	own English@20	english.tsv:bug	1
+ud-gsd train	shouhishagama-kething	old English@19	own English@16	english.tsv:NG	1
+ud-gsd train	shouneng	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	shousannanmoniumunadonosankazaitokong	old English@35	own English@36	english.tsv:NG	1
+ud-gsd train	shouteng	old English@6	own English@7	english.tsv:NG	3
+ud-gsd train	shoutengainoichiguuniarurihatsutenwokeieisururyoushing	old English@52	own English@53	english.tsv:NG	1
+ud-gsd train	shoutengainomisekarademaewototteteikyousurukotonadom	old English@49	own English@51	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	shujutsuhamesugafukakuhairisugit	old English@29	own English@31	tech_terms.tsv:Git	1
+ud-gsd train	shujutsuwoukeruyorimaenotaiming	old English@29	own English@30	english.tsv:NG	1
+ud-gsd train	shukiobiunteng	old English@12	own English@13	english.tsv:NG	1
+ud-gsd train	shunnnoyasaiwotsukattasaradahadoresshing	old English@38	own English@39	english.tsv:NG	1
+ud-gsd train	shuugiing	old English@7	own English@8	english.tsv:NG	1
+ud-gsd train	shuuhennnihachirashihaifuing	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	shuuihashinnyoujuring	old English@19	own English@17	english.tsv:NG	1
+ud-gsd train	shuukannyang	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	shuukyoudantainogawahashuukyoutekinaronriyasoshikikouzoukarahigaishawoumidasunokamoshiremaseng	old English@92	own English@93	english.tsv:NG	1
+ud-gsd train	shuunyuuwokateinimotarashitehoshiitokang	old English@38	own English@39	english.tsv:NG	1
+ud-gsd train	shuuseng	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	soerarerusanbarudekarasawotashitetab	old English@33	own English@35	english.tsv:tab	1
+ud-gsd train	sokkyuunokyuusokugateikasurutoiuakueikyoumoattakotowohonnninmizukaram	old English@66	own English@68	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	sokodefujikurag	old English@12	own English@14	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	sokodekong	old English@8	own English@9	english.tsv:NG	1
+ud-gsd train	sokohebetsunodanseikannyuuing	old English@27	own English@28	english.tsv:NG	1
+ud-gsd train	sokutohahong	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	sokutohahongantoshugyouwoenmang	old English@29	own English@30	english.tsv:NG	1
+ud-gsd train	somuriesantowainnadobaiza-sang	old English@28	own English@26	english.tsv:NG	1
+ud-gsd train	sonobuiyataiseng	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	sonochikarag	old English@9	own English@11	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	sonoeikyoudepizayanadoitariaryouriteng	old English@36	own English@37	english.tsv:NG	1
+ud-gsd train	sonogohakekkonshitekodom	old English@21	own English@23	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	sonogonodekarutohageng	old English@20	own English@21	english.tsv:NG	1
+ud-gsd train	sonogonodekarutohagengogakukaraseiseibunpounadoniitaruking	old English@56	own English@54	english.tsv:NG	1
+ud-gsd train	sonogonodekarutohagengogakukaraseiseibunpounadoniitarukingendainogeng	old English@67	own English@68	english.tsv:NG	1
+ud-gsd train	sonojitendesudenimarasonhenochouseng	old English@34	own English@35	english.tsv:NG	1
+ud-gsd train	sonokorokarag	old English@10	own English@12	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	sonomisenaradehanokodawarimenyu-wotab	old English@34	own English@36	english.tsv:tab	1
+ud-gsd train	sononakadekimiharam	old English@16	own English@18	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	sononakakaratab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	sononakaniharu-nmisairunohasshayaregyurasumisairuyuudousouchinohyoukashikeng	old English@74	own English@75	english.tsv:NG	1
+ud-gsd train	sonoong	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	sonosaisabatanogyakushuuniattemigit	old English@32	own English@34	tech_terms.tsv:Git	1
+ud-gsd train	sonotamegomigasanranshitab	old English@23	own English@25	english.tsv:tab	1
+ud-gsd train	sonotamehoushikiniyottekimaruitteinofugoukachieng	old English@47	own English@48	english.tsv:NG	1
+ud-gsd train	sonotameippannnihitsuyoudenaimetapuroguram	old English@39	own English@41	english.tsv:RAM,tech_terms.tsv:IME,tech_terms.tsv:M.2	1
+ud-gsd train	sonotameippannnihitsuyoudenaimetapuroguraming	old English@43	own English@44	english.tsv:NG,tech_terms.tsv:IME	1
+ud-gsd train	sonoteigihageng	old English@13	own English@14	english.tsv:NG	1
+ud-gsd train	sonotokinokitainokara-ring	old English@24	own English@22	english.tsv:NG	1
+ud-gsd train	sonouchiniroshiagung	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	sonoyounakeiigaarutamekyuusezong	old English@30	own English@31	english.tsv:NG	1
+ud-gsd train	soredemoimigatoorurokking	old English@23	own English@24	english.tsv:NG	1
+ud-gsd train	soredemojourikushitaigirisugunkaiheitainosuuning	old English@46	own English@47	english.tsv:NG	1
+ud-gsd train	soredemookinawaryourigatab	old English@23	own English@25	english.tsv:tab	1
+ud-gsd train	sorehatannniburoguunneinotsutanasatoiumondainitodom	old English@48	own English@50	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	soreigaihaumeraretamonotokang	old English@27	own English@28	english.tsv:NG	1
+ud-gsd train	soreigainimoiong	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	soremadepasokong	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	soreng	old English@4	own English@5	english.tsv:NG	1
+ud-gsd train	sorengafinrandom	old English@13	own English@10	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	sorennnogeng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	sorennnokokkyounohanninainitodom	old English@29	own English@31	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	sorewosakatenitoriwarainonetatoshitesekkyokutekinikatsuyousurubang	old English@64	own English@62	english.tsv:NG	1
+ud-gsd train	sorezoregadentounonakadetsuchikattekitaseishonokaishakunochigaiyaseishoniataerukeng	old English@81	own English@82	english.tsv:NG	1
+ud-gsd train	sorezorenojijouyakang	old English@19	own English@20	english.tsv:NG	1
+ud-gsd train	soshiteanaharam	old English@12	own English@14	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	sotsugyouseihaoosakashiritsutamatsuchuugakkounishing	old English@50	own English@51	english.tsv:NG	1
+ud-gsd train	soudenakutemoteiheng	old English@18	own English@19	english.tsv:NG	1
+ud-gsd train	soushitamizukaranosakuhing	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	sousurebakochiram	old English@14	own English@16	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	sousurutoketsuekinojunkang	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	sozainosentakukarashukouwokorashitasakuhing	old English@41	own English@42	english.tsv:NG	1
+ud-gsd train	subetenobijutsuhing	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	subetenoenerugi-gakintounibunpusurujoutainizenkintekinitoutatsusurutokang	old English@71	own English@72	english.tsv:NG	1
+ud-gsd train	subetewoshuukyounisomeagerukyouikuhaakirakanimac	old English@45	own English@47	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	suing	old English@3	own English@0	english.tsv:NG	1
+ud-gsd train	sukebang	old English@6	own English@4	english.tsv:NG	1
+ud-gsd train	sumibinoryoumeng	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	sumibinoryoumengurirudeyaitetab	old English@28	own English@30	english.tsv:tab	1
+ud-gsd train	sumisunokokyounotthing	old English@20	own English@21	english.tsv:NG	1
+ud-gsd train	sunojoutaidattaseimoarukamoshiremaseng	old English@36	own English@37	english.tsv:NG	1
+ud-gsd train	supeing	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	supi-dom	old English@5	own English@7	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	supo-tsuwoganbatteirukodom	old English@23	own English@25	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	surasshumetarukeinoyousowotoriiretab	old English@33	own English@35	english.tsv:tab	1
+ud-gsd train	suta-ring	old English@7	own English@5	english.tsv:NG	1
+ud-gsd train	sutaffugabutaijoudegakkinosetthing	old English@32	own English@33	english.tsv:NG	1
+ud-gsd train	sutaffusang	old English@9	own English@7	english.tsv:NG	1
+ud-gsd train	suujitsumaenikodom	old English@15	own English@17	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	tabitab	old English@4	own English@6	english.tsv:tab	1
+ud-gsd train	tachikawaekikaram	old English@14	own English@16	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	tadaashimotonominshutounaidehataijinrong	old English@38	own English@39	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	tadashimo-shong	old English@13	own English@14	english.tsv:NG	1
+ud-gsd train	tadashiyuudoushing	old English@16	own English@17	english.tsv:NG	1
+ud-gsd train	taihenkong	old English@8	own English@9	english.tsv:NG	1
+ud-gsd train	taikang	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	taiming	old English@5	own English@6	english.tsv:NG	2
+ud-gsd train	taiminguwomitekannyuuing	old English@22	own English@23	english.tsv:NG	1
+ud-gsd train	tainaihenokuromukyuushuuritsunokoujouwohakattasapurimentonadom	old English@59	own English@61	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	taiouwarusugit	old English@11	own English@13	tech_terms.tsv:Git	1
+ud-gsd train	taitoruhidarigawanokakominimeinkyasuta-nokaogaapp	old English@46	own English@47	english.tsv:app	1
+ud-gsd train	taizaichuunorokushuukanhaohaios	old English@28	own English@30	english.tsv:iOS	1
+ud-gsd train	takasakisentohachikouseng	old English@23	own English@24	english.tsv:NG	1
+ud-gsd train	takedashing	old English@9	own English@4	english.tsv:NG	1
+ud-gsd train	takenosakinisasanohawotsuketatokuseinohoukidehokoriwoharaiot	old English@57	own English@59	english.tsv:IoT	1
+ud-gsd train	takerunochichitonosaikonwokang	old English@28	own English@29	english.tsv:NG	1
+ud-gsd train	takusantab	old English@7	own English@9	english.tsv:tab	1
+ud-gsd train	tamatamajibung	old English@12	own English@10	english.tsv:NG	1
+ud-gsd train	tanpeng	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	tanseikometekanazawanokyoudoryouriyakappouwotab	old English@44	own English@46	english.tsv:tab	1
+ud-gsd train	tashatonokyougoumitsumorimotorihikikaishijihaikudom	old English@48	own English@50	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	tasutsuushinnnioitesaranaruseng	old English@29	own English@30	english.tsv:NG	1
+ud-gsd train	teiching	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	tenihatab	old English@6	own English@8	english.tsv:tab	1
+ud-gsd train	teniiretashoutaifumeinoreiwokodom	old English@30	own English@32	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	tenninsanfurendori-desukarag	old English@25	own English@27	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	tennnaihagarag	old English@11	own English@13	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	tenpohasonnnanikireidehaarimaseng	old English@31	own English@32	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	tenpotenkaitoshitehanagarakukantoukennnikagit	old English@42	own English@44	tech_terms.tsv:Git	1
+ud-gsd train	tenshunohitogaram	old English@14	own English@16	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	terebidoram	old English@8	own English@10	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	terebitoudemohoueisaretayouninaniwotab	old English@35	own English@37	english.tsv:tab	1
+ud-gsd train	to-kyo-nishuushokushitakawaguchiryoukogahaizokusaretab	old English@51	own English@53	english.tsv:tab	1
+ud-gsd train	tochuurisekiwosurugiinnnosugatagachirahoram	old English@40	own English@42	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	toiukanbang	old English@9	own English@7	english.tsv:NG	1
+ud-gsd train	toiuseishintekiapp	old English@15	own English@16	english.tsv:app	1
+ud-gsd train	tokihaseng	old English@8	own English@9	english.tsv:NG	1
+ud-gsd train	tokinijimotonosang	old English@16	own English@14	english.tsv:NG	1
+ud-gsd train	tokorogausamihikokuhenojinmong	old English@28	own English@29	english.tsv:NG	1
+ud-gsd train	tokugiharetaring	old English@14	own English@12	english.tsv:NG	1
+ud-gsd train	tokunisuta-sukuri-muyaearakuniddotounodhiseputhikong	old English@50	own English@51	english.tsv:NG	1
+ud-gsd train	tokusanhinnnokaihatsunadosofutojigyoumofukumetedokujinokasokeikakuwosakuteishimac	old English@78	own English@80	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	tokusatsuterebibang	old English@17	own English@15	english.tsv:NG	1
+ud-gsd train	tokuteng	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	tokutenwokimetab	old English@13	own English@15	english.tsv:tab	1
+ud-gsd train	tonikakumotsunabegatab	old English@19	own English@21	english.tsv:tab	1
+ud-gsd train	tookunosakurag	old English@11	own English@13	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	toorigakarinikarukutab	old English@19	own English@21	english.tsv:tab	1
+ud-gsd train	toottarabang	old English@10	own English@8	english.tsv:NG	1
+ud-gsd train	topping	old English@5	own English@0	english.tsv:NG	1
+ud-gsd train	toraiang	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	tore-ra-niataerushougekinadowokang	old English@32	own English@33	english.tsv:NG	1
+ud-gsd train	toreng	old English@4	own English@5	english.tsv:NG	1
+ud-gsd train	torenganushuunoshuutokuaratoreng	old English@30	own English@31	english.tsv:NG	1
+ud-gsd train	torikaeshinotsukanaijinkenshing	old English@29	own English@30	english.tsv:NG	1
+ud-gsd train	torusonisumupuru-senjing	old English@22	own English@23	english.tsv:NG	1
+ud-gsd train	torusonisumupuru-senjingakishidang	old English@32	own English@33	english.tsv:NG	1
+ud-gsd train	totemoanshinkang	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	totemokoureinooba-chang	old English@21	own English@22	english.tsv:NG	1
+ud-gsd train	touekihamegurokamatadentetsuooimac	old English@31	own English@33	english.tsv:Mac,english.tsv:iMac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	touhonbukarajimukyokunokanbug	old English@26	own English@28	english.tsv:bug	1
+ud-gsd train	touhougakuendaigakuong	old English@20	own English@21	english.tsv:NG	1
+ud-gsd train	touhougakuendaigakuongakugakubuwoheteba-kuri-ong	old English@46	own English@47	english.tsv:NG	1
+ud-gsd train	touitsukyoukaigasoshikitekiniokonatteiruihoukannyuuyareikanshouhounoittang	old English@72	own English@73	english.tsv:NG	1
+ud-gsd train	touitsukyoukaihamondainoooishuukyoudantaitohakang	old English@47	own English@48	english.tsv:NG	1
+ud-gsd train	touitsukyoukaiinhaniseishinjawonozokihobozenning	old English@46	own English@47	english.tsv:NG	1
+ud-gsd train	toujitatsunokopurokaradokuritsushitab	old English@34	own English@36	english.tsv:tab	1
+ud-gsd train	toujitatsunokopurokaradokuritsushitabakarideattaashipurodakushong	old English@63	own English@64	english.tsv:NG	1
+ud-gsd train	toukyoudenagaikotohatarakinagaram	old English@30	own English@32	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	touseng	old English@5	own English@6	english.tsv:NG	1
+ud-gsd train	toutaikaidenozokutouhyoumeidetounainoichibuniarukanjichoujininronwofuujikometaikang	old English@81	own English@82	english.tsv:NG,english.tsv:IDE	1
+ud-gsd train	touwaikadaigakufuzokubyouinkang	old English@29	own English@30	english.tsv:NG	1
+ud-gsd train	toyotakarahoukokuwouketakokudokoutsuushouhakong	old English@45	own English@46	english.tsv:NG	1
+ud-gsd train	tsuduiteshinroushinpuhaudewokumiyubiwakoukanwosurureibutsukoukang	old English@63	own English@64	english.tsv:NG	1
+ud-gsd train	tsugikarahamayowazuokabesang	old English@26	own English@24	english.tsv:NG	1
+ud-gsd train	tsugitsugit	old English@8	own English@10	tech_terms.tsv:Git	1
+ud-gsd train	tsuitotsusaretakotogagennindeshibarakusurutoriauing	old English@49	own English@50	english.tsv:NG	1
+ud-gsd train	tsukementab	old English@8	own English@10	english.tsv:tab	1
+ud-gsd train	tsukikaiinseidom	old English@13	own English@15	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	tsumariharag	old English@9	own English@11	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	tsunenishimenzentainokouseiwokang	old English@31	own English@32	english.tsv:NG	1
+ud-gsd train	tsuukouninnnohannnouhamac	old English@22	own English@24	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	tsuukouninnnohannnouhamachimac	old English@27	own English@29	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	uchuudemugennnojikang	old English@19	own English@20	english.tsv:NG	1
+ud-gsd train	uesakagadeng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	umaisakanawotab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	unchinnnohokanitorokkoryouking	old English@28	own English@26	english.tsv:NG	1
+ud-gsd train	unkotsuteihafutatab	old English@16	own English@18	english.tsv:tab	1
+ud-gsd train	uribag	old English@3	own English@5	english.tsv:bag	1
+ud-gsd train	urutorag	old English@5	own English@7	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	usugit	old English@3	own English@5	tech_terms.tsv:Git	1
+ud-gsd train	usuitouhatsutomeganegatore-dom	old English@27	own English@29	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd train	utagatteirujibung	old English@15	own English@13	english.tsv:NG	1
+ud-gsd train	uyokushisounokaishakunifukeihatsugeng	old English@35	own English@36	english.tsv:NG	1
+ud-gsd train	wakariyasukuomoshirokuoshierubang	old English@31	own English@29	english.tsv:NG	1
+ud-gsd train	wakuseinokouteng	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	warewarekaram	old English@10	own English@12	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	warewarenoshinbung	old English@16	own English@14	english.tsv:NG	2
+ud-gsd train	watagahosokutetab	old English@14	own English@16	english.tsv:tab	1
+ud-gsd train	watanabebeng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	watanabebengoshigashozokusurudainitoukyoubeng	old English@43	own English@44	english.tsv:NG	1
+ud-gsd train	watashihasonoyakusoudaijinitsundehimarayakaram	old English@43	own English@45	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	watashihayuujintachitomac	old English@22	own English@24	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	watashihazang	old English@11	own English@12	english.tsv:NG	1
+ud-gsd train	watashitotenchousannnokang	old English@24	own English@25	english.tsv:NG	1
+ud-gsd train	whedhing	old English@6	own English@7	english.tsv:NG	1
+ud-gsd train	whi-nkokuritsukagekijousoukantokujining	old English@37	own English@38	english.tsv:NG	1
+ud-gsd train	who-king	old English@6	own English@4	english.tsv:NG	1
+ud-gsd train	womotonisetsuritsusaretab	old English@22	own English@24	english.tsv:tab	1
+ud-gsd train	woteishutsunonochiniketsurakuchuunitsumiwookashiteinaikawokakuning	old English@64	own English@65	english.tsv:NG	1
+ud-gsd train	yagatekourong	old English@11	own English@12	english.tsv:NG	1
+ud-gsd train	yagyuuchikuoyobinishinakatachikunoichibuyagyuuchuugakkouheshing	old English@61	own English@62	english.tsv:NG	1
+ud-gsd train	yakatanomaenohashiwootosebag	old English@25	own English@27	english.tsv:bag	1
+ud-gsd train	yakinikuteng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd train	yakinikutengekisenkunokonomac	old English@26	own English@28	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	yakounojubakukarakaihousaretaatohayuugit	old English@37	own English@39	tech_terms.tsv:Git	1
+ud-gsd train	yakyuumang	old English@8	own English@9	english.tsv:NG	1
+ud-gsd train	yakyuumangatonokorabore-shong	old English@27	own English@28	english.tsv:NG	1
+ud-gsd train	yamadashiniseikyoubunrigensokuyakouekihoujinkaikakutonokaram	old English@57	own English@59	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	yamadaumenosaibouwobyourikensakushiteigang	old English@40	own English@38	english.tsv:NG	1
+ud-gsd train	yaookunosukautosong	old English@17	own English@15	english.tsv:NG	1
+ud-gsd train	yattomitsuketaoishiios	old English@19	own English@21	english.tsv:iOS	1
+ud-gsd train	yokuhimonowotab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd train	yokunenbeng	old English@9	own English@10	english.tsv:NG	1
+ud-gsd train	yokuooyasannniapp	old English@14	own English@15	english.tsv:app	1
+ud-gsd train	yoritaiwagatanogeng	old English@17	own English@18	english.tsv:NG	1
+ud-gsd train	yorudanchuuzainoisuraerujing	old English@26	own English@27	english.tsv:NG	1
+ud-gsd train	yoruosokunihotondoshoumeiganakunarukukang	old English@39	own English@40	english.tsv:NG	1
+ud-gsd train	youbibetsudesa-bisuarukarajizenchekkushitaraotokukannapp	old English@53	own English@54	english.tsv:app	1
+ud-gsd train	youinimisumac	old English@10	own English@12	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	youinwobureinsuto-ming	old English@20	own English@21	english.tsv:NG	1
+ud-gsd train	yuenijiseiwomiayamattamac	old English@22	own English@24	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd train	yuenijiseiwomiayamattamacchimeikuhakougyousonomonowokyuuchinioiyaruhodonokikeng	old English@77	own English@78	english.tsv:NG	1
+ud-gsd train	yukinosofudekatsurag	old English@17	own English@19	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	yukuyukuhakigyounosaiyoutantoushanadonisa-bisuworiyoushitemoraerubijinesuwokang	old English@77	own English@78	english.tsv:NG	1
+ud-gsd train	yutthihadoubang	old English@13	own English@11	english.tsv:NG	1
+ud-gsd train	yuubiruinoichibudehashougaierag	old English@28	own English@30	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd train	zenkaichouhaseng	old English@14	own English@15	english.tsv:NG	1
+ud-gsd train	zensaikaram	old English@8	own English@10	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd train	zenshing	old English@6	own English@7	english.tsv:NG	2
+ud-gsd train	zentainobaransuwokang	old English@19	own English@20	english.tsv:NG	1
+ud-gsd train	zettaios	old English@5	own English@7	english.tsv:iOS	1
+ud-gsd train	zettaitab	old English@6	own English@8	english.tsv:tab	1
+ud-gsd dev	beigikainaidemobinradhing	old English@23	own English@24	english.tsv:NG,english.tsv:IDE	1
+ud-gsd dev	byouinhetsuuinshitariyoyakujikanmadenoaidamac	old English@42	own English@44	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd dev	chottoshitayuugumoarunodechiisanakodom	old English@35	own English@37	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd dev	eigaong	old English@5	own English@6	english.tsv:NG	1
+ud-gsd dev	ferettosoukoushanosekkeitokeijouhazennninnnodaimura-teisatsushatonokyoutsuuteng	old English@77	own English@78	english.tsv:NG	1
+ud-gsd dev	gekijouong	old English@8	own English@9	english.tsv:NG	1
+ud-gsd dev	girishiagunhamac	old English@13	own English@15	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd dev	hanokamiawasewokang	old English@17	own English@18	english.tsv:NG	1
+ud-gsd dev	hokanogundannintochigatteshurarag	old English@30	own English@32	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd dev	inta-nettoniokerukojinnnohoudoukatsudounoigit	old English@42	own English@44	tech_terms.tsv:Git	1
+ud-gsd dev	jiyuuminkennundounokiung	old English@22	own English@23	english.tsv:NG	1
+ud-gsd dev	joseikyoukaiing	old English@13	own English@14	english.tsv:NG	1
+ud-gsd dev	kanjatokanjanomac	old English@14	own English@16	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd dev	kankokugunwochuushintoshitakokureng	old English@33	own English@34	english.tsv:NG	1
+ud-gsd dev	karafurudeiroaigaiidezaing	old English@24	own English@25	english.tsv:NG,english.tsv:IDE	1
+ud-gsd dev	kawajimamac	old English@8	own English@10	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd dev	keiseihonsenmac	old English@12	own English@14	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd dev	kitachouseng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd dev	kitachousengunnnoryougung	old English@23	own English@24	english.tsv:NG	1
+ud-gsd dev	kokuminkakusounihasonokang	old English@24	own English@25	english.tsv:NG	1
+ud-gsd dev	kongohakoukouyakyuunadoamac	old English@24	own English@26	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd dev	korerag	old English@4	own English@6	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd dev	koubunibang	old English@9	own English@7	english.tsv:NG	1
+ud-gsd dev	kuri-sappunomac	old English@12	own English@14	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd dev	kyojinmofutatab	old English@12	own English@14	english.tsv:tab	1
+ud-gsd dev	kyouharanchiniosashimigatab	old English@24	own English@26	english.tsv:tab	1
+ud-gsd dev	mennekishisutemunobyoukidearuryu-mac	old English@33	own English@35	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd dev	mesopotamiananbuhamojiniyorukirokuganokosarerusaishokikarashume-rugotosemugonobairing	old English@83	own English@81	english.tsv:NG	1
+ud-gsd dev	mo-rag	old English@3	own English@5	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd dev	motohiroshimakeng	old English@15	own English@16	english.tsv:NG	1
+ud-gsd dev	mottomoshiraretakuram	old English@18	own English@20	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd dev	ninpouchoushiri-zunikurabeteseitounihyoukasareteitatohaiigataisakuhing	old English@68	own English@69	english.tsv:NG	1
+ud-gsd dev	nippong	old English@5	own English@6	english.tsv:NG	1
+ud-gsd dev	nonbiriking	old English@9	own English@7	english.tsv:NG	1
+ud-gsd dev	okubyounajinkakutonattejakutaikashiteshimaufunojikantoyobareruitteinojikang	old English@73	own English@74	english.tsv:NG	1
+ud-gsd dev	ookunokaseng	old English@10	own English@11	english.tsv:NG	1
+ud-gsd dev	oryourinoajiyadoresunosutekisawokang	old English@34	own English@35	english.tsv:NG	1
+ud-gsd dev	saigohanakamatachinonegaiwouketefukkatsushitamebiusunomebyu-mushu-totourutorakyoudainogattaikousenwouketefutatab	old English@109	own English@111	english.tsv:tab	1
+ud-gsd dev	saikinhadoram	old English@10	own English@12	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd dev	saishonobung	old English@10	own English@8	english.tsv:NG	1
+ud-gsd dev	sakuram	old English@4	own English@6	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd dev	seishoniatehametab	old English@15	own English@17	english.tsv:tab	1
+ud-gsd dev	semaimac	old English@5	own English@7	english.tsv:Mac,english.tsv:iMac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd dev	sonotamening	old English@10	own English@11	english.tsv:NG	1
+ud-gsd dev	sumerag	old English@4	own English@6	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd dev	tochuudeju-ruganakunattatameaniedom	old English@32	own English@34	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd dev	tochuudeju-ruganakunattatameaniedomong	old English@36	own English@37	english.tsv:NG	1
+ud-gsd dev	tore-dom	old English@5	own English@7	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd dev	tore-doma-kudattakinpatsunorong	old English@29	own English@30	english.tsv:NG	1
+ud-gsd dev	toriwakebag	old English@8	own English@10	english.tsv:bag	1
+ud-gsd dev	toriwakebaguda-dodehashing	old English@24	own English@19	english.tsv:NG	1
+ud-gsd dev	toushohakumadanoboujakubujinburinibu-ing	old English@38	own English@39	english.tsv:NG	1
+ud-gsd dev	whera-karasesshonnyao-puning	old English@26	own English@27	english.tsv:NG	1
+ud-gsd dev	whirag	old English@3	own English@5	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd dev	yuiitsunokokkaigiindeattaooeyasuhirosang	old English@38	own English@36	english.tsv:NG	1
+ud-gsd dev	yuiitsunokokkaigiindeattaooeyasuhirosangiing	old English@42	own English@43	english.tsv:NG	1
+ud-gsd test	aijing	old English@4	own English@5	english.tsv:NG	1
+ud-gsd test	ajite-shong	old English@9	own English@10	english.tsv:NG	1
+ud-gsd test	amerikanokinnyuukanwanoeikyoudetagakunoshiking	old English@44	own English@42	english.tsv:NG	1
+ud-gsd test	atarashiisang	old English@11	own English@9	english.tsv:NG	1
+ud-gsd test	batorunihaibokusurutodounarukahasakuhing	old English@38	own English@39	english.tsv:NG	1
+ud-gsd test	batthing	old English@6	own English@7	english.tsv:NG	1
+ud-gsd test	bengit	old English@3	own English@5	tech_terms.tsv:Git	1
+ud-gsd test	borubakiatoiukyouseisaiking	old English@25	own English@23	english.tsv:NG	1
+ud-gsd test	chiisainagaram	old English@11	own English@13	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd test	chiisaiokosang	old English@12	own English@10	english.tsv:NG	1
+ud-gsd test	chijouteng	old English@8	own English@9	english.tsv:NG	1
+ud-gsd test	daimong	old English@5	own English@6	english.tsv:NG	1
+ud-gsd test	daimongawakarakouyasannnihaittesaishonoshing	old English@42	own English@43	english.tsv:NG	1
+ud-gsd test	dekirukotowoshitaitokang	old English@22	own English@23	english.tsv:NG	1
+ud-gsd test	denwadekeng	old English@9	own English@10	english.tsv:NG	1
+ud-gsd test	depa-tononakananodetab	old English@19	own English@21	english.tsv:tab	1
+ud-gsd test	dokkurong	old English@7	own English@8	english.tsv:NG	1
+ud-gsd test	dokkurongayurasujamadeochinaiyounishinagarag	old English@41	own English@43	english.tsv:RAG,tech_terms.tsv:RAG	1
+ud-gsd test	dokuritsushitekatsudousurugeng	old English@28	own English@29	english.tsv:NG	1
+ud-gsd test	erekutorowhetthing	old English@16	own English@17	english.tsv:NG	1
+ud-gsd test	hakeng	old English@4	own English@5	english.tsv:NG	1
+ud-gsd test	hanrang	old English@5	own English@3	english.tsv:NG	1
+ud-gsd test	hinanotoonajikoukounishing	old English@24	own English@25	english.tsv:NG	1
+ud-gsd test	hinikunakotonishinanomac	old English@21	own English@23	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd test	hokanomenyu-hatab	old English@14	own English@16	english.tsv:tab	1
+ud-gsd test	honnnetoshitehakonohiniaburawososogit	old English@34	own English@36	tech_terms.tsv:Git	1
+ud-gsd test	hoyukkudehakarenonagakizamaretamagaihibung	old English@40	own English@38	english.tsv:NG	1
+ud-gsd test	ibaranoedagakoutoubunihamattatakasanisonoseng	old English@43	own English@44	english.tsv:NG	1
+ud-gsd test	iroironainshokuteng	old English@17	own English@18	english.tsv:NG	1
+ud-gsd test	jakarutanomac	old English@10	own English@12	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd test	jikeng	old English@4	own English@5	english.tsv:NG	1
+ud-gsd test	jinminnnishinryakuhantaiwouttaetsuduketejuuneng	old English@45	own English@46	english.tsv:NG	1
+ud-gsd test	josanshigashozokusurudantaimeiyaryouhoumeiwohoujiteimaseng	old English@56	own English@57	english.tsv:NG,tech_terms.tsv:IME	1
+ud-gsd test	kankatsusurushuudouing	old English@20	own English@21	english.tsv:NG	1
+ud-gsd test	keishichouhakong	old English@14	own English@15	english.tsv:NG	1
+ud-gsd test	kokkahakibishiikiseiwokang	old English@24	own English@25	english.tsv:NG	1
+ud-gsd test	kokuminnundoureng	old English@15	own English@16	english.tsv:NG	1
+ud-gsd test	konohouang	old English@8	own English@9	english.tsv:NG	1
+ud-gsd test	kouanbug	old English@5	own English@7	english.tsv:bug	1
+ud-gsd test	kougidemonokeizokuwoseng	old English@22	own English@23	english.tsv:NG	1
+ud-gsd test	kyousantoutaunnijounikitachousentekinamac	old English@38	own English@40	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd test	marenishounannirotonokonshokuhenseinadom	old English@37	own English@39	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd test	matawatanabebeng	old English@14	own English@15	english.tsv:NG	1
+ud-gsd test	mo-ta-yaenjinnnadokakkokunosentang	old English@32	own English@30	english.tsv:NG	1
+ud-gsd test	nanigaokitanokawosetsumeidekiruyounisurutamenipuroguram	old English@52	own English@54	english.tsv:RAM,english.tsv:IDE,tech_terms.tsv:M.2	1
+ud-gsd test	nanikakanmurinoyounamononigenning	old English@31	own English@32	english.tsv:NG	1
+ud-gsd test	nantotenning	old English@10	own English@11	english.tsv:NG	1
+ud-gsd test	nedanhamac	old English@7	own English@9	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd test	nippondemokankokutouanippounoyounishuugekijikeng	old English@46	own English@47	english.tsv:NG	1
+ud-gsd test	nishinomiyashihakatsudouwodaikibosaigainikagit	old English@43	own English@45	tech_terms.tsv:Git	1
+ud-gsd test	oishiios	old English@5	own English@7	english.tsv:iOS	1
+ud-gsd test	oosakanoshichounihiram	old English@19	own English@21	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd test	panikkushougaikaishoupuroguram	old English@27	own English@29	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd test	panikkushougaikaishoupuroguramuwokundekaunsering	old English@46	own English@44	english.tsv:NG	1
+ud-gsd test	raitoning	old English@7	own English@3	english.tsv:NG	1
+ud-gsd test	re-toniyoriking	old English@13	own English@11	english.tsv:NG	1
+ud-gsd test	rentaiharendori-suniyorikyouyosaretab	old English@34	own English@36	english.tsv:tab	1
+ud-gsd test	saishokaram	old English@8	own English@10	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd test	sanpatsunoyarikatashidaidezunouhahattatsusurutokang	old English@49	own English@50	english.tsv:NG,english.tsv:IDE	1
+ud-gsd test	sensunoyoisutaffunoikeng	old English@22	own English@23	english.tsv:NG	1
+ud-gsd test	shakaihenouram	old English@11	own English@13	english.tsv:RAM,tech_terms.tsv:M.2	1
+ud-gsd test	shinkaisokunounkoujikang	old English@22	own English@23	english.tsv:NG	1
+ud-gsd test	shinsaiwokouryoshitegaitouundougaichibuireinosenkyoseng	old English@53	own English@54	english.tsv:NG	1
+ud-gsd test	shussouwookurasetatameitteikikanshussouteishitoge-tosaishikeng	old English@60	own English@61	english.tsv:NG	1
+ud-gsd test	soremadenoodakyuunotsuukinsharyounohyoujunshiyoutohakotonarushing	old English@63	own English@58	english.tsv:NG	1
+ud-gsd test	sutaffunominasang	old English@15	own English@13	english.tsv:NG	1
+ud-gsd test	suto-ri-juushinosakuhinwochuushinnnikeisaishiteirutamekagekinaseitekibyoushahahotondom	old English@83	own English@85	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd test	sutoring	old English@6	own English@4	english.tsv:NG	1
+ud-gsd test	tansofurakkusunishimerubiseibutsukannnowariaigaeng	old English@48	own English@49	english.tsv:NG	1
+ud-gsd test	toukyouniaruhaipa-konsaruthing	old English@28	own English@25	english.tsv:NG	1
+ud-gsd test	tsuginokattomadenosutairing	old English@25	own English@23	english.tsv:NG	1
+ud-gsd test	tsukemennnoousamahamac	old English@19	own English@21	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ud-gsd test	ueniinnyoushitab	old English@13	own English@15	english.tsv:tab	1
+ud-gsd test	waffuruyazeri-nadom	old English@16	own English@18	english.tsv:DOM,tech_terms.tsv:M.2	1
+ud-gsd test	wokonomutokotaetaning	old English@19	own English@20	english.tsv:NG	1
+ud-gsd test	yokutannnitsuketeitazousouhakitainojuushing	old English@41	own English@42	english.tsv:NG	1
+ita	betsuniburumanitokubetsunakanshing	old English@32	own English@33	english.tsv:NG	1
+ita	dexya-konwotab	old English@11	own English@13	english.tsv:tab	1
+ita	doubutsunitaisurukang	old English@19	own English@20	english.tsv:NG	1
+ita	fokacchawotab	old English@10	own English@12	english.tsv:tab	1
+ita	fujing	old English@4	own English@5	english.tsv:NG	1
+ita	hanayaeng	old English@7	own English@8	english.tsv:NG	1
+ita	hannning	old English@6	own English@7	english.tsv:NG	1
+ita	harukizahakonnnichinohong	old English@23	own English@24	english.tsv:NG	1
+ita	houkagonoong	old English@10	own English@11	english.tsv:NG	1
+ita	ikisugit	old English@5	own English@7	tech_terms.tsv:Git	1
+ita	issankatansochuudokuninarutoiuhapuning	old English@36	own English@37	english.tsv:NG	1
+ita	issokyakuhonkawomezashitahougaiikatomokang	old English@40	own English@41	english.tsv:NG	1
+ita	itsumonotoorigyang	old English@16	own English@17	english.tsv:NG	1
+ita	juunionnong	old English@9	own English@10	english.tsv:NG	1
+ita	kaitentoushopuring	old English@16	own English@14	english.tsv:NG	1
+ita	kanojohahandobag	old English@13	own English@15	english.tsv:bag	1
+ita	karehashushouniintab	old English@17	own English@19	english.tsv:tab	1
+ita	kashimamyoujing	old English@13	own English@14	english.tsv:NG	1
+ita	kenkawoshiteitafutarinokodom	old English@25	own English@27	english.tsv:DOM,tech_terms.tsv:M.2	1
+ita	kibung	old English@4	own English@2	english.tsv:NG	1
+ita	kohakuironodorag	old English@13	own English@15	english.tsv:RAG,tech_terms.tsv:RAG	1
+ita	kohakuironodoragong	old English@17	own English@15	english.tsv:NG	1
+ita	konosakihyakunenmomac	old English@18	own English@20	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ita	koperunikusuhapo-randonotenmong	old English@29	own English@30	english.tsv:NG	1
+ita	kyari-bag	old English@6	own English@8	english.tsv:bag	1
+ita	matahadouganoeizoushing	old English@21	own English@22	english.tsv:NG	1
+ita	moutab	old English@3	own English@5	english.tsv:tab	1
+ita	namaewotex	old English@7	own English@9	tech_terms.tsv:TeX	1
+ita	nyu-yo-kudeivuning	old English@16	own English@17	english.tsv:NG	1
+ita	o-byurunannnokyuujikuremang	old English@25	own English@26	english.tsv:NG	1
+ita	ohirumaejasupa-santakuhefutatab	old English@28	own English@30	english.tsv:tab	1
+ita	omochanokatanawomottashouneng	old English@27	own English@28	english.tsv:NG	1
+ita	ooderanoishidannnomaenitachidom	old English@28	own English@30	english.tsv:DOM,tech_terms.tsv:M.2	1
+ita	otetsutoookikukakaretab	old English@20	own English@22	english.tsv:tab	1
+ita	otonarisang	old English@9	own English@7	english.tsv:NG	1
+ita	ottekurumonsuta-wogyakushuushitetab	old English@32	own English@34	english.tsv:tab	1
+ita	pakkumang	old English@7	own English@8	english.tsv:NG	1
+ita	potofuwohafuhafushinagaratab	old English@25	own English@27	english.tsv:tab	1
+ita	ra-tex	old English@3	own English@5	tech_terms.tsv:TeX	2
+ita	renchuuharibing	old English@13	own English@14	english.tsv:NG	1
+ita	repa-donokadang	old English@13	own English@14	english.tsv:NG	1
+ita	rethunohaittapittsawotab	old English@21	own English@23	english.tsv:tab	1
+ita	sachuukankaram	old English@11	own English@13	english.tsv:RAM,tech_terms.tsv:M.2	1
+ita	shikokudeohenrowoang	old English@18	own English@19	english.tsv:NG	1
+ita	shuvaitsa-haminaraubekining	old English@25	own English@26	english.tsv:NG	1
+ita	sonodetekurunowomac	old English@16	own English@18	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ita	sonoitazuram	old English@9	own English@11	english.tsv:RAM,tech_terms.tsv:M.2	1
+ita	sonosuuhyakuneng	old English@14	own English@15	english.tsv:NG	1
+ita	suichuunoking	old English@11	own English@9	english.tsv:NG	1
+ita	uddofujing	old English@8	own English@9	english.tsv:NG	1
+ita	uddofujingatsukuttekureruoishiiinakafuunoryouriwotab	old English@49	own English@51	english.tsv:tab	1
+ita	watashihapopyura-ong	old English@18	own English@19	english.tsv:NG	1
+ita	watashitachinokodom	old English@16	own English@18	english.tsv:DOM,tech_terms.tsv:M.2	1
+ita	yorunihasushiwopakupakutab	old English@23	own English@25	english.tsv:tab	1
+ita	zaripyekaram	old English@9	own English@11	english.tsv:RAM,tech_terms.tsv:M.2	1
+ajimee	ba-sude-song	old English@10	own English@8	english.tsv:NG	1
+ajimee	dainijisekaitaiseng	old English@17	own English@18	english.tsv:NG	1
+ajimee	hajieitainotokushusakuseng	old English@24	own English@25	english.tsv:NG	1
+ajimee	heisatsudaritsuyahihonruidaritsunadom	old English@34	own English@36	english.tsv:DOM,tech_terms.tsv:M.2	1
+ajimee	ichijitekininyuukamac	old English@18	own English@20	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+ajimee	ichinichinoshouginobenkyoujikang	old English@30	own English@31	english.tsv:NG	1
+ajimee	ikanimowatashigadokokanosaitokarag	old English@31	own English@33	english.tsv:RAG,tech_terms.tsv:RAG	1
+ajimee	ikeng	old English@3	own English@4	english.tsv:NG	1
+ajimee	isuraerunokansenhasuezuung	old English@24	own English@25	english.tsv:NG	1
+ajimee	jinmintouhyouyafutsuusenkyonadom	old English@29	own English@31	english.tsv:DOM,tech_terms.tsv:M.2	1
+ajimee	jishing	old English@5	own English@6	english.tsv:NG	1
+ajimee	jitadom	old English@4	own English@6	english.tsv:DOM,tech_terms.tsv:M.2	1
+ajimee	joudoshinshuujiteng	old English@17	own English@18	english.tsv:NG	1
+ajimee	kanshikamerag	old English@10	own English@12	english.tsv:RAG,tech_terms.tsv:RAG	1
+ajimee	karerag	old English@4	own English@6	english.tsv:RAG,tech_terms.tsv:RAG	1
+ajimee	konobang	old English@6	own English@4	english.tsv:NG	1
+ajimee	kottouhinsanbyakuteng	old English@19	own English@20	english.tsv:NG	1
+ajimee	kuwaetab	old English@5	own English@7	english.tsv:tab	1
+ajimee	kyojintaihanshing	old English@15	own English@16	english.tsv:NG	1
+ajimee	makune-agahakujinnyuuetsuronshaniyorujuurokubang	old English@46	own English@44	english.tsv:NG	1
+ajimee	mayone-zudeaetatakuannnokomagiriwohasandasouzaipang	old English@49	own English@47	english.tsv:NG	1
+ajimee	motonishinagaram	old English@13	own English@15	english.tsv:RAM,tech_terms.tsv:M.2	1
+ajimee	munakatashikousakuhintoomowareruhang	old English@34	own English@32	english.tsv:NG	1
+ajimee	ninmudehakarekaram	old English@15	own English@17	english.tsv:RAM,tech_terms.tsv:M.2	1
+ajimee	niseng	old English@4	own English@5	english.tsv:NG	1
+ajimee	nokeijouhakatab	old English@12	own English@14	english.tsv:tab	1
+ajimee	peteruburugugunnnokyotennatokarahokutorag	old English@38	own English@40	english.tsv:RAG,tech_terms.tsv:RAG	1
+ajimee	sakuhinwotenjisurutamenisetsuritsushitab	old English@37	own English@39	english.tsv:tab	1
+ajimee	sapurimentonosesshunadoniyorikeizokutekinikajousesshushitab	old English@56	own English@58	english.tsv:tab	1
+ajimee	senmong	old English@5	own English@6	english.tsv:NG	1
+ajimee	sutajiamudehonruidawoutenainadokitaiwourag	old English@39	own English@41	english.tsv:RAG,tech_terms.tsv:RAG	1
+ajimee	tohonnning	old English@8	own English@9	english.tsv:NG	1
+ajimee	zenkokudemozerosenpuram	old English@20	own English@22	english.tsv:RAM,tech_terms.tsv:M.2	1
+ajimee	zenkokudemozerosenpuramoderuwohatsubaishiteirume-ka-noseisang	old English@59	own English@57	english.tsv:NG	1
+mozc	achirag	old English@4	own English@6	english.tsv:RAG,tech_terms.tsv:RAG	1
+mozc	aozorag	old English@4	own English@6	english.tsv:RAG,tech_terms.tsv:RAG	1
+mozc	arainagaram	old English@8	own English@10	english.tsv:RAM,tech_terms.tsv:M.2	1
+mozc	arainagaramokong	old English@14	own English@15	english.tsv:NG	1
+mozc	bo-ring	old English@5	own English@3	english.tsv:NG	1
+mozc	debian	old Both@0	own none	english.tsv:Debian,tech_terms.tsv:Debian	1
+mozc	hanayoridang	old English@10	own English@11	english.tsv:NG	1
+mozc	henkinmac	old English@6	own English@8	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+mozc	henshinmac	old English@7	own English@9	english.tsv:Mac,tech_terms.tsv:C++,tech_terms.tsv:C#	1
+mozc	hinthing	old English@6	own English@3	english.tsv:NG	1
+mozc	iigoeng	old English@5	own English@6	english.tsv:NG	1
+mozc	jirottoniram	old English@9	own English@11	english.tsv:RAM,tech_terms.tsv:M.2	1
+mozc	kochirag	old English@5	own English@7	english.tsv:RAG,tech_terms.tsv:RAG	1
+mozc	mukounokang	old English@9	own English@10	english.tsv:NG	1
+mozc	nihonchi-munoeng	old English@14	own English@15	english.tsv:NG	1
+mozc	okinawakoukuubirudhing	old English@20	own English@21	english.tsv:NG	1
+mozc	onrainshopping	old English@12	own English@6	english.tsv:NG	1
+mozc	shougaigurandosuram	old English@16	own English@18	english.tsv:RAM,tech_terms.tsv:M.2	1
+mozc	sonokotokaram	old English@10	own English@12	english.tsv:RAM,tech_terms.tsv:M.2	1
+mozc	yokuyokukang	old English@10	own English@11	english.tsv:NG	1
+== table spellings ==
+english.tsv: spellings 287, class differs 25, start differs 18
+Amazon	Amazon	old Both@0	own none
+Reddit	Reddit	old English@0	own English@5
+Wikipedia	Wikipedia	old Both@0	own none
+Firefox	Firefox	old English@0	own English@6
+PowerPoint	PowerPoint	old English@0	own English@4
+Unreal Engine	UnrealEngine	old Both@0	own none
+NVIDIA	NVIDIA	old Both@0	own none
+Radeon	Radeon	old Both@0	own none
+Intel	Intel	old English@0	own English@4
+Qualcomm	Qualcomm	old English@0	own English@3
+Nintendo	Nintendo	old Both@0	own none
+Lenovo	Lenovo	old Both@0	own none
+Huawei	Huawei	old Both@0	own none
+Xiaomi	Xiaomi	old Both@0	own none
+Wi-Fi	Wi-Fi	old Both@0	own none
+Visual Studio	VisualStudio	old English@0	own English@5
+IntelliJ	IntelliJ	old English@0	own English@7
+Firebase	Firebase	old Both@0	own none
+Supabase	Supabase	old Both@0	own none
+Heroku	Heroku	old Both@0	own none
+Jenkins	Jenkins	old English@0	own English@6
+Hugging Face	HuggingFace	old English@0	own English@6
+Ollama	Ollama	old Both@0	own none
+LinkedIn	LinkedIn	old Both@0	own none
+Qiita	Qiita	old Both@0	own none
+Wantedly	Wantedly	old English@0	own English@5
+QA	QA	old Both@0	own none
+GUI	GUI	old Both@0	own none
+IDE	IDE	old Both@0	own none
+IaaS	IaaS	old English@0	own English@3
+OAuth	OAuth	old English@0	own English@3
+OpenAI	OpenAI	old Both@0	own none
+iPadOS	iPadOS	old English@0	own English@5
+Ubuntu	Ubuntu	old Both@0	own none
+Debian	Debian	old Both@0	own none
+Fedora	Fedora	old Both@0	own none
+Neovim	Neovim	old English@3	own English@5
+PowerShell	PowerShell	old English@0	own English@4
+Nginx	Nginx	old English@0	own English@4
+Vite	Vite	old Both@0	own none
+Vue	Vue	old Both@0	own none
+AVIF	AVIF	old English@0	own English@3
+venv	venv	old English@0	own English@3
+tech_terms.tsv: spellings 189, class differs 18, start differs 17
+IME	IME	old Both@0	own none
+IEEE	IEEE	old Both@0	own none
+API	API	old Both@0	own none
+GitHub	GitHub	old English@0	own English@5
+PowerShell	PowerShell	old English@0	own English@4
+Windows Terminal	WindowsTerminal	old English@0	own English@5
+OpenAI	OpenAI	old Both@0	own none
+Nginx	Nginx	old English@0	own English@4
+Vite	Vite	old Both@0	own none
+Lua	Lua	old Both@0	own none
+Ubuntu	Ubuntu	old Both@0	own none
+Debian	Debian	old Both@0	own none
+Fedora	Fedora	old Both@0	own none
+Neovim	Neovim	old English@3	own English@5
+WebAssembly	WebAssembly	old English@0	own English@7
+YouTube	YouTube	old Both@0	own none
+Gemini	Gemini	old Both@0	own none
+GUI	GUI	old Both@0	own none
+Kimi-K2.6	Kimi-K26	old English@0	own English@5
+MiniMax-M2.7	MiniMax-M27	old English@0	own English@6
+Gemma	Gemma	old Both@0	own none
+Gemma 4	Gemma4	old Both@0	own none
+llama.cpp	llamacpp	old English@0	own English@5
+Open WebUI	OpenWebUI	old Both@0	own none
+MoE	MoE	old Both@0	own none
+LoRA	LoRA	old Both@0	own none
+Mini-ITX	Mini-ITX	old English@0	own English@6
+LobotomyCorporation	LobotomyCorporation	old English@0	own English@6
+SoundCloud	SoundCloud	old English@0	own English@4
+future funk	futurefunk	old English@0	own English@9
+vaporwave	vaporwave	old English@0	own English@4
+jesusclub	jesusclub	old English@0	own English@4
+juke	juke	old Both@0	own none
+liquid funk	liquidfunk	old English@0	own English@5
+emo rap	emorap	old English@0	own English@5
+vrchat.tsv: spellings 34, class differs 2, start differs 5
+Modular Avatar	ModularAvatar	old English@0	own English@12
+Avatar Optimizer	AvatarOptimizer	old English@0	own English@7
+AAO	AAO	old Both@0	own none
+Poiyomi	Poiyomi	old Both@0	own none
+Avatars 3.0	Avatars30	old English@0	own English@5
+Avatar Dynamics	AvatarDynamics	old English@0	own English@5
+Parameter Driver	ParameterDriver	old English@0	own English@8
+== composer corner cases ==
+5.5	old 5.5|	own 5.5|	same
+5.5 flush	old 5.5|	own 5.5|	same
+1,000	old 1,000|	own 1,000|	same
+1,000 flush	old 1,000|	own 1,000|	same
+5.	old 5。|	own 5。|	same
+5. flush	old 5。|	own 5。|	same
+5,	old 5、|	own 5、|	same
+5, flush	old 5、|	own 5、|	same
+12.34.56	old 12.34.56|	own 12.34.56|	same
+12.34.56 flush	old 12.34.56|	own 12.34.56|	same
+1,2,3	old 1,2,3|	own 1,2,3|	same
+1,2,3 flush	old 1,2,3|	own 1,2,3|	same
+a5.5	old あ5.5|	own あ5.5|	same
+a5.5 flush	old あ5.5|	own あ5.5|	same
+5.a	old 5。あ|	own 5。あ|	same
+5.a flush	old 5。あ|	own 5。あ|	same
+５.５	old ５.５|	own ５.５|	same
+５.５ flush	old ５.５|	own ５.５|	same
+５,０００	old ５,０００|	own ５,０００|	same
+５,０００ flush	old ５,０００|	own ５,０００|	same
+５．５	old ５．５|	own ５．５|	same
+５．５ flush	old ５．５|	own ５．５|	same
+１，０００	old １，０００|	own １，０００|	same
+１，０００ flush	old １，０００|	own １，０００|	same
+５。	old ５。|	own ５。|	same
+５。 flush	old ５。|	own ５。|	same
+z/	old ・|	own ・|	same
+z/ flush	old ・|	own ・|	same
+z.	old …|	own …|	same
+z. flush	old …|	own …|	same
+z,	old ‥|	own ‥|	same
+z, flush	old ‥|	own ‥|	same
+zh	old ←|	own ←|	same
+zh flush	old ←|	own ←|	same
+zj	old ↓|	own ↓|	same
+zj flush	old ↓|	own ↓|	same
+zk	old ↑|	own ↑|	same
+zk flush	old ↑|	own ↑|	same
+zl	old →|	own →|	same
+zl flush	old →|	own →|	same
+z-	old 〜|	own 〜|	same
+z- flush	old 〜|	own 〜|	same
+z[	old 『|	own 『|	same
+z[ flush	old 『|	own 『|	same
+z]	old 』|	own 』|	same
+z] flush	old 』|	own 』|	same
+z	old |z	own |z	same
+z flush	old z|	own z|	same
+zz	old っ|z	own っ|z	same
+zz flush	old っz|	own っz|	same
+zzh	old っ←|	own っ←|	same
+zzh flush	old っ←|	own っ←|	same
+zzz	old っっ|z	own っっ|z	same
+zzz flush	old っっz|	own っっz|	same
+zz.	old っ…|	own っ…|	same
+zz. flush	old っ…|	own っ…|	same
+zza	old っざ|	own っざ|	same
+zza flush	old っざ|	own っざ|	same
+zhz	old ←|z	own ←|z	same
+zhz flush	old ←z|	own ←z|	same
+nz.	old ん…|	own ん…|	same
+nz. flush	old ん…|	own ん…|	same
+n'	old ん|	own ん|	same
+n' flush	old ん|	own ん|	same
+n	old |n	own |n	same
+n flush	old ん|	own ん|	same
+nn	old ん|	own ん|	same
+nn flush	old ん|	own ん|	same
+nnn	old ん|n	own ん|n	same
+nnn flush	old んん|	own んん|	same
+n1	old ん1|	own ん1|	same
+n1 flush	old ん1|	own ん1|	same
+xtu	old っ|	own っ|	same
+xtu flush	old っ|	own っ|	same
+ltsu	old っ|	own っ|	same
+ltsu flush	old っ|	own っ|	same
+tt	old っ|t	own っ|t	same
+tt flush	old っt|	own っt|	same
+ky	old |ky	own |ky	same
+ky flush	old ky|	own ky|	same

@@ -1,0 +1,11 @@
+== composer check ==
+non-latency sections: 4 differing lines
+-score-dump hash: 9f1421d1cce4bf95
++score-dump hash: 69fabefe03c6c067
+-cold-prefill hash: 9f1421d1cce4bf95
++cold-prefill hash: 69fabefe03c6c067
+old composer non-latency sections: identical
+wrong-commit rate: own 6.83% vs previous 6.83%: +0.00 pt (limit +0.10): ok
+ajimee exact match: own 73.37% vs previous 73.37%: not lower: yes
+judgment p95: own 59.95 ms vs old 59.86 ms: +0.16% (limit +5.00%): ok
+verdict: pass

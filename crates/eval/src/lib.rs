@@ -5,6 +5,7 @@
 pub mod against;
 pub mod cli;
 pub mod compare;
+pub mod composer_check;
 pub mod conversion;
 pub mod corpus;
 pub mod cutoff;

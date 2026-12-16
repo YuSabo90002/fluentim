@@ -10,7 +10,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>";
 
 /// The converter a run evaluates (`--engine`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -161,6 +161,19 @@ pub struct Options {
     /// `--versus`, `--report`: compare a zenz and a Mitsume report instead
     /// of running ([`crate::versus`]).
     pub versus: Option<Versus>,
+    /// `--composer-check`, `--latency-old`, `--report`: check the own
+    /// composer build's report instead of running
+    /// ([`crate::composer_check`]).
+    pub composer_check: Option<ComposerCheck>,
+}
+
+/// The three files of `--composer-check <previous report> --latency-old
+/// <old composer report> --report <own composer report>`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ComposerCheck {
+    pub previous: PathBuf,
+    pub old: PathBuf,
+    pub own: PathBuf,
 }
 
 /// The two files of `--versus <zenz report> --report <mitsume report>`.
@@ -201,6 +214,7 @@ impl Default for Options {
             curves: false,
             against: None,
             versus: None,
+            composer_check: None,
         }
     }
 }
@@ -243,6 +257,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
     let mut it = args.into_iter();
     let mut seen: Vec<String> = Vec::new();
     let (mut quality, mut latency, mut report, mut versus) = (None, None, None, None);
+    let (mut composer_check, mut latency_old) = (None, None);
     while let Some(arg) = it.next() {
         if arg == "-h" || arg == "--help" {
             return Ok(Command::Help);
@@ -277,6 +292,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--latency-against",
             "--report",
             "--versus",
+            "--composer-check",
+            "--latency-old",
         ];
         if name == "--curves" {
             return Err(UsageError("--curves takes no value".to_string()));
@@ -353,8 +370,21 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--latency-against" => latency = Some(PathBuf::from(value)),
             "--report" => report = Some(PathBuf::from(value)),
             "--versus" => versus = Some(PathBuf::from(value)),
+            "--composer-check" => composer_check = Some(PathBuf::from(value)),
+            "--latency-old" => latency_old = Some(PathBuf::from(value)),
             _ => unreachable!(),
         }
+    }
+    if composer_check.is_some() || latency_old.is_some() {
+        let (Some(previous), Some(old), Some(own)) = (composer_check, latency_old, report) else {
+            return Err(UsageError("--composer-check, --latency-old and --report go together".to_string()));
+        };
+        let allowed = ["--composer-check", "--latency-old", "--report"];
+        if let Some(other) = seen.iter().find(|n| !allowed.contains(&n.as_str())) {
+            return Err(UsageError(format!("{other} cannot be used with --composer-check")));
+        }
+        o.composer_check = Some(ComposerCheck { previous, old, own });
+        return Ok(Command::Run(o));
     }
     if let Some(zenz) = versus {
         let Some(mitsume) = report else {

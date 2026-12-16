@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: prefix-cutoff
+milestone: own-composer-english
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M006
+branch: gsd-path/M007
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/006-prefix-cutoff
+archive: .project/archive/007-own-composer-english
 integration_default: direct
 integration: direct
 integration_source: default
@@ -143,6 +143,24 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-15 — plan — plan approved
 - 2026-12-15 — build — build started
 - 2026-12-15 — build — T001 landing Verify failed only at strict check-privacy tree check (uncommitted task patch): plan defect repair of T001 Verify to CHECK_PRIVACY_SCOPE=generated; attempt 1 patch preserved
+- 2026-12-16 — ship — build done; final review pending
+- 2026-12-16 — ship — final gate passed; shipping approval pending
+- 2026-12-16 — shipped — archive preflight passed; shipment recorded
+- 2026-12-16 — inspect — next milestone bound: base 383113d98543dc7050a73a52ee01f2f42142a2e1, previous archive .project/archive/006-prefix-cutoff, ship 4affcb884dfa63e5463b79cc0d7c847feb14600e, integration 383113d98543dc7050a73a52ee01f2f42142a2e1, previous branch gsd-path/M006
+- 2026-12-16 — inspect — inspection artifacts passed
+- 2026-12-16 — define — milestone define started
+- 2026-12-16 — define — program roadmap re-slice approved
+- 2026-12-16 — define — milestone intent approved
+- 2026-12-16 — plan — planning started
+- 2026-12-16 — plan — plan approved
+- 2026-12-16 — build — build started
+- 2026-12-16 — build — T003 blocked: dropping the three tables changes GitHub+Space (GitHub → ぎてゅb), conflicting with SC3; owner ruling "変化を受け入れる (推奨)" changes SC3 — define corrections
+- 2026-12-16 — define — build intent corrections requested
+- 2026-12-16 — define — build recovery: {"base": "7d71b107181e8b26b484013b906c6041e9702a92", "branch": "gsd-path/M007", "kind": "define", "source": "build"}
+- 2026-12-16 — define — milestone intent approved
+- 2026-12-16 — plan — planning started
+- 2026-12-16 — plan — plan approved
+- 2026-12-16 — build — build started
 - 2026-12-16 — ship — build done; final review pending
 - 2026-12-16 — ship — final gate passed; shipping approval pending
 - 2026-12-16 — shipped — archive preflight passed; shipment recorded

@@ -1,0 +1,104 @@
+{
+  "canonical_project_dir": ".project",
+  "command": "verify-landed",
+  "head": "28f6e375481ce6c4a642057f75e4cda68d95bdb9",
+  "project_dir": ".project",
+  "tasks": [
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M007",
+        "candidates": [
+          {
+            "base": "2ab3d3833dc13559160757620e3762394569ebee",
+            "commit": "3983dcac19dec1c497478652d5ed1cb491a7c19a",
+            "valid": true
+          }
+        ],
+        "head": "28f6e375481ce6c4a642057f75e4cda68d95bdb9",
+        "subject": "T001: \u81ea\u524d\u306e\u30ed\u30fc\u30de\u5b57\u5408\u6210\u5668\uff08kana\uff09\u3068 SCOWL \u3060\u3051\u306e\u82f1\u5358\u8a9e\u5224\u5225\uff08words\u30fbown_english\uff09\u3092 fluentim-input \u306b\u53e4\u3044\u3082\u306e\u3068\u4e26\u3079\u3066\u66f8\u304d\u3001SCOWL \u306e\u8868\u3092 fluentim \u5074\u306e 1 \u304b\u6240\u3078\u30d0\u30a4\u30c8\u5358\u4f4d\u3067\u305d\u306e\u307e\u307e\u79fb\u3059\uff08sweet-engine \u3082\u305d\u3053\u3092\u8aad\u3080\uff09"
+      },
+      "landed_commit": "3983dcac19dec1c497478652d5ed1cb491a7c19a",
+      "reasons": [],
+      "task": {
+        "base": "2ab3d3833dc13559160757620e3762394569ebee",
+        "id": "T001",
+        "status": "done",
+        "task_file": ".project/tasks/T001-own-kana-words-scowl.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M007",
+        "candidates": [
+          {
+            "base": "e96851b186a99057626750a9c10e4c31553d55e3",
+            "commit": "3ea86c5ec587b4d47fa97fd486866a11368efead",
+            "valid": true
+          }
+        ],
+        "head": "28f6e375481ce6c4a642057f75e4cda68d95bdb9",
+        "subject": "T002: \u8a55\u4fa1\u30b3\u30de\u30f3\u30c9\u306b\u53e4\u3044\u5408\u6210\u5668\u30fb\u5224\u5225\u3068\u81ea\u524d\u306e\u3082\u306e\u3092\u4e26\u3079\u3066\u6bd4\u3079\u308b\u7b49\u4fa1\u306e\u5831\u544a\uff08--equality\uff09\u3092\u8db3\u3057\u30014 \u3064\u306e\u30b3\u30fc\u30d1\u30b9\u306e\u5168\u6253\u9375\u5217\u3068 3 \u8868\u306e\u7db4\u308a\u3067\u6e2c\u3063\u305f\u5831\u544a\u3092\u53e4\u3044 import \u3092\u5916\u3059\u524d\u306b\u30b3\u30df\u30c3\u30c8\u3059\u308b\uff08DOCS-AUDIT"
+      },
+      "landed_commit": "3ea86c5ec587b4d47fa97fd486866a11368efead",
+      "reasons": [],
+      "task": {
+        "base": "e96851b186a99057626750a9c10e4c31553d55e3",
+        "id": "T002",
+        "status": "done",
+        "task_file": ".project/tasks/T002-equality-report.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M007",
+        "candidates": [
+          {
+            "base": "cb6151a0a475bd313193852c8c60a614e4643e75",
+            "commit": "7eab3315274f0541f2c027aa32cb2734156a6fee",
+            "valid": true
+          }
+        ],
+        "head": "28f6e375481ce6c4a642057f75e4cda68d95bdb9",
+        "subject": "T003: \u5165\u529b\u306e\u72b6\u614b\u6a5f\u68b0\u3068\u8a55\u4fa1\u306e\u6253\u9375\u751f\u6210\u3092\u81ea\u524d\u306e\u5408\u6210\u5668\u3068 SCOWL \u3060\u3051\u306e\u82f1\u65e5\u5224\u5225\u306b\u5207\u308a\u66ff\u3048\u3001fluentim-input\u30fbfluentim-eval \u304b\u3089 sweet_engine \u306e import \u3068\u76f4\u63a5\u306e\u4f9d\u5b58\u3092\u5916\u3059\uff08\u7b49\u4fa1\u306e\u5831\u544a\u306f\u6b8b\u3057\u3001\u305d\u308c\u3092\u4f5c\u308b\u30e2\u30fc\u30c9\u3068\u53e4\u3044\u6bd4\u3079\u306e\u30c6\u30b9\u30c8\u306f\u6d88\u3059\uff09"
+      },
+      "landed_commit": "7eab3315274f0541f2c027aa32cb2734156a6fee",
+      "reasons": [],
+      "task": {
+        "base": "cb6151a0a475bd313193852c8c60a614e4643e75",
+        "id": "T003",
+        "status": "done",
+        "task_file": ".project/tasks/T003-switch-remove-sweet-imports.md"
+      }
+    },
+    {
+      "classification": "proven-landed",
+      "command": "reconcile",
+      "history": {
+        "branch": "gsd-path/M007",
+        "candidates": [
+          {
+            "base": "1c9538e99c108c5045e09f703c6f731f145e907f",
+            "commit": "83752e00c50943bc9c9ac21b9a2ab19c10b43138",
+            "valid": true
+          }
+        ],
+        "head": "28f6e375481ce6c4a642057f75e4cda68d95bdb9",
+        "subject": "T004: \u9759\u304b\u306a\u6a5f\u68b0\u3067\u53e4\u3044\u5408\u6210\u5668\u306e\u7248\u3068\u81ea\u524d\u306e\u5408\u6210\u5668\u306e\u7248\u3092\u540c\u3058\u5f15\u6570\u3067\u7d9a\u3051\u3066\u5168\u4f53\u3092\u6e2c\u308a\u3001\u524d\u306e\u65e2\u5b9a\u306e\u5831\u544a\u3068\u306e\u9055\u3044\u30fb\u8aa4\u78ba\u5b9a\u7387\u30fbAJIMEE\u30fb\u5224\u5b9a\u306e\u9045\u5ef6 p95 \u306e\u5224\u5b9a\uff08--composer-check\u3001\u30d5\u30a1\u30a4\u30eb\u3092\u8aad\u3080\u3060\u3051\uff09\u3092\u8a18\u9332\u3057\u3066\u6587\u66f8\u306b\u3059\u308b"
+      },
+      "landed_commit": "83752e00c50943bc9c9ac21b9a2ab19c10b43138",
+      "reasons": [],
+      "task": {
+        "base": "1c9538e99c108c5045e09f703c6f731f145e907f",
+        "id": "T004",
+        "status": "done",
+        "task_file": ".project/tasks/T004-composer-check-latency.md"
+      }
+    }
+  ]
+}

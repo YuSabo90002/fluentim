@@ -1,12 +1,12 @@
-//! English / Japanese word classes.
-//!
-//! Only the judging functions of [`sweet_engine::english`] are used
-//! ([`is_known_word`], [`split_words`]): no typo correction and no learning.
+//! English / Japanese word classes on fluentim's own pieces: the romaji composer of
+//! [`crate::kana`] and the SCOWL-only word lookup of [`crate::words`]
+//! ([`is_known_word`], [`split_words`]): no typo correction and no learning, and no
+//! other word table (`english.tsv`, `tech_terms.tsv`, `vrchat.tsv` are not read).
 //! The class depends on the lowercase spelling of the
 //! keystrokes only, never on their case or on a modifier.
 
-use sweet_engine::english::{is_known_word, split_words};
-use sweet_engine::romaji::Composer;
+use crate::kana::to_hiragana;
+use crate::words::{is_known_word, split_words};
 
 /// The class of one word of keystrokes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,10 +22,7 @@ pub enum WordClass {
 /// The reading of `keys` typed in lowercase, unfinished romaji resolved as on a flush
 /// (`n` -> ん, other letters as typed).
 fn read(keys: &str) -> String {
-    let mut c = Composer::new();
-    c.push_str(&keys.to_ascii_lowercase());
-    c.flush();
-    c.kana().to_string()
+    to_hiragana(&keys.to_ascii_lowercase())
 }
 
 fn has_letters(s: &str) -> bool {
