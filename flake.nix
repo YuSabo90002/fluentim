@@ -11,7 +11,15 @@
       systems = [ "x86_64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       # The pinned Mitsume engine and mitsume-v1-nano bundle (evaluation only).
-      mitsumeFor = pkgs: import ./nix/mitsume.nix { inherit (pkgs) lib fetchgit fetchurl runCommand; };
+      mitsumeFor = pkgs: import ./nix/mitsume.nix {
+          inherit (pkgs)
+            lib
+            fetchgit
+            fetchurl
+            runCommand
+            rustPlatform
+            ;
+        };
     in
     {
       packages = forAllSystems (
@@ -27,6 +35,10 @@
           # The Mitsume bundle: config.json, vocab.json, lexicon.dict and
           # model.safetensors at the pinned revision (FLUENTIM_TEST_MITSUME).
           mitsume-v1-nano = mitsume.bundle;
+          # english.dat from the SCOWL list with the one fixed count
+          # `englishCount` (nix/mitsume.nix); not used by the IME (C9).
+          # Rebuild check: nix build .#mitsume-english-dat --rebuild
+          mitsume-english-dat = mitsume.englishDat;
           eval = pkgs.callPackage ./nix/eval.nix {
             evalData = eval-data;
             inherit fluentim rev mitsume;

@@ -6,12 +6,16 @@
 #
 # Upstream: https://github.com/sizumita/mitsume-engine (Apache-2.0; ggml MIT),
 # https://huggingface.co/sizumita/mitsume-v1-nano (Apache-2.0). english.dat is
-# not fetched (no recorded source; the engine runs without it).
+# not fetched: `englishDat` builds it from fluentim's SCOWL list with the
+# pinned engine's `mitsume-english` (INTENT E7, C9; not used by the IME).
 {
   lib,
   fetchgit,
   fetchurl,
   runCommand,
+  # Only `englishTool`/`englishDat` need it; callers that do not use them may
+  # omit it (lazy).
+  rustPlatform ? null,
 }:
 
 let
@@ -62,6 +66,48 @@ let
   # The ggml tree mitsume-ggml's CMake file expects at
   # <crate>/cpp/../../../third_party/ggml, i.e. next to the vendor directory.
   ggmlSrc = "${engineSrc}/third_party/ggml";
+
+  # The one fixed uniform count every SCOWL word gets in english.dat (C9: no
+  # evaluation-based selection). It is >= mitsume-core's MIN_COUNT 5, so no
+  # word is dropped. Its value has no effect on the IME: the IME never reads
+  # english.dat (English is decided by fluentim's SCOWL classification, E5).
+  englishCount = 50;
+
+  # `mitsume-english` alone, from the pinned source with its own Cargo.lock
+  # (all registry crates, vendored by fixed-output fetches; pure Rust, no
+  # ggml or CMake needed).
+  englishTool = rustPlatform.buildRustPackage {
+    pname = "mitsume-english";
+    version = "0.1.0-${builtins.substring 0 7 engineRev}";
+    src = engineSrc;
+    cargoLock.lockFile = "${engineSrc}/Cargo.lock";
+    cargoBuildFlags = [
+      "-p"
+      "mitsume-tools"
+      "--bin"
+      "mitsume-english"
+    ];
+    doCheck = false;
+    meta.license = lib.licenses.asl20;
+  };
+
+  # fluentim's SCOWL list (crates/input/src/english_words.txt).
+  englishWords = builtins.path {
+    path = ../crates/input/src/english_words.txt;
+    name = "english_words.txt";
+  };
+
+  # english.dat: every non-empty, non-`#` line of the SCOWL list as
+  # word<TAB>englishCount, in file order, built against the bundle's pinned
+  # lexicon.dict. The output holds exactly english.dat.
+  englishDat =
+    runCommand "mitsume-english-dat-${builtins.substring 0 7 engineRev}"
+      { nativeBuildInputs = [ englishTool ]; }
+      ''
+        grep -v -e '^#' -e '^$' ${englishWords} | sed 's/$/\t${toString englishCount}/' > words.tsv
+        mkdir -p "$out"
+        mitsume-english --dictionary ${modelFiles."lexicon.dict"} --words words.tsv --out "$out/english.dat"
+      '';
 in
 {
   inherit
@@ -72,6 +118,9 @@ in
     engineSrc
     ggmlSrc
     bundle
+    englishCount
+    englishTool
+    englishDat
     ;
   # importCargoLock's outputHashes for the git dependency (one per git commit).
   cargoOutputHashes = {

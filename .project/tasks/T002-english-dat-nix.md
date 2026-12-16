@@ -3,9 +3,9 @@ id: T002
 title: english.dat を SCOWL の一覧から mitsume-english で全語共通の固定の頻度で Nix の中で作り、2 回の構築が同じバイトになることを確かめ、作り直しのコマンドと「IME では使わない」ことを書く
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 6b885b97c2fc2b45974923d7d0b4331487fb1e4a
 worktree: null
 task_branch: null
 files:
@@ -54,3 +54,10 @@ Heavy: yes
 
 - 2026-12-16 — created by planner
 - 2026-12-16 — planner (build repair after C9/C10): per-count candidate packages (`-c5`…`-c5000`) and the provisional-count wording removed; `englishCount = 50` is the one fixed documented count; README records that the IME does not use `english.dat`.
+- 2026-12-16 — build_T002 (coder): `nix/mitsume.nix` gains optional `rustPlatform ? null` (nix/package.nix still imports without it; lazy), `englishCount = 50` with the C9 comment, `englishTool` (buildRustPackage of `mitsume-tools --bin mitsume-english` from `engineSrc`, `cargoLock.lockFile = "${engineSrc}/Cargo.lock"`, registry crates only, IFD on the fixed-output source), `englishDat` (non-empty non-`#` lines of crates/input/src/english_words.txt via `builtins.path` → `word<TAB>50` in file order, `mitsume-english --dictionary <pinned lexicon.dict>`; `$out` holds only english.dat; 38135 words, 1946306 bytes, header `mitsume-english 1`); header comment reworded. `flake.nix`: passes `rustPlatform`, adds `packages.x86_64-linux.mitsume-english-dat = mitsume.englishDat` (no per-count packages). README: section `english.dat（Mitsume の英語ファイル）` with `englishCount`, not used by the IME (C9), rebuild command `nix build .#mitsume-english-dat --rebuild` and the `cmp` against `share/fluentim/mitsume-v1-nano/english.dat`. `nix build .#mitsume-english-dat --rebuild` succeeded (blocker e: output deterministic, no post-processing). `.#fluentim` and `.#eval` still evaluate. Verify (dispatch_driver verify): pass, exit 0. No new files.
+- 2026-12-16 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t002-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t002-verify' is dirty
+  checking outputs of '/nix/store/s8ayrpq0jkphbnmdbfh8ysczmaqjjvh3-mitsume-english-dat-2eb5023.drv'...
+  ```

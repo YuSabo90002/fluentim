@@ -176,6 +176,12 @@ fluentim 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流
 - 作者: Kevin Atkinson（Copyright 2000-2026）
 - ライセンス: SCOWL の許諾条件（著作権表示と許諾文を残せば、使用・複製・変更・配布・販売を許す）。`share/fluentim/licenses/english-words.txt` として出力に入れています。
 
+### english.dat（Mitsume の英語ファイル）
+
+- 作り方: 固定した mitsume-engine の `mitsume-english` で、Nix のビルドの中で作ります。入力は上の英単語の表の注釈と空行を除いた全語で、どの語にも同じ固定の頻度 `englishCount`（`nix/mitsume.nix`、今は 50）を付けます。辞書は固定した mitsume-v1-nano の `lexicon.dict` です。リポジトリには入れていません。
+- IME では使いません。入力中の英語は、今までどおり fluentim の SCOWL による判別で決めます（所有者の判断 C9）。パッケージに同梱するだけです。そのため頻度の値は評価で選んでおらず、IME の動きに影響しません。
+- 作り直しと照合: `nix build .#mitsume-english-dat --rebuild` で作り直し、前の出力とバイト単位で同じことを Nix が確かめます。導入したファイルとは `cmp "$(nix build .#mitsume-english-dat --no-link --print-out-paths)/english.dat" <fluentim の出力>/share/fluentim/mitsume-v1-nano/english.dat` で照合します。
+
 ### Mozc OSS 辞書
 
 - 取得元: <https://github.com/google/mozc> の `src/data/dictionary_oss`、rev `1527a4cd1217cec4611cd4bc8d46f8c66ea79e6a`
