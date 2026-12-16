@@ -67,8 +67,11 @@ use crate::{Converted, Mitsume};
 
 /// Whether `SegmentView.unknown` reflects Mitsume's unknown-word signal
 /// (`MitsumeSegment.unknown == Some(true)`); `false` makes it always `false`.
-/// `docs/m008-mitsume.md` records `unknown-word signal: yes`.
-pub const CARRY_UNKNOWN_WORD: bool = true;
+/// `docs/m008-mitsume.md` records `unknown-word signal: yes`, and the E4 dev
+/// rule dropped it (`unknown_word on Mitsume: dropped`: wrong-commit 3.06 %
+/// with it against 3.05 % on the `unknown_word off` line of
+/// `eval/baseline/m008-mitsume-dev-ablation.txt`).
+pub const CARRY_UNKNOWN_WORD: bool = false;
 
 /// Tokens the pruner adds around a reading: `<bos>`, `<sep>`, `<eos>`.
 const SPECIAL_TOKENS: usize = 3;
