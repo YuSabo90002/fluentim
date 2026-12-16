@@ -1,0 +1,65 @@
+---
+id: T011
+title: 評価から前の既定 (zenz) の経路と fluentim-runtime の使用を消し、zenz の報告を読むだけの記録にする
+wave: 5
+deps: [T010]
+status: pending
+agent: null
+base: null
+worktree: null
+task_branch: null
+files:
+  - crates/eval/Cargo.toml
+  - crates/eval/src
+  - crates/eval/tests
+  - nix/eval.nix
+  - Cargo.lock
+  - docs/evaluation.md
+---
+
+# T011 — 評価から前の既定 (zenz) の経路と fluentim-runtime の使用を消し、zenz の報告を読むだけの記録にする
+
+## Context
+
+SC5 (owned by T012) requires that `fluentim-runtime` and zenz are gone from the build; the evaluation is their largest user (PLAN.md LESSONS 005 grep: `crates/eval/{Cargo.toml,src/cli.rs,src/golden.rs,src/lib.rs,src/machine.rs,src/replay.rs,tests/golden.rs,tests/golden_bits.rs,tests/report_determinism.rs}`; `Engine::load|EngineOptions|ScoreCall|EngineStats` in `crates/eval/src/{golden,lib,replay}.rs`, `crates/eval/tests/{cutoff_curves,golden}.rs`; `FLUENTIM_DICT|FLUENTIM_ZENZ|system.dict` in `crates/eval/src/{lib,replay}.rs`, `nix/eval.nix`). E8: no read path to sweet-engine conversion/dictionary code or the dropped tables remains (the table- and phrase-based slices read them; interpretation (g)). INTENT E1 ordering: every zenz-path report (E1 previous default, T008 dev reference) is committed before this task (SYNTHESIS pitfall "Zenz-path data lost before measured"). INTENT "Do not break": committed reports remain readable; file-only modes keep working; M006 Mitsume reports and `m008-mitsume-reduced.txt` stay reproducible.
+
+## Approach
+
+- Remove from `fluentim-eval`: `--engine zenz` (and the zenz engine code: model loading, `fluentim_rule::Engine` use, golden/cold-prefill, `--model`, `--kernel`, `--activations`, `--strong-nats`, `--assets` and any other option that only feeds zenz or `system.dict`), the `fluentim-runtime` and `fluentim-rule` engine dependencies in `crates/eval/Cargo.toml`, and the table/`english.tsv`/phrase-based `--slices` lines that read sweet-engine data (the context-bearing line and the character-class slices stay; interpretation (g)). Delete tests that only exercise zenz (e.g. `golden.rs`, `golden_bits.rs`, zenz cases of `report_determinism.rs`, `cutoff_curves.rs`, `hold_sweep.rs`) or convert them to Mitsume where the same property is meaningful; list each deleted/converted test with a one-line reason in the task Log.
+- `--engine zenz` prints usage on stderr and exits 2. `--compare` of a report whose `args:` means zenz (no `--engine`, or `--engine zenz`) prints one `fluentim-eval: error:` line saying the zenz path was removed in M008 and the report is a read-only record, exit 1.
+- Keep working and tested: `--against`, `--versus`, `--composer-check`, `--default-check` (file modes), `--sweep --reference` (reads the committed previous-default dev report), the M006 legacy Mitsume adapter (no `--adapter`) and `--adapter ime`.
+- `nix/eval.nix`: drop zenz/dictionary inputs and env (`FLUENTIM_DICT`, `FLUENTIM_ZENZ`, models); keep `FLUENTIM_EVAL_MITSUME_IME_DIR` and the M006 bundle input. Update `Cargo.lock` with `--offline`.
+- `docs/evaluation.md`: zenz reports listed as read-only records of M004–M008 (not reproducible after M008), the removed options, and the commands that still reproduce.
+- Task-local shape (no other task consumes it): `--engine zenz` → exit 2; zenz `--compare` → exit 1 with one error line.
+- Task-local shape (no other task consumes it): Unchanged: `--default-check` output on the three committed files equals `eval/baseline/m008-default-check.txt`; `--compare` identical for `m008-mitsume-reduced.txt` and `mitsume-v1-nano-x86_64-reduced.txt`; the sweep `command:` reproduces `m008-mitsume-dev-sweep.txt`.
+
+## Interface contract
+
+- After this task `fluentim-eval` has no dependency (direct or transitive within the workspace) on `fluentim-runtime` or `fluentim_rule::Engine`; T012 deletes them.
+- `eval/baseline/m008-mitsume-dev-sweep.txt`: the verbatim `--sweep` stdout (T006 contract format); its first line `command: fluentim-eval <args>` is the documented sweep command; re-running it reproduces the file byte for byte.
+- `eval/baseline/m008-previous-dev.txt`: verbatim previous-default dev quality report (`--engine zenz --typing-split dev --latency-passes 0`).
+- `fluentim-eval --default-check <previous> --baseline <recorded baseline> --report <mitsume>`: file-only; output and exit codes as in Approach; `eval/baseline/m008-default-check.txt` is its unedited output over `eval/baseline/m008-previous.txt`, `eval/baseline/x86_64-xsmall.txt`, `eval/baseline/m008-mitsume.txt`.
+- `fluentim-eval` without `--engine` ≡ `--engine mitsume --adapter ime`; written `args:` always carry `--engine` (and `--adapter` for Mitsume); `--compare` reads legacy `args:` as above.
+- `eval/baseline/m008-mitsume-reduced.txt`: reproducible with `unshare -rn fluentim-eval --compare eval/baseline/m008-mitsume-reduced.txt` → `compare: identical` (used by T011 and the project Verify).
+
+## Intent coverage
+
+- None
+
+## Acceptance criteria
+
+1. `cargo test -p fluentim-eval` passes; `git grep` finds no `fluentim_runtime`, `fluentim-runtime`, `Engine::load`, `EngineOptions`, `FLUENTIM_DICT`, `FLUENTIM_ZENZ` or `system.dict` under `crates/eval` and `nix/eval.nix`.
+2. `--compare` of `m008-mitsume-reduced.txt` and `mitsume-v1-nano-x86_64-reduced.txt` prints `compare: identical`; `--default-check` reproduces `m008-default-check.txt`; the sweep command reproduces `m008-mitsume-dev-sweep.txt`; `--engine zenz` exits 2.
+3. `docs/evaluation.md` states which reports are read-only records and which still reproduce.
+
+## Verify
+
+```bash
+set -o pipefail; out=$(nix build .#fluentim --no-link --print-out-paths) && mn=$(nix build .#mitsume-v1-nano --no-link --print-out-paths) && FLUENTIM_TEST_ASSETS="$out/share/fluentim" FLUENTIM_TEST_MITSUME="$mn" FLUENTIM_TEST_MITSUME_IME="$out/share/fluentim/mitsume-v1-nano" CARGO_NET_OFFLINE=true nix develop -c cargo test --locked -p fluentim-eval && ! git grep -nE 'fluentim[-_]runtime|Engine::load|EngineOptions|FLUENTIM_DICT|FLUENTIM_ZENZ|system\.dict' -- crates/eval nix/eval.nix && ev=$(nix build .#eval --no-link --print-out-paths) && t=$(mktemp -d) && for b in m008-mitsume-reduced mitsume-v1-nano-x86_64-reduced; do unshare -rn "$ev/bin/fluentim-eval" --compare "eval/baseline/$b.txt" | grep -qx 'compare: identical' || exit 1; done && "$ev/bin/fluentim-eval" --default-check eval/baseline/m008-previous.txt --baseline eval/baseline/x86_64-xsmall.txt --report eval/baseline/m008-mitsume.txt > "$t/d.txt" && cmp "$t/d.txt" eval/baseline/m008-default-check.txt && a=$(sed -n '1s/^command: fluentim-eval //p' eval/baseline/m008-mitsume-dev-sweep.txt) && test -n "$a" && unshare -rn "$ev/bin/fluentim-eval" $a > "$t/s.txt" && cmp "$t/s.txt" eval/baseline/m008-mitsume-dev-sweep.txt && { "$ev/bin/fluentim-eval" --engine zenz --subset reduced >/dev/null 2>&1; test $? -eq 2; } && grep -qi 'read-only' docs/evaluation.md
+```
+
+Heavy: yes
+
+## Log
+
+- 2026-12-16 — created by planner

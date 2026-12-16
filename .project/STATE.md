@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: mitsume-conversion
-phase: define
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: done
 branch: gsd-path/M008
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -168,3 +168,10 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — inspect — inspection artifacts passed
 - 2026-12-16 — define — milestone define started
 - 2026-12-16 — define — program roadmap re-slice approved
+- 2026-12-16 — define — milestone intent approved
+- 2026-12-16 — research — research started
+- 2026-12-16 — research — research done: .project/research/RESEARCH.md; dispatched stack; skipped domain, pitfalls, similar; 1 question
+- 2026-12-16 — decide — decision synthesis started
+- 2026-12-16 — decide — decide done: .project/research/SYNTHESIS.md validated
+- 2026-12-16 — plan — planning started
+- 2026-12-16 — plan — plan approved
