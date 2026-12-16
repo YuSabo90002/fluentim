@@ -1,8 +1,9 @@
 # fluentim-eval: the offline evaluation command. A separate package so that
 # .#fluentim keeps its outputs (no bin/). The paths of the pinned evaluation
 # data, .#fluentim's assets (system.dict, zenz models), the hand-checked
-# reading sample and the Mitsume bundle, the flake revision and the Mitsume
-# pins are baked in at build time; the command reads them and fetches nothing.
+# reading sample, the Mitsume bundle and the installed IME Mitsume bundle
+# (`--adapter ime`), the flake revision and the Mitsume pins are baked in at
+# build time; the command reads them and fetches nothing.
 #
 # Mitsume (mitsume-engine with its ggml) is built here with the same setup as
 # .#fluentim's addon (`mitsume.ggmlBuild`, nix/mitsume.nix):
@@ -59,7 +60,10 @@ rustPlatform.buildRustPackage {
     FLUENTIM_EVAL_ASSETS_DIR = "${fluentim}/share/fluentim";
     FLUENTIM_EVAL_SAMPLE = "${sample}";
     FLUENTIM_EVAL_COMMIT = rev;
+    # The M006 adapter's bundle (no english.dat), so its reports reproduce.
     FLUENTIM_EVAL_MITSUME_DIR = "${mitsume.bundle}";
+    # `--adapter ime`: the installed IME bundle (with english.dat).
+    FLUENTIM_EVAL_MITSUME_IME_DIR = "${fluentim}/share/fluentim/mitsume-v1-nano";
     FLUENTIM_EVAL_MITSUME_ENGINE = mitsume.engineRev;
     FLUENTIM_EVAL_MITSUME_MODEL = mitsume.modelRev;
     # The AVX2-level ggml kernels, independent of the build host

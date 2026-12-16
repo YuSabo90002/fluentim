@@ -3,9 +3,9 @@ id: T006
 title: 評価に IME 向けの Mitsume（--adapter ime）、文脈つきの項目と拡張・表の切り出し（--slices）、保留条件を 1 つずつ外した結果（--ablation）、dev だけの閾値の格子探索（--sweep）を足す
 wave: 2
 deps: [T005]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T006
+base: 194ed9c17354b4d0ae0f4fe465bab402c9f02075
 worktree: null
 task_branch: null
 files:
@@ -87,3 +87,74 @@ Heavy: yes
 - 2026-12-16 — planner (build repair after C9/C10): dep on T004 dropped (T004 no longer edits `crates/eval/src/conversion.rs`); consumed T001 crate contract updated (no `convert_keys`); the `english.dat: sha256 …|none` line stays as bundle identification only (no count selection reads it).
 - 2026-12-16 — planner (build repair after the homophone ruling): `ImeJudge` contract updated (finite last-segment `homophone_gap`, `MITSUME_STRONG_NATS`); `--adapter ime` accepts `--strong-nats` and records both thresholds; `--sweep` becomes `GAP_GRID` × `STRONG_GRID` with the rule "lowest dev wrong-commit among points within the reference hold rate; ties larger threshold, then larger strong"; AC3/Verify extended.
 - 2026-12-16 — planner (build repair after the trailing-spelling ruling "末尾の英単語は保留 (推奨) …"): shared `ImeJudge` responses contract gains the spelling-segment margin rule (trailing spelling `0.0`, earlier spelling the kana-candidate gap), identical to T005; nothing else changes.
+- 2026-12-16 — coder build_T006: implemented `--adapter ime` (ImeJudge on `FLUENTIM_EVAL_MITSUME_IME_DIR` = `${fluentim}/share/fluentim/mitsume-v1-nano`; `--strong-nats` accepted, defaults `MITSUME_THRESHOLD_NATS`/`MITSUME_STRONG_NATS`, `args:` always both; `== mitsume ==` `adapter: ime` + `english.dat: sha256 <hex>|none` via an in-crate SHA-256; `--curves` with `--adapter ime` is a usage error since ImeJudge exposes no Converter), `--slices` (`crates/eval/src/slices.rs`; per-item verdicts from the quality pass via `conversion::judge_ajimee_items`/`judge_mozc_rows`; Mozc membership = `Conversion Expected` rows only), `--ablation` and `--sweep --reference` (`crates/eval/src/sweep.rs`, `STRONG_GRID`; shared inference via new `cutoff::replay_configs` over `JudgeCache`; sweep stdout per contract, exit 0 chosen / 1 none or reference error / 2 usage incl. non-dev split; `--latency-passes` defaults to 0 under `--sweep`). M006 adapter and zenz paths unchanged when flags absent. Tests `crates/eval/tests/{slices,ablation,sweep}.rs`; docs/evaluation.md section "M008 の評価の追加". Full `cargo test -p fluentim-eval` green locally. dispatch_driver verify T006: status pass, exit 0 (both reduced `--compare` identical; ime reduced run with `--slices --ablation`: "ablation: 654 inference calls, 1962 reused").
+- 2026-12-16 — orchestrator: ran `git add -N` on crates/eval/src/{slices,sweep}.rs and crates/eval/tests/{slices,ablation,sweep}.rs (new files, intent-to-add for landing).
+- 2026-12-16 — orchestrator Verify (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  
+  fluentim-eval: curves line 1/15
+  fluentim-eval: curves line 2/15
+  fluentim-eval: curves line 3/15
+  fluentim-eval: curves line 4/15
+  fluentim-eval: curves line 5/15
+  fluentim-eval: curves line 6/15
+  fluentim-eval: curves line 7/15
+  fluentim-eval: curves line 8/15
+  fluentim-eval: curves line 9/15
+  fluentim-eval: curves line 10/15
+  fluentim-eval: curves line 11/15
+  fluentim-eval: curves line 12/15
+  fluentim-eval: curves line 13/15
+  fluentim-eval: curves line 14/15
+  fluentim-eval: curves line 15/15
+  fluentim-eval: ablation: 654 inference calls, 1962 reused
+  ```
+- 2026-12-16 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 81/100
+  fluentim-eval: Mozc row 82/100
+  fluentim-eval: Mozc row 83/100
+  fluentim-eval: Mozc row 84/100
+  fluentim-eval: Mozc row 85/100
+  fluentim-eval: Mozc row 86/100
+  fluentim-eval: Mozc row 87/100
+  fluentim-eval: Mozc row 88/100
+  fluentim-eval: Mozc row 89/100
+  fluentim-eval: Mozc row 90/100
+  fluentim-eval: Mozc row 91/100
+  fluentim-eval: Mozc row 92/100
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  ```
+- 2026-12-16 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t006-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```

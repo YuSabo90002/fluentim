@@ -25,7 +25,8 @@ unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 ## オプション
 
 ```text
-fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>]
+fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--adapter ime] [--curves] [--slices] [--ablation] [--compare <file>]
+fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>]
 fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>] [--assets <dir>]
 fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>] [--assets <dir>]
 fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>
@@ -33,7 +34,7 @@ fluentim-eval --composer-check <previous report> --latency-old <old composer rep
 
 | オプション | 既定 | 意味 |
 |------------|------|------|
-| `--engine` | `zenz` | 評価する変換器。`zenz` は IME と同じ（sweet-engine の候補を自前のランタイムの zenz で採点）。`mitsume` は固定した mitsume-engine と mitsume-v1-nano（評価だけで使い、IME には入らない。下の「M006 の Mitsume と zenz の比べ」）。`mitsume` のとき `--kernel`・`--activations`・`--model`・`--strong-nats` は使い方の誤り（終了状態 2）で、`--threshold-nats` は文節の 1 位と 2 位の候補の点数の差（`gap`）の閾値。`zenz` の `args:` と報告は `--engine` を入れる前と同じ |
+| `--engine` | `zenz` | 評価する変換器。`zenz` は IME と同じ（sweet-engine の候補を自前のランタイムの zenz で採点）。`mitsume` は固定した mitsume-engine と mitsume-v1-nano（評価だけで使い、IME には入らない。下の「M006 の Mitsume と zenz の比べ」）。`mitsume` のとき `--kernel`・`--activations`・`--model`・`--strong-nats` は使い方の誤り（終了状態 2。`--strong-nats` は `--adapter ime` のときだけ使える）で、`--threshold-nats` は文節の 1 位と 2 位の候補の点数の差（`gap`）の閾値。`zenz` の `args:` と報告は `--engine` を入れる前と同じ |
 | `--model` | `xsmall` | zenz のモデル。`small` は判定の閾値を測ったモデルではないので、報告に `(uncalibrated)` と付く |
 | `--subset` | `full` | 使うコーパスの部分（下の「部分集合」） |
 | `--seed` | `20261211` | `reduced` の選び方と UD GSD の分け方の種 |
@@ -48,8 +49,12 @@ fluentim-eval --composer-check <previous report> --latency-old <old composer rep
 | `--typing-split` | `test` | 打鍵の再生に使う UD GSD の分割。`dev` は除外しない dev の文を再生する（`corpus: ud-gsd dev, lines: <n>`）。AJIMEE と Mozc は変わらない。`dev` は `--subset full` とだけ使える（ほかは使い方の誤り、終了状態 2）。閾値を選び直すためのもの（下の「int8 化と再較正」） |
 | `--data` | ビルド時に埋めた `eval-data` のストアパス | 評価データのディレクトリ |
 | `--assets` | ビルド時に埋めた `.#fluentim` の `share/fluentim` | `system.dict` と `zenz-v3.1-{xsmall,small}/` |
-| `--mitsume-assets <dir>` | ビルド時に埋めた `.#mitsume-v1-nano` のストアパス（`fluentim_eval::mitsume::default_bundle_dir()`） | `--engine mitsume` の束（`config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors`）のディレクトリ。`args:` には入らない |
+| `--mitsume-assets <dir>` | ビルド時に埋めた `.#mitsume-v1-nano` のストアパス（`fluentim_eval::mitsume::default_bundle_dir()`）。`--adapter ime` のときはビルド時に埋めた `.#fluentim` の `share/fluentim/mitsume-v1-nano`（`FLUENTIM_EVAL_MITSUME_IME_DIR`、`fluentim_eval::mitsume::default_ime_bundle_dir()`。`english.dat` を含む、IME に入る束） | `--engine mitsume` の束（`config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors`）のディレクトリ。`args:` には入らない |
+| `--adapter ime` | なし（M006 の判定） | `--engine mitsume` だけ（`--engine zenz` と使うと使い方の誤り、終了状態 2）。値は `ime` だけ。IME の Mitsume の判定 `fluentim_mitsume::ImeJudge`（固定区間・SCOWL で英語と決めた綴り・長さの上限・最後の文節の同音の差、M008 T005）で品質の回・`--slices`・`--ablation`・遅延の回を判定する。束は IME に入る束（上の `--mitsume-assets`）。付けないときは M006 の判定 `MitsumeJudge`（`english.dat` のない `.#mitsume-v1-nano`、同音の差はいつも無限大）で、それまでの報告をそのまま再現する。`--adapter ime` のときは `--strong-nats` が使え、閾値の既定は `sweet_fcitx5::MITSUME_THRESHOLD_NATS`・`sweet_fcitx5::MITSUME_STRONG_NATS`、`args:` は `--engine mitsume --adapter ime --subset <s> --seed <n> --threads <t> --latency-passes <l> --threshold-nats <x> --strong-nats <y>`（2 つの閾値をいつも書く）で始まる。`--curves` とは使えない（使い方の誤り、終了状態 2）。`== typing ==` は zenz と同じく `length-bound holds:` の行で終わり、`== mitsume ==` に `adapter: ime` と `english.dat:` の SHA-256 が出る（下の「mitsume」）。遅延の回は回ごとに新しく開いた `ImeJudge`（`--threads` のスレッド）で測る |
 | `--curves` | なし | 値をとらないフラグ。品質の節の後に `== curves ==` の節（切りはなしの確信度の risk-coverage 曲線）を足す（下の「M006 の切りはなしの確信度の曲線」）。どちらのエンジンでも、`--typing-split dev` とも使える。`args:` の最後に ` --curves` が付く。ほかの節は付けないときとバイト単位で同じ |
+| `--slices` | なし | 値をとらないフラグ。どちらのエンジンでも。品質の節の後に `== slices ==` の節（文脈つきの項目の完全一致と、sweet-engine のラティスの追加と捨てた表ごとの項目の切り出し。下の「M008 の評価の追加」）を足す。`args:` の `--curves` の位置の後に ` --slices` が付く。付けないときの報告は前と同じ |
+| `--ablation` | なし | 値をとらないフラグ。どちらのエンジンでも。`== ablation ==` の節（保留の条件を 1 つずつ外した打鍵の再生。下の「M008 の評価の追加」）を足す。`args:` の最後（`--slices` の後）に ` --ablation` が付く。付けないときの報告は前と同じ |
+| `--sweep`・`--reference <file>` | なし | 2 つ一緒に使う（片方だけは使い方の誤り、終了状態 2）。`--engine mitsume` だけ。報告の代わりに、dev の分割で `threshold_nats` × `strong_nats` の格子を探す（下の「M008 の評価の追加」）。`--typing-split dev` がないと使い方の誤り（終了状態 2。テストの分割では閾値を選ばない）。`--compare`・`--curves`・`--slices`・`--ablation` と 0 以外の `--latency-passes` は使い方の誤り（終了状態 2。`--latency-passes` の既定はこのとき 0）。選べた点があれば終了状態 0、`chosen: none` と実行時の誤り（参照の報告の誤りも）は 1 |
 | `--compare <file>` | なし | 前の報告と比べる（下の「基準との比べ方」） |
 | `--against <file>`・`--latency-against <file>`・`--report <file>` | なし | 3 つ一緒に使い、3 つの報告の出力の行を比べるだけ（何も実行せず、モデルも読まない。下の「`--against`」）。3 つのどれかが欠けるか、`--data`・`--assets` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
 | `--versus <file>`・`--report <file>` | なし | 2 つ一緒に使い、zenz の報告と Mitsume の報告の出力の行を指標ごとに比べるだけ（何も実行せず、モデルも読まない。下の「`--versus`」）。`--report` が欠けるか、`--data`・`--assets` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
@@ -71,7 +76,7 @@ fluentim-eval --composer-check <previous report> --latency-old <old composer rep
 
 ## 報告の形
 
-UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`golden`・`latency` の順に並びます。`--curves` のときは `distributions` の後に `curves` が入ります（`golden`、Mitsume では `mitsume` の前。比べる部分に入ります）。`golden` は自前のランタイム（`runtime: own`）の報告にあり、M005 で消した sweet-zenz で記録した報告にはありません。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
+UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`golden`・`latency` の順に並びます。`--slices`・`--ablation` のときは `distributions` の後に `slices`・`ablation` がこの順に入り、`--curves` のときはその後に `curves` が入ります（どれも `golden`、Mitsume では `mitsume` の前。比べる部分に入ります）。`golden` は自前のランタイム（`runtime: own`）の報告にあり、M005 で消した sweet-zenz で記録した報告にはありません。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
 
 数の形: 率は小数 2 桁の百分率（`12.34%`、整数の計算で四捨五入）、分布の要約は小数 3 桁、数は整数、遅延はミリ秒の小数 2 桁です。
 
@@ -152,10 +157,14 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 
 `--engine mitsume` の報告だけにあり、`== distributions ==`（`--curves` のときは `== curves ==`）の後、`== latency ==` の前に出ます。比べる部分に入ります。`== golden ==` はありません。`== typing ==` は zenz と同じ行で、`length-bound holds:` の行だけがありません。`== distributions ==` の `margin` は `gap`（1 位と 2 位の文節の候補の点数の差）です。
 
-- `convert calls: <n>`: 品質の回の Mitsume の変換の呼び出しの数。
-- `english.dat: not used`: 英語の表 `english.dat` は取得も使用もしない。
+- `adapter: ime`: `--adapter ime` のときだけ、節の最初の行。M006 の判定の報告にはこの行がない。
+- `convert calls: <n>`: 品質の回の Mitsume の変換の呼び出しの数（`--adapter ime` では `ImeJudge::take_calls`）。
+- `english.dat: not used`: M006 の判定のとき。英語の表 `english.dat` は取得も使用もしない。
+- `english.dat: sha256 <64 桁の小文字の 16 進>` または `english.dat: none`: `--adapter ime` のとき。束の `english.dat` の SHA-256（束にないときは `none`）。束を見分けるためだけの行で、`ImeJudge` は `english.dat` を使わない（INTENT E7、C9）。
 - `quality threads: <n>`: 品質の回の Mitsume のスレッドの数。既定は 1（オーナーの判断「品質の回は 1 スレッドに固定 (推奨)」）で、`--quality-threads <n>` で変えられる（M008 T001）。遅延の回は `--threads` のスレッドの数。
-- `result hash: <16 桁の小文字の 16 進>`: 品質の回の変換の結果のハッシュ。同じ `args:` の 2 回の実行で同じになる（`--compare` で確かめる）。
+- `result hash: <16 桁の小文字の 16 進>`: 品質の回の変換の結果のハッシュ（`--adapter ime` では `ImeJudge::hasher`）。同じ `args:` の 2 回の実行で同じになる（`--compare` で確かめる）。
+
+`--adapter ime` の報告では `== typing ==` が `length-bound holds:` の行で終わります（`ImeJudge` は長さの上限を超える読みを変換せず保留にするため）。
 
 ### score delta（消した節）
 
@@ -626,6 +635,68 @@ abs delta: p50 0.038, p95 0.156, max 5.257
 ```
 
 差はほぼすべての候補で 0 でなく（int8 の活性と決まった足し算の順のため）、半分は 0.038 nats 以内、95 % は 0.156 nats 以内です。差の大きさで切り替えを決めることはせず、決めたのは上の `--against` の品質と遅延の行です。
+
+## M008 の評価の追加（`--adapter ime`・`--slices`・`--ablation`・`--sweep`）
+
+M008 の T006 で足しました。どれも引数を付けたときだけ動き、付けないときの報告は前とバイト単位で同じです（`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` と `--compare eval/baseline/mitsume-v1-nano-x86_64-reduced.txt` は `compare: identical` のまま）。
+
+### `--adapter ime`
+
+上の表のとおりです。`args:` に `--adapter ime` がない Mitsume の報告は M006 の判定のもので、`--compare` はそのまま M006 の判定で再実行します（`crates/eval/src/compare.rs`）。
+
+### `--slices`（INTENT E3・E4・N6）
+
+`== slices ==` の数はすべて品質の回の判定そのもの（`ajimee exact match` と Mozc の合否に数えた同じ判定、`crates/eval/src/conversion.rs` の項目ごとの結果）から数え、変換し直しません。
+
+- `context-bearing exact match: <a>/<b> (<p>%)`: 判定した（打てる）AJIMEE の項目のうち `context_text` が空でないもの `<b>` 個と、そのうち完全一致の `<a>` 個。
+- `slice <名前>: ajimee <a>/<b>, mozc <c>/<d>`: 期待する出力（AJIMEE は `expected_output` のどれか）が切り出しに入る判定した AJIMEE の項目 `<b>` 個とそのうち完全一致の `<a>` 個、`value` が切り出しに入る判定した Mozc の `Conversion Expected` の行 `<d>` 個とそのうち合格の `<c>` 個。`Conversion Match` と `Conversion Not Match` の `value` は期待する出力ではなく型なので数えない。`<b>` と `<d>` がどちらも 0 のときは `slice <名前>: not exercised (0 items)`。
+
+名前はこの順で 15 個です。入るかどうかは期待する出力だけで決めます（部分文字列で探す。表の `#` の行と空の行は飛ばす）。
+
+| 名前 | 期待する出力に…を含むと入る |
+|------|------|
+| `numbers` | ASCII の数字、全角の数字（０-９）、漢数字（〇一二三四五六七八九十百千万億兆）のどれか |
+| `english-spellings` | ASCII か全角のラテン文字 |
+| `long-vowels` | 長音の記号 ー |
+| `release-phrases` | `crates/engine/src/converter/release_phrase.rs` の `SURFACE`（出たね） |
+| `greeting-phrases` | `crates/engine/src/converter/extras.rs` の `greeting_extra` の標準の表記（こんにちは・こんばんは） |
+| `casual-phrases` | `crates/engine/src/converter/extras.rs` の `casual_phrase` が打ったまま残す読み（もうそろ・あーね・りょ） |
+| `katakana` | カタカナの文字（U+30A1–U+30FA。ー は含まない） |
+| `katakana-names` | `crates/engine/src/english.tsv` の行のカタカナの候補（2 列目が空でないもの。アマゾン など） |
+| `width` | 全角の英数字（０-９・Ａ-Ｚ・ａ-ｚ） |
+| `compounds.tsv` | `crates/dictc/src/compounds.tsv` の行の表記をつないだ複合語（変換精度 など） |
+| `cost_adjustments.tsv` | `crates/dictc/src/cost_adjustments.tsv` の行の表記（2 列目） |
+| `vrchat.tsv` | `crates/engine/src/vrchat.tsv` の行の表記（2 列目） |
+| `tech_terms.tsv` | `crates/engine/src/tech_terms.tsv` の行の表記（2 列目） |
+| `net_slang.tsv` | `crates/engine/src/net_slang.tsv` の行の表記（2 列目） |
+| `emoji.tsv` | `crates/engine/src/emoji.tsv` の行の絵文字か顔文字（2 列目を空白で分けたもの） |
+
+表とリストはビルド時に固定したファイルを `include_str!` で読みます（`crates/eval/src/slices.rs`）。この読み込みは M008 の測定のためだけのもので、古い変換器と一緒に消します（INTENT E8）。率は整数の計算です。
+
+### `--ablation`（INTENT E4）
+
+`== ablation ==` は `homophones`・`reselected`・`disagreement`・`unknown_word` の順に 1 行ずつ、`<条件> off: wrong-commit rate <x>%, hold rate <y>%, keystrokes until flush mean <z>` です。主の回と同じ打鍵の再生を、その `Conditions` の 1 つだけを false にして（ほかは主の回のまま）回した結果です。数の形と定義は `== typing ==` と同じです。`--adapter ime` では `homophones off` が、Mitsume に引き継いだ同音の保留（最後の文節の候補の差、M008 T005）の効き目になります。
+
+4 つの再生は推論を使い回します（オーナーの訂正「推論を使い回す形に直して」、`--curves` と同じ形）。行を 1 つずつ、4 つの条件で続けて再生し、判定の入力がすべて同じ呼び出しには行ごとの記録から同じ答えを返します（`crates/eval/src/cutoff.rs` の `JudgeCache`、`cutoff::replay_configs`）。判定は条件によらないので、結果は条件ごとに一から再生したものとビットまで同じです（`crates/eval/tests/ablation.rs`）。主の回の判定・`== distributions ==`・`== golden ==`・`== mitsume ==` の数は、この再生の前に取ります。
+
+### `--sweep --reference <file>`（INTENT E9・N8、オーナーの判断 C5「開発分割で1コマンドの格子探索 (推奨)」）
+
+dev の分割だけで、Mitsume の `threshold_nats`（`cutoff::GAP_GRID` の 20 個）と `strong_nats`（`sweep::STRONG_GRID` の 11 個 `0.25, 0.5, 0.75, 1.0, 1.25, 1.39, 1.5, 1.75, 2.0, 2.5, 3.0`。昇順・すべて正なので引き継いだ同音の保留は切れない・今の 1.39 を含む）の 220 個の組を 1 つのコマンドで試します。2026-12-16 のオーナーの判断「同音の保留を Mitsume で継ぐ (推奨)」で `strong_nats` も合わせ直しの対象です。`--adapter ime` で使います（付けない M006 の判定では同音の差がいつも無限大なので `strong_nats` は効きません）。
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --adapter ime --subset full --typing-split dev --sweep --reference <前の既定の dev の報告>
+```
+
+標準出力はこの行だけです。
+
+1. `command: fluentim-eval <引数>`: 決まった順の引数（`args:` と同じもの、続けて `--sweep --reference <file>`。`--data`・`--mitsume-assets` は入らない）。`fluentim-eval <引数>` をもう一度動かすと標準出力全体が同じになる。
+2. `rule: among grid points whose dev hold rate <= the reference dev hold rate, the lowest dev wrong-commit rate; ties: the larger threshold-nats, then the larger strong-nats`: 選び方。率は出力した形（小数 2 桁、百分の一の単位）で比べる。
+3. `reference <model> (<file>): wrong-commit rate <w>%, hold rate <h>%, keystrokes until flush mean <k>`: 参照の報告の `model:` と `== typing ==` の数。参照の報告は `args:` に `--typing-split dev` があり、`seed:`・`subset:` が掃引と同じでなければならない（違うと標準エラーに 1 行を出して終了状態 1）。
+4. 格子の点ごとに 1 行（閾値の昇順、同じ閾値では strong の昇順）: `threshold-nats <x> strong-nats <y>: wrong-commit rate <w>%, hold rate <h>%, keystrokes until flush mean <k>, feasible: yes|no`。`feasible` は dev の hold rate が参照の hold rate 以下かどうか。
+5. `chosen: threshold-nats <x> strong-nats <y> (dev hold rate <h>% <= reference dev hold rate <r>%)`。どの点も `feasible: no` のときは `chosen: none (no grid point has a dev hold rate <= reference dev hold rate <r>%)` で終了状態 1。
+
+220 個の点の再生は推論を使い回します（`--ablation` と同じ行ごとの記録。判定は閾値によらないので、1 組の判定がすべての点に効く）。何も時間を測らず、時刻もパスの解決も出さないので、同じビルドで動かし直すと標準出力はバイト単位で同じです（`crates/eval/tests/sweep.rs`）。テストの分割は最後の報告だけに使います（INTENT N8）。
 
 ## データの出典とライセンス
 

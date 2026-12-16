@@ -14,9 +14,14 @@
 //! (every report made before M006 T002). A Mitsume report (header line
 //! `runtime: mitsume`, made with `--engine mitsume`) reruns with its
 //! recorded args, which name every option it uses, and `--mitsume-assets`
-//! from the current command line. A report made with `--curves` has it last
-//! in its `args:` and reruns with it, so its `== curves ==` section is
-//! compared too.
+//! from the current command line. A Mitsume report whose `args:` has
+//! `--adapter ime` was judged by the IME's Mitsume judge
+//! (`fluentim_mitsume::ImeJudge`) and reruns with it; an `args:` without
+//! `--adapter` means the M006 adapter (`MitsumeJudge`), so every report made
+//! before M008 T006 reruns as it was made. A report made with `--curves`,
+//! `--slices` or `--ablation` has them last in its `args:` and reruns with
+//! them, so its `== curves ==`, `== slices ==` and `== ablation ==` sections
+//! are compared too.
 
 use anyhow::Context;
 

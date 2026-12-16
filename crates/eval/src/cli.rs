@@ -10,7 +10,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--adapter ime] [--curves] [--slices] [--ablation] [--compare <file>] | fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>";
 
 /// The converter a run evaluates (`--engine`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -34,7 +34,21 @@ impl EngineChoice {
 
 /// The options that only apply to Mitsume; with `--engine zenz` (the
 /// default) each is a usage error.
-pub const MITSUME_ONLY: [&str; 1] = ["--quality-threads"];
+pub const MITSUME_ONLY: [&str; 4] = ["--quality-threads", "--adapter", "--sweep", "--reference"];
+
+/// What judges a `--engine mitsume` run (`--adapter`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Adapter {
+    /// No `--adapter`: the M006 adapter ([`crate::mitsume_judge::MitsumeJudge`],
+    /// bundle without `english.dat`, homophone gap always infinite). Every
+    /// report whose `args:` has no `--adapter` was judged by it.
+    #[default]
+    M006,
+    /// `--adapter ime`: [`fluentim_mitsume::ImeJudge`], the IME's Mitsume
+    /// judge (fixed spans, English spellings, carried homophone gap), on the
+    /// installed bundle.
+    Ime,
+}
 
 /// The quality pass's Mitsume thread count a report without
 /// `--quality-threads` in its `args:` was judged at (every report made
@@ -42,8 +56,11 @@ pub const MITSUME_ONLY: [&str; 1] = ["--quality-threads"];
 pub const RECORDED_QUALITY_THREADS: usize = 1;
 
 /// The options that only apply to zenz; with `--engine mitsume` each is a
-/// usage error.
+/// usage error, except `--strong-nats` with `--adapter ime`.
 pub const ZENZ_ONLY: [&str; 4] = ["--kernel", "--activations", "--model", "--strong-nats"];
+
+/// The flags that take no value.
+pub const FLAGS: [&str; 4] = ["--curves", "--slices", "--ablation", "--sweep"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
@@ -168,6 +185,16 @@ pub struct Options {
     pub compare: Option<PathBuf>,
     /// `--curves`: print the `== curves ==` section ([`crate::cutoff`]).
     pub curves: bool,
+    /// The Mitsume judge (`--adapter`, Mitsume only).
+    pub adapter: Adapter,
+    /// `--slices`: print the `== slices ==` section ([`crate::slices`]).
+    pub slices: bool,
+    /// `--ablation`: print the `== ablation ==` section ([`crate::sweep`]).
+    pub ablation: bool,
+    /// `--sweep --reference <file>`: the dev-split threshold sweep
+    /// ([`crate::sweep`]) against the reference report `<file>` instead of a
+    /// report.
+    pub sweep: Option<PathBuf>,
     /// `--against`, `--latency-against`, `--report`: compare three reports
     /// instead of running ([`crate::against`]).
     pub against: Option<Against>,
@@ -226,6 +253,10 @@ impl Default for Options {
             assets: None,
             compare: None,
             curves: false,
+            adapter: Adapter::M006,
+            slices: false,
+            ablation: false,
+            sweep: None,
             against: None,
             versus: None,
             composer_check: None,
@@ -265,20 +296,27 @@ fn nats(opt: &str, v: &str) -> Result<f64, UsageError> {
 
 /// Parses the arguments after the program name. `--opt value` and
 /// `--opt=value` are both accepted; an option given twice keeps the last.
-/// `--curves` is a flag and takes no value.
+/// `--curves`, `--slices`, `--ablation` and `--sweep` are flags and take no
+/// value.
 pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageError> {
     let mut o = Options::default();
     let mut it = args.into_iter();
     let mut seen: Vec<String> = Vec::new();
     let (mut quality, mut latency, mut report, mut versus) = (None, None, None, None);
     let (mut composer_check, mut latency_old) = (None, None);
+    let (mut sweep, mut reference) = (false, None);
     while let Some(arg) = it.next() {
         if arg == "-h" || arg == "--help" {
             return Ok(Command::Help);
         }
-        if arg == "--curves" {
+        if FLAGS.contains(&arg.as_str()) {
+            match arg.as_str() {
+                "--curves" => o.curves = true,
+                "--slices" => o.slices = true,
+                "--ablation" => o.ablation = true,
+                _ => sweep = true,
+            }
             seen.push(arg);
-            o.curves = true;
             continue;
         }
         let (name, inline) = match arg.split_once('=') {
@@ -309,9 +347,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--versus",
             "--composer-check",
             "--latency-old",
+            "--adapter",
+            "--reference",
         ];
-        if name == "--curves" {
-            return Err(UsageError("--curves takes no value".to_string()));
+        if FLAGS.contains(&name.as_str()) {
+            return Err(UsageError(format!("{name} takes no value")));
         }
         if !known.contains(&name.as_str()) {
             return Err(UsageError(format!("unknown argument: {arg}")));
@@ -330,6 +370,13 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
                 }
             }
             "--mitsume-assets" => o.mitsume_assets = Some(PathBuf::from(value)),
+            "--adapter" => {
+                o.adapter = match value.as_str() {
+                    "ime" => Adapter::Ime,
+                    _ => return Err(UsageError(format!("--adapter: expected ime, got {value}"))),
+                }
+            }
+            "--reference" => reference = Some(PathBuf::from(value)),
             "--kernel" => {
                 o.kernel = match value.as_str() {
                     "auto" => KernelChoice::Auto,
@@ -430,11 +477,46 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         return Ok(Command::Run(o));
     }
     if o.engine == EngineChoice::Mitsume {
-        if let Some(other) = seen.iter().find(|n| ZENZ_ONLY.contains(&n.as_str())) {
+        let allowed = |n: &str| o.adapter == Adapter::Ime && n == "--strong-nats";
+        if let Some(other) = seen.iter().find(|n| ZENZ_ONLY.contains(&n.as_str()) && !allowed(n)) {
             return Err(UsageError(format!("{other} cannot be used with --engine mitsume")));
         }
     } else if let Some(other) = seen.iter().find(|n| MITSUME_ONLY.contains(&n.as_str())) {
         return Err(UsageError(format!("{other} needs --engine mitsume")));
+    }
+    if o.adapter == Adapter::Ime {
+        if !seen.iter().any(|n| n == "--threshold-nats") {
+            o.threshold_nats = sweet_fcitx5::MITSUME_THRESHOLD_NATS;
+        }
+        if !seen.iter().any(|n| n == "--strong-nats") {
+            o.strong_nats = sweet_fcitx5::MITSUME_STRONG_NATS;
+        }
+        if o.curves {
+            return Err(UsageError("--curves cannot be used with --adapter ime".to_string()));
+        }
+    }
+    match (sweep, reference) {
+        (true, Some(r)) => {
+            if o.typing_split != TypingSplit::Dev {
+                return Err(UsageError(
+                    "--sweep needs --typing-split dev: thresholds are picked on the dev split only, never on the test split"
+                        .to_string(),
+                ));
+            }
+            for other in ["--compare", "--curves", "--slices", "--ablation"] {
+                if seen.iter().any(|n| n == other) {
+                    return Err(UsageError(format!("{other} cannot be used with --sweep")));
+                }
+            }
+            if seen.iter().any(|n| n == "--latency-passes") && o.latency_passes != 0 {
+                return Err(UsageError("--sweep times nothing: --latency-passes must be 0".to_string()));
+            }
+            o.latency_passes = 0;
+            o.sweep = Some(r);
+        }
+        (true, None) => return Err(UsageError("--sweep needs --reference <dev report>".to_string())),
+        (false, Some(_)) => return Err(UsageError("--reference needs --sweep".to_string())),
+        (false, None) => {}
     }
     if o.typing_split == TypingSplit::Dev && o.subset != Subset::Full {
         return Err(UsageError("--typing-split dev needs --subset full".to_string()));
@@ -456,17 +538,27 @@ impl Options {
     /// `hold` is not 3, then `--typing-split dev` for the dev split. A zenz
     /// run's `args:` has no `--engine`.
     ///
-    /// Either engine: ` --curves` comes last when `--curves` is on.
+    /// With `--adapter ime`: `--engine mitsume --adapter ime --subset <s>
+    /// --seed <n> --threads <t> --latency-passes <l> --threshold-nats <x>
+    /// --strong-nats <y>`, then the same optional options as above.
+    ///
+    /// Either engine: ` --curves` comes after them when `--curves` is on,
+    /// then ` --slices` and ` --ablation` when on. A `--sweep` command is
+    /// [`Options::sweep_command`], not an `args:` line.
     pub fn canonical_args(&self) -> String {
         if self.engine == EngineChoice::Mitsume {
+            let adapter = if self.adapter == Adapter::Ime { " --adapter ime" } else { "" };
             let mut args = format!(
-                "--engine mitsume --subset {} --seed {} --threads {} --latency-passes {} --threshold-nats {:?}",
+                "--engine mitsume{adapter} --subset {} --seed {} --threads {} --latency-passes {} --threshold-nats {:?}",
                 self.subset.label(),
                 self.seed,
                 self.threads,
                 self.latency_passes,
                 self.threshold_nats
             );
+            if self.adapter == Adapter::Ime {
+                args.push_str(&format!(" --strong-nats {:?}", self.strong_nats));
+            }
             if self.quality_threads != RECORDED_QUALITY_THREADS {
                 args.push_str(&format!(" --quality-threads {}", self.quality_threads));
             }
@@ -493,11 +585,26 @@ impl Options {
         args
     }
 
-    /// Appends ` --curves` when `--curves` is on.
+    /// Appends ` --curves`, ` --slices` and ` --ablation` when on, in that
+    /// order.
     fn push_curves(&self, args: &mut String) {
         if self.curves {
             args.push_str(" --curves");
         }
+        if self.slices {
+            args.push_str(" --slices");
+        }
+        if self.ablation {
+            args.push_str(" --ablation");
+        }
+    }
+
+    /// The arguments of a `--sweep` run in canonical order:
+    /// [`Options::canonical_args`] followed by `--sweep --reference <file>`
+    /// (the file as given). `fluentim-eval <this>` reruns the sweep.
+    pub fn sweep_command(&self) -> Option<String> {
+        let r = self.sweep.as_ref()?;
+        Some(format!("{} --sweep --reference {}", self.canonical_args(), r.display()))
     }
 
     /// Appends ` --hold <h>` when `hold` is not 3, then ` --typing-split dev`

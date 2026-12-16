@@ -434,3 +434,39 @@ pub fn mitsume_curves(
 pub fn report_reuse(r: Reuse) {
     eprintln!("fluentim-eval: curves: {} inference calls, {} reused", r.calls, r.reused);
 }
+
+/// Replays `lines` once for every configuration of `cfgs` on `judge` and
+/// returns the totals of each, in `cfgs` order (`--ablation` and `--sweep`,
+/// [`crate::sweep`]). With `reuse`, lines are replayed one at a time for
+/// every configuration through a per-line [`JudgeCache`] (shared inference,
+/// the `--curves` pattern); without it, every configuration is a full replay
+/// of all lines on `judge` itself. Both give the same totals.
+pub fn replay_configs(
+    judge: &mut dyn Judge,
+    cfgs: &[InputConfig],
+    lines: &[TypedLine],
+    reuse: bool,
+) -> anyhow::Result<(Vec<Totals>, Reuse)> {
+    let mut totals = vec![Totals::default(); cfgs.len()];
+    if !reuse {
+        let mut calls = Counting { inner: judge, calls: 0 };
+        for (cfg, t) in cfgs.iter().zip(&mut totals) {
+            for (i, line) in lines.iter().enumerate() {
+                progress("line", i, lines.len());
+                replay_line(&mut calls, *cfg, line, t)?;
+            }
+            progress_end(lines.len());
+        }
+        return Ok((totals, Reuse { calls: calls.calls, reused: 0 }));
+    }
+    let mut cache = JudgeCache::new(judge);
+    for (i, line) in lines.iter().enumerate() {
+        progress("line", i, lines.len());
+        for (cfg, t) in cfgs.iter().zip(&mut totals) {
+            replay_line(&mut cache, *cfg, line, t)?;
+        }
+        cache.clear();
+    }
+    progress_end(lines.len());
+    Ok((totals, cache.reuse))
+}
