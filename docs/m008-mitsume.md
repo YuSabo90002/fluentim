@@ -51,7 +51,7 @@ unknown-word signal: yes
 
 - 固定区間（編集モード）: 読みをすべての固定の終わりで分けます。表記の決まった区間（`surface: Some`）はそのまま 1 つの文節にし（確信度は無限大、候補はその表記だけ）、`surface: None` の区間は越えられない区切りとして扱います。ほかの区切りは 1 つずつ公開の `convert` で変換し、左の文脈は要求の文脈にその区切りより前の表記（決まった表記・打ったままの綴り・前の区切りの 1 位）を足したものです（SYNTHESIS「Fixed spans」）。文節の位置は読み全体のバイト位置に直します。
 - 英語の綴り: SCOWL の判定（M007）が決めた綴り（`judge_spelled` の `spellings`）は `logic::check_spellings` で確かめ、固定の区切りをまたぐものと決まった区間に重なるものは使いません（`logic::usable_spellings`、`logic::truncate_spellings`）。使う綴りは打った大文字・小文字のまま 1 つの文節になり、候補の先頭は綴り、その後にその綴りのかなを同じ左の文脈で 1 つの区切りとして変換したときの Mitsume の候補が続きます（Ctrl+J で両方に読める語のかなも出る）。この文節の確信度は、その Mitsume の候補の 1 位と 2 位の点の差です（2 つ未満なら無限大）。ただし読みの最後にある綴り（終わりが読みの終わり、まだ打っている途中の英単語）の確信度はいつも 0.0 で、閾値で必ず保留され、Space・句読点・Enter で確定します（`homophone_gap` は無限大のまま）。オーナーの判断（2026-12-16、原文のまま）: 「末尾の英単語は保留 (推奨) — 読みの最後にある英単語（まだ打っている途中）は必ず未確定にし、Space などで確定させます。途中にある英単語は今の決め方のままです。直す範囲がいちばん狭く、打っている途中の語を勝手に確定しないという N5 の狙いにも合います。」これがないと、ハーネスの左の文脈では打つ途中の `KeyBoa`（読み `けyぼあ`）の確信度が 3.30 になって閾値 2.0 を超え、途中で確定して (29) の `KeyBoard` + Space が `家yboard ` になりました。確かめたテスト: `crates/mitsume/tests/ime.rs` の `trailing_spelling_is_held`。
-- 保留の条件（SYNTHESIS「Hold conditions」）: すべての文節で `agree = true`、`unconstrained_differs = None`（不一致の条件は使わない）。同音の保留は継ぎます（オーナーの判断 2026-12-16、原文のまま: 「同音の保留を Mitsume で継ぐ (推奨) — 読みの最後の区切りについて、Mitsume の候補どうしの差から同音の差を作り、今の同音の保留をそのまま効かせます。…」）: 読みの最後の文節（終わりが読みの終わり）が `convert` した区切りから来たとき、その文節の読みだけを左の文脈なしで `Mitsume::convert("", 文節の読み, 10)` で変換し、その候補に `logic::homophone_gap` を掛けたものを `homophone_gap` にします（sweet の経路の「文節の読みだけで点を付ける」と同じ定義で、zenz の代わりに Mitsume の候補）。この変換も数えて hash に足します（区切りの変換の後）。ほかの文節、決まった区間、綴り、`length_bound` の応答の文節は無限大です。規則の `strong_nats` は `converter = mitsume` で行がなければ `MITSUME_STRONG_NATS`（仮に 1.39、今の IME と同じ値。T008 が合わせ直す）です。たとえば `KeyBoard` を打つ途中の読み `け` は、文脈なしの Mitsume の候補（`家` −22.18、`科` −22.19 …）から同音の差 0.015 になり、1.39 以下なので同音の条件で保留されます。`unknown` は `CARRY_UNKNOWN_WORD` が `true` のとき Mitsume の未知語の信号（`Some(true)`）をそのまま出します。T007 が E4 の決まりでこれを `false` にしました（下の「未知語の保留の持ち込み」）ので、今はいつも `false` です。
+- 保留の条件（SYNTHESIS「Hold conditions」）: すべての文節で `agree = true`、`unconstrained_differs = None`（不一致の条件は使わない）。同音の保留は継ぎます（オーナーの判断 2026-12-16、原文のまま: 「同音の保留を Mitsume で継ぐ (推奨) — 読みの最後の区切りについて、Mitsume の候補どうしの差から同音の差を作り、今の同音の保留をそのまま効かせます。…」）: 読みの最後の文節（終わりが読みの終わり）が `convert` した区切りから来たとき、その文節の読みだけを左の文脈なしで `Mitsume::convert("", 文節の読み, 10)` で変換し、その候補に `logic::homophone_gap` を掛けたものを `homophone_gap` にします（sweet の経路の「文節の読みだけで点を付ける」と同じ定義で、zenz の代わりに Mitsume の候補）。この変換も数えて hash に足します（区切りの変換の後）。ほかの文節、決まった区間、綴り、`length_bound` の応答の文節は無限大です。規則の `strong_nats` は `converter = mitsume` で行がなければ `MITSUME_STRONG_NATS`（T008 の dev の格子探索が選んだ 3.0、下の「閾値の合わせ直し」）です。たとえば `KeyBoard` を打つ途中の読み `け` は、文脈なしの Mitsume の候補（`家` −22.18、`科` −22.19 …）から同音の差 0.015 になり、3.0 以下なので同音の条件で保留されます。`unknown` は `CARRY_UNKNOWN_WORD` が `true` のとき Mitsume の未知語の信号（`Some(true)`）をそのまま出します。T007 が E4 の決まりでこれを `false` にしました（下の「未知語の保留の持ち込み」）ので、今はいつも `false` です。
 - 長さの上限: 束の `config.json` の `pruner.max_tokens`（256）から `<bos>`・`<sep>`・`<eos>` の 3 を引いた 253 文字が 1 つの区切りの上限です（左の文脈が先に縮む）。越える区切りがあれば何も変換せず、区切りごとにひらがなの文節を 1 つずつ返して `length_bound = true` にします（エラーにしない）。決まった区間と綴りはその表記のまま。`crates/mitsume/tests/ime.rs` の `length_bound_at_the_boundary` が 253 文字と 254 文字で確かめます。
 - 呼ぶのは `Mitsume::convert`（固定版の公開の `GgmlRuntime::convert`）だけです。`open_keys`・`record_input`・`convert_live`・`set_history_items`・`set_user_lexicon`・`add_extra_dict`・`remove_extra_dict`・`commit` は呼ばず、打った内容は要求の間で何も残しません（INTENT N2）。同じ要求を新しい判定器と、ほかの変換を何度もした後の判定器で判定すると、点数のビットまで同じ応答になります（`repeat_identity`）。
 - 変換のたびに呼び出しの数を数え、`judge::hash_call(h, 文脈, 変換した読み, 結果)` を呼んだ順に FNV-1a に足します（`take_calls`、`hasher`）。
@@ -67,6 +67,24 @@ unknown_word on Mitsume: dropped
 - 3.06 % > 3.05 % なので持ち込みません。`crates/mitsume/src/ime.rs` の `CARRY_UNKNOWN_WORD` は `false` で、`SegmentView.unknown` はいつも `false` です。dev の分割だけで決め、テストの分割は使っていません。
 - 同じ報告の `homophones off` の行（`wrong-commit rate 3.06%, hold rate 64.85%, keystrokes until flush mean 17.297`）は参考です。同音の保留はオーナーの判断で継ぎ、`strong_nats`（ここでは仮の 1.39）は T008 が合わせ直します。
 
+### 閾値の合わせ直し（T008、INTENT SC6・E9・N8）
+
+threshold_nats 1.0, strong_nats 3.0 (dev sweep chosen)
+
+- オーナーの判断 C5（原文のまま）: 「開発分割で1コマンドの格子探索 (推奨)」。`strong_nats` も `threshold_nats` と一緒に探索して合わせ直します（オーナーの判断 2026-12-16、原文のまま: 「同音の保留を Mitsume で継ぐ (推奨) — 読みの最後の区切りについて、Mitsume の候補どうしの差から同音の差を作り、今の同音の保留をそのまま効かせます。E4 の「継ぐか落とすかを測って報告」の範囲内で、意図（INTENT）は変えません。計画と判断の文書の「同音は落とす」を「継ぐ」に直し、strong_nats も合わせ直しの対象に入れます。」）。SYNTHESIS の「`strong_nats` は探索しない（落とす、E4）」はこの判断で置き換わりました。
+- 参照の報告: `eval/baseline/m008-previous-dev.txt`。前の既定（sweet-engine + zenz-v3.1-xsmall、`2.7 / 1.39`、`hold 3`、保留の条件はすべて入り）の dev の分割の品質だけの報告で、古い変換器の経路を消す前に、このタスクの木から作った `.#eval` で `unshare -rn "$ev/bin/fluentim-eval" --engine zenz --typing-split dev --latency-passes 0` を通信を切って 1 回動かした標準出力をそのまま保存したものです（遅延は測っていません、LESSONS 005）。`== typing ==` は `wrong-commit rate: 6.19%`、`hold rate: 69.39%`、`keystrokes until flush: mean 35.747`。
+- 探索の報告: `eval/baseline/m008-mitsume-dev-sweep.txt`。最後の構成（`CARRY_UNKNOWN_WORD = false`、T007。IME は入れた `english.dat` を使わない、INTENT C9）の `.#eval` で、通信を切って動かした標準出力をそのまま保存したものです。`quality threads 1 vs 8` が `equal` なので `--quality-threads 8` は付けていません。1 行目の `command:` の引数が、記録したコマンドです:
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --adapter ime --subset full --seed 20261211 --threads 8 --latency-passes 0 --threshold-nats 2.0 --strong-nats 1.39 --typing-split dev --sweep --reference eval/baseline/m008-previous-dev.txt
+```
+
+- 選び方（報告の `rule:` の行）: 「among grid points whose dev hold rate <= the reference dev hold rate, the lowest dev wrong-commit rate; ties: the larger threshold-nats, then the larger strong-nats」。`threshold_nats` は `cutoff::GAP_GRID` の 20 個、`strong_nats` は `sweep::STRONG_GRID` の 11 個の 220 個の組を dev の分割だけで試します。テストの分割は使っていません（INTENT N8）。
+- 選んだ値（報告の最後の行）: `chosen: threshold-nats 1.0 strong-nats 3.0 (dev hold rate 47.68% <= reference dev hold rate 69.39%)`。その点の行は `threshold-nats 1.0 strong-nats 3.0: wrong-commit rate 2.94%, hold rate 47.68%, keystrokes until flush mean 16.000, feasible: yes` で、前の Mitsume の仮の値の行は `threshold-nats 2.0 strong-nats 1.39: wrong-commit rate 3.05%, hold rate 64.83%, keystrokes until flush mean 17.298, feasible: yes` です。同じ閾値 1.0 では `strong_nats` を変えても誤確定率と保留率は同じで（`strong-nats 1.39` の行も 2.94 % / 47.68 %）、決まりの同点の扱い（大きい方）で 3.0 になりました。
+- `crates/fcitx5/src/config.rs` の `MITSUME_THRESHOLD_NATS` を 1.0、`MITSUME_STRONG_NATS` を 3.0 にしました（評価の `--adapter ime` の既定もこの定数を読みます）。`crates/fcitx5/tests/config_txt.rs` の `mitsume_defaults_are_the_dev_sweep_choice` が、探索の報告の `chosen:` の行とこの 2 つの定数が同じことを確かめます。`hold`（3）、zenz の既定（2.7 / 1.39）と既定の変換器は変えていません。
+- 2 回動かした標準出力はバイト単位で同じでした（`cmp`。1 回目は定数を変える前の木、2 回目は `command:` の引数で定数を変えた後の木の `.#eval`。引数に閾値が書いてあるので定数の値によらない）。動かし直し方: `a=$(sed -n '1s/^command: fluentim-eval //p' eval/baseline/m008-mitsume-dev-sweep.txt) && unshare -rn "$ev/bin/fluentim-eval" $a | cmp - eval/baseline/m008-mitsume-dev-sweep.txt`。
+
 ### english.dat の扱い
 
 english.dat in the IME: unused
@@ -81,5 +99,5 @@ INTENT N5（判断）: 「silently change what the owner sees or commits while t
 
 | 場面 | 前の期待 | Mitsume での動き | 理由 |
 |------|----------|------------------|------|
-| (19)(20) 編集モード「nothing committed」「Escape commits nothing」「Enter commits nothing」 | フォーカスし直してから何も確定していない | `kyouhaamegafuru.` を打つ途中で、確信度の高い先頭の `今日` が暗黙の確定で先に出る（BackSpace の前）。編集モードは何も確定しない | Mitsume の確信度（1 位と 2 位の差）は先頭の `今日` で閾値 2.0 を超える。Mitsume の繰り返しでは BackSpace より後に確定したものだけを数える（`edit_commit()`）。編集モードを開く・戻す・Enter を食べることの確かめは同じ |
+| (19)(20) 編集モード「nothing committed」「Escape commits nothing」「Enter commits nothing」 | フォーカスし直してから何も確定していない | `kyouhaamegafuru.` を打つ途中で、確信度の高い先頭の `今日` が暗黙の確定で先に出る（BackSpace の前）。編集モードは何も確定しない | Mitsume の確信度（1 位と 2 位の差）は先頭の `今日` で閾値（T005 のときの 2.0、T008 の合わせ直しの後は 1.0）を超える。Mitsume の繰り返しでは BackSpace より後に確定したものだけを数える（`edit_commit()`）。編集モードを開く・戻す・Enter を食べることの確かめは同じ |
 | (31)(32) 両方に読める語（`made`） | 綴りとかなのどちらで出るかは模型しだい（finding） | SCOWL で英語と決めた綴りは打ったまま 1 つの文節になるので、いつも綴り（`made `）で出る。Ctrl+J ではかなの候補も綴りの後に出る | INTENT C9: 綴りはそのままの区切りとして渡す。確かめ（綴りかかなのどちらか）は変えていない |

@@ -698,6 +698,20 @@ unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --adapter ime --subset full
 
 220 個の点の再生は推論を使い回します（`--ablation` と同じ行ごとの記録。判定は閾値によらないので、1 組の判定がすべての点に効く）。何も時間を測らず、時刻もパスの解決も出さないので、同じビルドで動かし直すと標準出力はバイト単位で同じです（`crates/eval/tests/sweep.rs`）。テストの分割は最後の報告だけに使います（INTENT N8）。
 
+### M008 の閾値の合わせ直しの報告（T008）
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/m008-previous-dev.txt` | 前の既定（zenz-v3.1-xsmall、`2.7 / 1.39`、`hold 3`）の dev の分割の品質だけの報告。古い変換器の経路を消す前に `unshare -rn "$ev/bin/fluentim-eval" --engine zenz --typing-split dev --latency-passes 0` の標準出力をそのまま保存したもの。`--sweep` の参照 |
+| `eval/baseline/m008-mitsume-dev-sweep.txt` | Mitsume（`--adapter ime`）の dev の分割だけの `threshold_nats` × `strong_nats` の格子探索の標準出力をそのまま保存したもの。`chosen:` の値が IME と評価の Mitsume の既定（`MITSUME_THRESHOLD_NATS`、`MITSUME_STRONG_NATS`）。詳しくは `docs/m008-mitsume.md` の「閾値の合わせ直し」 |
+
+探索の報告の 1 行目 `command:` の引数で動かし直すと、標準出力がバイト単位で同じになります（参照の報告はコミットしたファイルを読むだけなので、古い経路を消した後も動かし直せます）:
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+a=$(sed -n '1s/^command: fluentim-eval //p' eval/baseline/m008-mitsume-dev-sweep.txt) && unshare -rn "$ev/bin/fluentim-eval" $a | cmp - eval/baseline/m008-mitsume-dev-sweep.txt
+```
+
 ## データの出典とライセンス
 
 評価データは `nix/eval-data.nix` が、コミットとハッシュを固定して取得します（`packages.<system>.eval-data`）。各データのライセンスのファイルはデータの隣に置きます。リポジトリにはデータを入れません。

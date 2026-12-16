@@ -46,16 +46,17 @@ pub const DEFAULT_STABLE_K: NonZeroU32 = NonZeroU32::MIN;
 pub const DEFAULT_HOLD: usize = 3;
 
 /// The `threshold_nats` in effect with `converter = mitsume` when
-/// `config.txt` does not set it (M006 dev choice; provisional until the
-/// threshold sweep re-fits it).
-pub const MITSUME_THRESHOLD_NATS: f64 = 2.0;
+/// `config.txt` does not set it: the `chosen:` threshold of the committed dev
+/// sweep `eval/baseline/m008-mitsume-dev-sweep.txt` (M008 T008, INTENT E9).
+pub const MITSUME_THRESHOLD_NATS: f64 = 1.0;
 
 /// The `strong_nats` in effect with `converter = mitsume` when `config.txt`
 /// does not set it: the gap of the last segment's Mitsume candidates (its
 /// reading converted alone) at or below which the homophone condition holds
 /// it (owner ruling 2026-12-16, the homophone hold carried onto Mitsume).
-/// Provisional: the IME's current value until the threshold sweep re-fits it.
-pub const MITSUME_STRONG_NATS: f64 = 1.39;
+/// The `chosen:` strong-nats of the same dev sweep (swept with
+/// `threshold_nats`, M008 T008).
+pub const MITSUME_STRONG_NATS: f64 = 3.0;
 
 /// What converts the reading (`converter` in `config.txt`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

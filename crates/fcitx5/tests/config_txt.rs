@@ -169,9 +169,13 @@ fn e6_invalid_value_resets_only_that_key_with_one_warning() {
         assert_eq!(w.len(), 1, "{key} = {value}: {w:?}");
         assert!(w[0].contains("config.txt:13:") && w[0].contains(key), "{w:?}");
         assert!(!w[0].contains('\n'));
-        // ALL_SET has `converter = mitsume`: an invalid `threshold_nats` falls
-        // back to the Mitsume default threshold.
-        let want = if key == "threshold_nats" { format!("{MITSUME_THRESHOLD_NATS:?}") } else { default.value(key).unwrap() };
+        // ALL_SET has `converter = mitsume`: an invalid `threshold_nats` or
+        // `strong_nats` falls back to the Mitsume default.
+        let want = match key {
+            "threshold_nats" => format!("{MITSUME_THRESHOLD_NATS:?}"),
+            "strong_nats" => format!("{MITSUME_STRONG_NATS:?}"),
+            _ => default.value(key).unwrap(),
+        };
         assert_eq!(s.value(key).unwrap(), want, "{key} = {value}");
         assert!(w[0].contains(&format!("既定値 {want}")), "names the default in effect: {w:?}");
         // Every other key keeps the value written.
@@ -470,14 +474,13 @@ fn invalid_converter_falls_back_to_sweet_with_one_warning() {
 
 #[test]
 fn mitsume_without_threshold_line_uses_the_mitsume_threshold() {
-    assert_eq!(MITSUME_THRESHOLD_NATS, 2.0);
     assert_eq!(sweet_fcitx5::config::MITSUME_THRESHOLD_NATS, MITSUME_THRESHOLD_NATS);
     // No threshold line: the Mitsume default, in the rule and the summary.
     for text in ["converter = mitsume\n", "hold = 2\nconverter = mitsume\n", "converter = mitsume\nzenz_model = small\n"] {
         let (s, w) = parse_config(text);
         assert!(w.is_empty(), "{text:?}: {w:?}");
         assert_eq!(s.input.rule.threshold_nats, MITSUME_THRESHOLD_NATS, "{text:?}");
-        assert!(s.summary().starts_with("threshold_nats = 2.0, "), "{}", s.summary());
+        assert!(s.summary().starts_with(&format!("threshold_nats = {MITSUME_THRESHOLD_NATS:?}, ")), "{}", s.summary());
     }
     // A threshold line wins, before or after the converter line, even when it
     // writes 2.7.
@@ -495,7 +498,7 @@ fn mitsume_without_threshold_line_uses_the_mitsume_threshold() {
     for text in ["threshold_nats = x\nconverter = mitsume\n", "converter = mitsume\nthreshold_nats = -1\n"] {
         let (s, w) = parse_config(text);
         assert_eq!(w.len(), 1, "{text:?}: {w:?}");
-        assert!(w[0].contains("threshold_nats") && w[0].contains("既定値 2.0"), "{w:?}");
+        assert!(w[0].contains("threshold_nats") && w[0].contains(&format!("既定値 {MITSUME_THRESHOLD_NATS:?}")), "{w:?}");
         assert_eq!(s.input.rule.threshold_nats, MITSUME_THRESHOLD_NATS, "{text:?}");
     }
     // A valid line, then an invalid one: the later line wins, back to the default.
@@ -507,23 +510,23 @@ fn mitsume_without_threshold_line_uses_the_mitsume_threshold() {
         let (s, _) = parse_config(text);
         assert_eq!(s.input.rule.threshold_nats, 2.7, "{text:?}");
     }
-    // Nothing else changes with the converter.
+    // Nothing else changes with the converter (`strong_nats` follows it too,
+    // checked below).
     let (s, _) = parse_config("converter = mitsume\n");
-    for key in sweet_fcitx5::config::KEYS.iter().filter(|k| !["converter", "threshold_nats"].contains(*k)) {
+    for key in sweet_fcitx5::config::KEYS.iter().filter(|k| !["converter", "threshold_nats", "strong_nats"].contains(*k)) {
         assert_eq!(s.value(key), Settings::default().value(key), "{key}");
     }
 }
 
 #[test]
 fn mitsume_without_strong_line_uses_the_mitsume_strong_nats() {
-    assert_eq!(MITSUME_STRONG_NATS, 1.39, "provisional: the IME's current value until the sweep");
     assert_eq!(sweet_fcitx5::config::MITSUME_STRONG_NATS, MITSUME_STRONG_NATS);
     // No strong_nats line: the Mitsume default, in the rule and the summary.
     for text in ["converter = mitsume\n", "hold = 2\nconverter = mitsume\n", "converter = mitsume\nthreshold_nats = 2.5\n"] {
         let (s, w) = parse_config(text);
         assert!(w.is_empty(), "{text:?}: {w:?}");
         assert_eq!(s.input.rule.strong_nats, MITSUME_STRONG_NATS, "{text:?}");
-        assert!(s.summary().contains("strong_nats = 1.39, "), "{}", s.summary());
+        assert!(s.summary().contains(&format!("strong_nats = {MITSUME_STRONG_NATS:?}, ")), "{}", s.summary());
     }
     // A strong_nats line wins, before or after the converter line.
     for (text, want) in [
@@ -539,7 +542,7 @@ fn mitsume_without_strong_line_uses_the_mitsume_strong_nats() {
     for text in ["strong_nats = x\nconverter = mitsume\n", "converter = mitsume\nstrong_nats = -1\n"] {
         let (s, w) = parse_config(text);
         assert_eq!(w.len(), 1, "{text:?}: {w:?}");
-        assert!(w[0].contains("strong_nats") && w[0].contains("既定値 1.39"), "{w:?}");
+        assert!(w[0].contains("strong_nats") && w[0].contains(&format!("既定値 {MITSUME_STRONG_NATS:?}")), "{w:?}");
         assert_eq!(s.input.rule.strong_nats, MITSUME_STRONG_NATS, "{text:?}");
     }
     // A valid line, then an invalid one: the later line wins, back to the default.
@@ -551,4 +554,24 @@ fn mitsume_without_strong_line_uses_the_mitsume_strong_nats() {
         let (s, _) = parse_config(text);
         assert_eq!(s.input.rule.strong_nats, Settings::default().input.rule.strong_nats, "{text:?}");
     }
+}
+
+/// SC6, E9, N8: the Mitsume defaults are the committed dev sweep's printed
+/// choice (`chosen: threshold-nats <x> strong-nats <y> …`, the last line of
+/// `eval/baseline/m008-mitsume-dev-sweep.txt`), never a hand-picked value.
+#[test]
+fn mitsume_defaults_are_the_dev_sweep_choice() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../eval/baseline/m008-mitsume-dev-sweep.txt");
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let chosen: Vec<&str> = text.lines().filter(|l| l.starts_with("chosen: ")).collect();
+    assert_eq!(chosen.len(), 1, "{chosen:?}");
+    assert_eq!(text.lines().last(), Some(chosen[0]), "the chosen line is the last line");
+    let words: Vec<&str> = chosen[0].split(' ').collect();
+    assert!(words.len() > 5 && words[1] == "threshold-nats" && words[3] == "strong-nats", "{}", chosen[0]);
+    let threshold: f64 = words[2].parse().unwrap_or_else(|e| panic!("{}: {e}", chosen[0]));
+    let strong: f64 = words[4].parse().unwrap_or_else(|e| panic!("{}: {e}", chosen[0]));
+    assert_eq!((MITSUME_THRESHOLD_NATS, MITSUME_STRONG_NATS), (threshold, strong), "{}", chosen[0]);
+    // The printed text is the constants' own formatting, digit for digit.
+    assert_eq!(words[2], format!("{MITSUME_THRESHOLD_NATS:?}"));
+    assert_eq!(words[4], format!("{MITSUME_STRONG_NATS:?}"));
 }
