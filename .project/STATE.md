@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: mitsume-conversion
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M008
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -177,3 +177,8 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — plan — plan approved
 - 2026-12-16 — build — build started
 - 2026-12-16 — build — T001 blocked: the pinned mitsume-engine exposes open_keys with LM fusion only through host-supplied LM callbacks (ggml LM private); owner ruling "fluentim の英語判定を使う (推奨)" changes E7 — define corrections
+- 2026-12-16 — define — build intent corrections requested
+- 2026-12-16 — define — build recovery: {"base": "cb99076fc0cfb6841100c31ac4c7010fbd71e37f", "branch": "gsd-path/M008", "kind": "define", "source": "build"}
+- 2026-12-16 — define — milestone intent approved
+- 2026-12-16 — plan — planning started
+- 2026-12-16 — plan — plan approved

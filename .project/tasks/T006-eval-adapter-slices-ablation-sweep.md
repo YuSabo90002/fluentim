@@ -2,7 +2,7 @@
 id: T006
 title: 評価に IME 向けの Mitsume（--adapter ime）、文脈つきの項目と拡張・表の切り出し（--slices）、保留条件を 1 つずつ外した結果（--ablation）、dev だけの閾値の格子探索（--sweep）を足す
 wave: 2
-deps: [T005, T004]
+deps: [T005]
 status: pending
 agent: null
 base: null
@@ -39,12 +39,12 @@ SYNTHESIS § Evaluation report changes: every new behaviour enters behind a reco
 - `--sweep --reference <file>` (Mitsume only; requires `--typing-split dev`, otherwise usage error exit 2 naming the rule; refuses `--latency-passes` other than 0 and `--compare`): stdout holds only: `command: fluentim-eval <the arguments in canonical order>`; `rule: largest threshold-nats on the grid whose dev hold rate <= the reference dev hold rate`; `reference <model label> (<file>): wrong-commit rate <w>%, hold rate <h>%, keystrokes until flush mean <k>` (read from the reference report's typing section; the reference must have `--typing-split dev` in its `args:`, the same `seed:` and `subset:`, else exit 1 with one error line); one line per `GAP_GRID` value `threshold-nats <x>: wrong-commit rate <w>%, hold rate <h>%, keystrokes until flush mean <k>, feasible: yes|no`; `chosen: threshold-nats <x> (dev hold rate <h>% <= reference dev hold rate <r>%)` (or `chosen: none (…)` with exit 1 when no point is feasible). One replay with shared inference across grid points (`cutoff.rs` pattern). Deterministic, nothing timed, so a re-run reproduces it byte for byte.
 - Keep every committed report reproducible: `--compare eval/baseline/own-x86_64-xsmall-reduced.txt` and `--compare eval/baseline/mitsume-v1-nano-x86_64-reduced.txt` stay `compare: identical`; `crates/eval/tests/report_determinism.rs` passes unchanged.
 - Tests: `crates/eval/tests/slices.rs` (context-bearing count on a fixture with and without `context_text`; a zero-item slice prints `not exercised (0 items)`; line format and order), `crates/eval/tests/ablation.rs` (shared = fresh per condition; order and format), `crates/eval/tests/sweep.rs` (rule on a synthetic reference and grid; `--typing-split test` exit 2; reference with another seed exit 1; byte-identical second run; `command:` line round-trips through the argument parser).
+- Task-local shape (no other task consumes it): `== mitsume ==` with `--adapter ime` adds `adapter: ime` and `english.dat: sha256 <64 lowercase hex>` | `english.dat: none`.
 - `docs/evaluation.md`: `--adapter`, `--slices` (each membership rule), `--ablation`, `--sweep --reference` (rule, output, determinism), the new `== mitsume ==` lines.
 
 ## Interface contract
 
 - Arguments (recorded in `args:` when given; absence reproduces earlier reports): `--adapter ime` (with `--engine mitsume` only); `--slices`; `--ablation`; `--sweep --reference <file>` (Mitsume, `--typing-split dev` only).
-- `== mitsume ==` with `--adapter ime` adds `adapter: ime` and `english.dat: sha256 <64 lowercase hex>` | `english.dat: none`.
 - `== slices ==` lines: `context-bearing exact match: <a>/<b> (<p>%)`, then `slice <name>: ajimee <a>/<b>, mozc <c>/<d>` or `slice <name>: not exercised (0 items)` for the fifteen names in Approach, in that order.
 - `== ablation ==` lines: `<condition> off: wrong-commit rate <x>%, hold rate <y>%, keystrokes until flush mean <z>` for `homophones`, `reselected`, `disagreement`, `unknown_word`.
 - `--sweep` stdout: first line `command: fluentim-eval <args>` (re-running `fluentim-eval <args>` reproduces the whole stdout), then `rule: …`, `reference …`, the grid lines `threshold-nats <x>: …, feasible: yes|no`, last line `chosen: threshold-nats <x> (dev hold rate <h>% <= reference dev hold rate <r>%)`.
@@ -52,14 +52,14 @@ SYNTHESIS § Evaluation report changes: every new behaviour enters behind a reco
   - `pub const THREADS_ENV: &str = "MITSUME_GGML_THREADS";`, `pub const BUNDLE_FILES: [&str; 4] = ["config.json", "vocab.json", "lexicon.dict", "model.safetensors"];`
   - `pub fn ime_threads() -> usize` — `std::thread::available_parallelism()` clamped to `1..=8` (1 when unknown): the IME's Mitsume thread count.
   - `pub fn cpu_features() -> Vec<&'static str>` (as before).
-  - `pub struct Mitsume` (`Send`): `pub fn open(dir: &std::path::Path, threads: usize) -> anyhow::Result<Mitsume>` (as before; `GgmlRuntime::open` loads the english.dat inside dir when present), `pub fn backend(&self) -> String`, `pub fn has_english(&self) -> bool`, `pub fn convert(&mut self, context: &str, reading: &str, k: usize) -> anyhow::Result<Converted>` (unchanged), `pub fn convert_keys(&mut self, context: &str, keys: &str, chunks: &[fluentim_rule::KeyChunk], k: usize) -> anyhow::Result<Converted>` (keyed conversion with the three-tier LM fusion; `Converted` spans are char indices of the reading = concatenation of the chunks' kana).
+  - `pub struct Mitsume` (`Send`): `pub fn open(dir: &std::path::Path, threads: usize) -> anyhow::Result<Mitsume>` (as before; `GgmlRuntime::open` loads the english.dat inside dir when present), `pub fn backend(&self) -> String`, `pub fn has_english(&self) -> bool`, `pub fn convert(&mut self, context: &str, reading: &str, k: usize) -> anyhow::Result<Converted>` (unchanged; the only conversion entry point).
   - `pub struct Converted { pub candidates: Vec<(String, f32)>, pub segments: Vec<MitsumeSegment>, pub dag: Vec<DagEdge> }`; `pub struct MitsumeSegment { pub start: usize, pub end: usize, pub surface: String, pub alternatives: Vec<(String, f32)>, pub unknown: Option<bool> }`; `pub struct DagEdge { pub start: usize, pub end: usize, pub surface: String, pub marginal: f32, pub attn_marginal: f32 }` (Clone, Debug, PartialEq).
   - `pub mod judge`: `MitsumeJudge` (`new(Mitsume)`, `take_calls`, `hasher`, `engine_mut`; `impl fluentim_rule::Judge`), `hash_call`, `segment_views`, `segment_views_by`, `trait Converter`, `ConvertJudge`, `MitsumeConfidence` — M006 behaviour and hash definition unchanged; `unknown` is not hashed.
 - `fluentim-eval` argument `--quality-threads <n>` (`n >= 1`, Mitsume only; with `--engine zenz` a usage error, exit 2): Mitsume's thread count for the quality pass; absent ⇒ 1; in `args:` only when `n != 1`; `--compare` treats a recorded `args:` without it as 1.
 - `fluentim_eval::mitsume` keeps `default_bundle_dir()`, `engine_commit()`, `model_revision()` and re-exports the crate's items; `fluentim_eval::mitsume_judge` re-exports `fluentim_mitsume::judge::*`.
 - Installed bundle: `$out/share/fluentim/mitsume-v1-nano/{config.json,vocab.json,lexicon.dict,model.safetensors,english.dat}` — the four pinned files unmodified and `english.dat` byte-identical to `$(nix build .#mitsume-english-dat --print-out-paths)/english.dat`. Tests read it through `FLUENTIM_TEST_MITSUME_IME`; `FLUENTIM_TEST_MITSUME` stays the bundle without `english.dat` (`.#mitsume-v1-nano`).
 - `fluentim_mitsume::ime::ImeJudge` (`Send`): `pub fn open(bundle: &std::path::Path, threads: usize) -> anyhow::Result<ImeJudge>`; `impl fluentim_rule::Judge` (`judge`, `draft`, `judge_spelled`); `pub fn take_calls(&mut self) -> u64` (conversions since the last take); `pub fn hasher(&self) -> u64` (running FNV-1a over every conversion, each added with `fluentim_mitsume::judge::hash_call(h, context, reading_converted, &converted)` in call order); `pub fn has_english(&self) -> bool`; `pub fn backend(&self) -> String`. Re-exported as `fluentim_mitsume::ImeJudge`.
-- `ImeJudge` responses: `agree == true`, `homophone_gap == f64::INFINITY`, `unconstrained_differs == None` for every segment; `length_bound == true` instead of an error for an inadmissible reading.
+- `ImeJudge` responses: `agree == true`, `homophone_gap == f64::INFINITY`, `unconstrained_differs == None` for every segment; `length_bound == true` instead of an error for an inadmissible reading; identical with or without `english.dat` in the bundle.
 
 ## Intent coverage
 
@@ -82,3 +82,4 @@ Heavy: yes
 ## Log
 
 - 2026-12-16 — created by planner
+- 2026-12-16 — planner (build repair after C9/C10): dep on T004 dropped (T004 no longer edits `crates/eval/src/conversion.rs`); consumed T001 crate contract updated (no `convert_keys`); the `english.dat: sha256 …|none` line stays as bundle identification only (no count selection reads it).
