@@ -3,9 +3,9 @@ id: T004
 title: 判定の継ぎ目の型を crates/rule/src/judge.rs に移す（engine.rs を消す T012 の前に、名前も動きも変えない）
 wave: 2
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 617fc2d8f70666237887ab6dbf7c96e667de4059
 worktree: null
 task_branch: null
 files:
@@ -51,3 +51,28 @@ Heavy: yes
 
 - 2026-12-16 — created by planner
 - 2026-12-16 — planner (build repair after C9/C10): `Request.keys`/`chunks`, `JudgeTicket.keys`/`chunks`, `KeyChunk` and `crates/input/tests/ticket_keys.rs` removed (they existed only for `open_keys`); the task is now the seam move only, deps `[T001, T003]` → `[]`, files shrunk to `crates/rule/src/{judge,engine,lib,logic}.rs`; file renamed from `T004-request-keys-seam.md`.
+- 2026-12-16 — build_T004 (coder): moved `SpanCandidate`, `FixedSpan`, `Request`, `SegmentView`, `Response` and `Judge` (default `judge_spelled` included) verbatim to new `crates/rule/src/judge.rs`; `lib.rs` adds `pub mod judge` and re-exports them from `judge` under the same names; `logic.rs` imports from `crate::judge`; `engine.rs` keeps `ScoreCall`, `Engine`, `EngineOptions`, `EngineStats`, caps and imports the seam via `pub use crate::judge::{…}` so the undeclared `rule.rs`/`punct.rs` (`crate::engine::{Response, SegmentView}`) compile unedited. Only doc change: the `Response::length_bound` link now names `fluentim_runtime::Scored::TooLong` by full path. Verify (dispatch_driver verify): pass, exit 0 (not evidence).
+- 2026-12-16 — orchestrator: ran `git add -N crates/rule/src/judge.rs` so the Nix flake sees the new file (intent-to-add only).
+- 2026-12-16 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
