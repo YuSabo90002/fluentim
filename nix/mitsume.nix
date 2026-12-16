@@ -1,8 +1,10 @@
-# Mitsume for the evaluation only (INTENT C1 "評価だけ先に許可"): the pinned
-# mitsume-engine source (with its ggml submodule) and the mitsume-v1-nano
-# bundle, each from a fixed-output fetch. Nothing here may reach .#fluentim's
-# outputs; .#fluentim only needs `engineHash` so that importCargoLock can
-# vendor the git dependency named in the shared Cargo.lock.
+# Mitsume for the IME and the evaluation: the pinned mitsume-engine source
+# (with its ggml submodule) and the mitsume-v1-nano bundle, each from a
+# fixed-output fetch, and the build setup of mitsume-ggml's ggml shared by
+# .#fluentim (nix/package.nix) and .#eval (nix/eval.nix). By the charter
+# correction of 2026-12-16 (INTENT C1 "そのまま組み込む") the pinned engine with
+# its ggml is built into the fcitx5 addon and the bundle is installed with it;
+# every other inference library stays out (scripts/check-inference-libs.sh).
 #
 # Upstream: https://github.com/sizumita/mitsume-engine (Apache-2.0; ggml MIT),
 # https://huggingface.co/sizumita/mitsume-v1-nano (Apache-2.0). english.dat is
@@ -16,6 +18,8 @@
   # Only `englishTool`/`englishDat` need it; callers that do not use them may
   # omit it (lazy).
   rustPlatform ? null,
+  # Only `ggmlBuild.nativeBuildInputs` needs it (lazy, like rustPlatform).
+  cmake ? null,
 }:
 
 let
@@ -67,6 +71,29 @@ let
   # <crate>/cpp/../../../third_party/ggml, i.e. next to the vendor directory.
   ggmlSrc = "${engineSrc}/third_party/ggml";
 
+  # How a derivation builds mitsume-ggml (its build.rs runs CMake on the
+  # pinned ggml and links ggml, ggml-base, ggml-cpu and the bridge
+  # statically; OpenMP, CUDA, Vulkan and Metal stay off):
+  # - nativeBuildInputs: CMake for the build script;
+  # - linkGgml: run before cargo builds; the vendored mitsume-ggml crate is
+  #   copied alone into $NIX_BUILD_TOP/cargo-vendor-dir and its CMake file adds
+  #   ggml from <crate>/cpp/../../../third_party/ggml, so the pinned ggml is
+  #   linked there;
+  # - cflags: NIX_CFLAGS_COMPILE. mitsume-ggml's CMake file forces
+  #   GGML_NATIVE, whose -march=native the Nix compiler wrapper removes
+  #   (no-native enforcement), leaving baseline x86-64 kernels. This asks for
+  #   the AVX2-level kernels explicitly (the level of the own runtime's `avx2`
+  #   path), independent of the build host; the result needs a CPU with AVX2,
+  #   FMA and F16C.
+  ggmlBuild = {
+    nativeBuildInputs = [ cmake ];
+    linkGgml = ''
+      mkdir -p "$NIX_BUILD_TOP/third_party"
+      ln -sfn ${ggmlSrc} "$NIX_BUILD_TOP/third_party/ggml"
+    '';
+    cflags = "-mavx -mavx2 -mfma -mf16c";
+  };
+
   # The one fixed uniform count every SCOWL word gets in english.dat (C9: no
   # evaluation-based selection). It is >= mitsume-core's MIN_COUNT 5, so no
   # word is dropped. Its value has no effect on the IME: the IME never reads
@@ -114,9 +141,13 @@ in
     engineRev
     engineHash
     engineUrl
+    modelRepo
     modelRev
+    modelHashes
+    modelFiles
     engineSrc
     ggmlSrc
+    ggmlBuild
     bundle
     englishCount
     englishTool

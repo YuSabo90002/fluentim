@@ -18,11 +18,39 @@
 }:
 
 let
-  # Only the output hash of the Mitsume git dependency in the shared Cargo.lock
-  # (fluentim-eval's), so that the vendor directory can be built. Nothing of
-  # Mitsume or ggml is built into or installed with this package
-  # (scripts/check-ime-free.sh).
-  mitsume = import ./mitsume.nix { inherit lib fetchgit fetchurl runCommand; };
+  # The pinned Mitsume engine with its ggml (charter correction 2026-12-16,
+  # INTENT C1 "そのまま組み込む"): mitsume-ggml is built by the addon's cargo
+  # build and linked statically into fluentim.so (ggml, ggml-base, ggml-cpu
+  # and the bridge), and the mitsume-v1-nano bundle with english.dat is
+  # installed under share/fluentim/mitsume-v1-nano. No other inference
+  # library is built in (scripts/check-inference-libs.sh).
+  mitsume = import ./mitsume.nix { inherit lib fetchgit fetchurl runCommand rustPlatform cmake; };
+  # Written by fluentim: what the installed bundle is and under which licence.
+  mitsumeModelNotice = writeText "mitsume-v1-nano.txt" ''
+    mitsume-v1-nano (https://huggingface.co/${mitsume.modelRepo}), revision ${mitsume.modelRev}.
+
+    Licensed under the Apache License, Version 2.0 (Apache-2.0).
+    http://www.apache.org/licenses/LICENSE-2.0
+    The full licence text is in mitsume-engine.txt beside this file.
+
+    config.json, vocab.json, lexicon.dict and model.safetensors are installed
+    unmodified in share/fluentim/mitsume-v1-nano.
+
+    english.dat in the same directory is not part of the upstream bundle: it is
+    built by fluentim from its SCOWL word list (english-words.txt) with the
+    pinned mitsume-engine's mitsume-english, every word with the one fixed
+    count ${toString mitsume.englishCount}. The IME does not use it: English
+    words are decided by fluentim's own SCOWL classification.
+
+    The engine that runs the bundle is mitsume-engine
+    (${mitsume.engineUrl}), revision ${mitsume.engineRev}, Apache-2.0
+    (mitsume-engine.txt), with its ggml (MIT, ggml.txt), its single-kanji
+    table from Mozc (BSD-3-Clause, mitsume-single-kanji.txt) and its signs
+    table from Unicode data (Unicode License v3, mitsume-signs.txt).
+  '';
+  installMitsume = lib.concatStrings (lib.mapAttrsToList (name: file: ''
+    install -Dm644 ${file} "$out/share/fluentim/mitsume-v1-nano/${name}"
+  '') mitsume.modelFiles);
   mozc = fetchFromGitHub {
     owner = "google";
     repo = "mozc";
@@ -105,8 +133,7 @@ stdenv.mkDerivation (finalAttrs: {
     outputHashes = mitsume.cargoOutputHashes;
   };
 
-  nativeBuildInputs = [
-    cmake
+  nativeBuildInputs = mitsume.ggmlBuild.nativeBuildInputs ++ [
     pkg-config
     cargo
     rustc
@@ -122,10 +149,15 @@ stdenv.mkDerivation (finalAttrs: {
     (lib.cmakeFeature "FLUENTIM_DATADIR" "${placeholder "out"}/share/fluentim")
   ];
 
-  # One cargo target directory for the addon (built by CMake) and the tools.
+  # One cargo target directory for the addon (built by CMake) and the tools;
+  # the pinned ggml where mitsume-ggml's CMake file looks for it.
   preConfigure = ''
     export CARGO_TARGET_DIR="$NIX_BUILD_TOP/cargo-target"
-  '';
+  '' + mitsume.ggmlBuild.linkGgml;
+
+  # The AVX2-level ggml kernels, independent of the build host (the addon
+  # needs a CPU with AVX2, FMA and F16C).
+  env.NIX_CFLAGS_COMPILE = mitsume.ggmlBuild.cflags;
 
   postBuild = ''
     (cd .. && cargo build --release --locked --offline --bin sweet-dictc)
@@ -147,6 +179,13 @@ stdenv.mkDerivation (finalAttrs: {
     install -Dm644 ${mozc}/src/data/dictionary_oss/README.txt "$out/share/fluentim/licenses/dictionary-oss.txt"
     install -Dm644 ${zenzXsmall.license} "$out/share/fluentim/licenses/zenz.txt"
     install -Dm644 ${zenzSmall.license} "$out/share/fluentim/licenses/zenz-small.txt"
+    ${installMitsume}
+    install -Dm644 ${mitsume.englishDat}/english.dat "$out/share/fluentim/mitsume-v1-nano/english.dat"
+    install -Dm644 ${mitsume.engineSrc}/LICENSE "$out/share/fluentim/licenses/mitsume-engine.txt"
+    install -Dm644 ${mitsumeModelNotice} "$out/share/fluentim/licenses/mitsume-v1-nano.txt"
+    install -Dm644 ${mitsume.engineSrc}/crates/mitsume-core/data/single_kanji.LICENSE "$out/share/fluentim/licenses/mitsume-single-kanji.txt"
+    install -Dm644 ${mitsume.engineSrc}/crates/mitsume-core/data/signs.LICENSE "$out/share/fluentim/licenses/mitsume-signs.txt"
+    install -Dm644 ${mitsume.ggmlSrc}/LICENSE "$out/share/fluentim/licenses/ggml.txt"
   '';
 
   # The addon is only ever loaded into a running fcitx5, which has already

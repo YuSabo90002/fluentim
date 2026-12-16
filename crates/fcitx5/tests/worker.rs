@@ -417,6 +417,117 @@ fn asking_for_the_judge_in_use_while_loading_cancels_the_load() {
     assert_eq!(judge_once(&w, &m, &log), ("xsmall", 0));
 }
 
+/// Records the entry and exit of every `judge` call of every judge it is
+/// shared with, and the most calls ever inside `judge` at once.
+#[derive(Default)]
+struct Overlap {
+    inside: std::sync::atomic::AtomicUsize,
+    most: std::sync::atomic::AtomicUsize,
+    /// (judge name, entry, exit) of every call, in exit order.
+    calls: Mutex<Vec<(&'static str, Instant, Instant)>>,
+}
+
+/// A mock judge that takes its time inside `judge` and reports to [`Overlap`].
+struct Timed {
+    name: &'static str,
+    inner: SlowMock,
+    overlap: Arc<Overlap>,
+}
+
+impl Judge for Timed {
+    fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response> {
+        let entry = Instant::now();
+        let now = self.overlap.inside.fetch_add(1, Ordering::SeqCst) + 1;
+        self.overlap.most.fetch_max(now, Ordering::SeqCst);
+        let r = self.inner.judge(req);
+        self.overlap.inside.fetch_sub(1, Ordering::SeqCst);
+        self.overlap.calls.lock().unwrap().push((self.name, entry, Instant::now()));
+        r
+    }
+
+    fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>> {
+        self.inner.draft(reading)
+    }
+}
+
+/// E6 (INTENT, owner ruling "IME の設定で繰り返し同じ・同時実行しない"): across a
+/// `replace` from one judge to another (the converter switch, e.g. sweet to
+/// `mitsume`), no two `judge` calls overlap in time, and every result after
+/// the swap comes from the new judge.
+#[test]
+fn e6_judge_calls_never_overlap_across_a_replace() {
+    let overlap = Arc::new(Overlap::default());
+    let timed = |name| {
+        let mut inner = SlowMock::new(&words());
+        inner.delay = Duration::from_millis(15);
+        Timed { name, inner, overlap: Arc::clone(&overlap) }
+    };
+    let w = Arc::new(JudgeWorker::with_key("xsmall", timed("old")));
+    let (tx, rx) = channel::<(&'static str, u64, String)>();
+    let readings = ["きょう", "きょうは", "きょうはい", "きょうはいい", "きょうはいいて", "きょうはいいてん"];
+
+    // Keep the worker busy with requests (each submitted after the previous
+    // result) while the new judge loads and swaps in.
+    let submit_one = |reading: &str| {
+        let mut m = InputMachine::new(RuleConfig::default());
+        let keys = match reading {
+            "きょう" => "kyou",
+            "きょうは" => "kyouha",
+            "きょうはい" => "kyouhai",
+            "きょうはいい" => "kyouhaii",
+            "きょうはいいて" => "kyouhaiite",
+            _ => "kyouhaiiten",
+        };
+        type_keys(&mut m, keys);
+        let ticket = m.judge_ticket().expect("a reading to judge");
+        let tx = tx.clone();
+        let wk = Arc::clone(&w);
+        let reading = ticket.reading.clone();
+        w.submit(ticket, move |_, _| {
+            let _ = tx.send(("", wk.epoch(), reading));
+        });
+    };
+    submit_one(readings[0]);
+    let (release, gate) = channel::<()>();
+    let new = timed("new");
+    assert!(w.replace("mitsume", move || {
+        let _ = gate.recv_timeout(TIMEOUT);
+        Some(new)
+    }));
+    let mut results = Vec::new();
+    for (i, reading) in readings.iter().enumerate().skip(1) {
+        results.push(rx.recv_timeout(TIMEOUT).expect("judgment notified"));
+        if i == 2 {
+            // The load finishes while judgments are being asked for.
+            release.send(()).unwrap();
+        }
+        submit_one(reading);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    results.push(rx.recv_timeout(TIMEOUT).expect("judgment notified"));
+    wait_until("the swap", || w.epoch() == 1);
+    // One more after the swap is certain.
+    submit_one("きょうはいいてん");
+    results.push(rx.recv_timeout(TIMEOUT).expect("judgment notified"));
+    assert_eq!(w.current(), "mitsume");
+
+    assert_eq!(overlap.most.load(Ordering::SeqCst), 1, "two judge calls ran at the same time");
+    let calls = overlap.calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), results.len(), "{calls:?}");
+    for pair in calls.windows(2) {
+        assert!(pair[0].2 <= pair[1].1, "a call started before the previous one ended: {pair:?}");
+    }
+    // Calls in order: the old judge, then only the new one.
+    let names: Vec<&str> = calls.iter().map(|c| c.0).collect();
+    let first_new = names.iter().position(|n| *n == "new").expect("the new judge judged");
+    assert!(first_new > 0, "the old judge judged before the swap: {names:?}");
+    assert!(names[first_new..].iter().all(|n| *n == "new"), "every call after the swap is the new judge's: {names:?}");
+    // Every result with the new epoch was judged by the new judge, in order.
+    for (i, (_, epoch, _)) in results.iter().enumerate() {
+        assert_eq!(*epoch == 1, names[i] == "new", "result {i}: epoch {epoch}, judged by {}", names[i]);
+    }
+}
+
 #[test]
 fn zenz_model_names() {
     use sweet_fcitx5::ZenzModel;

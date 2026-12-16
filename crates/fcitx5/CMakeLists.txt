@@ -11,7 +11,7 @@ include(GNUInstallDirs)
 find_package(Fcitx5Core 5.0.0 REQUIRED)
 find_package(Threads REQUIRED)
 
-set(FLUENTIM_DATADIR "${CMAKE_INSTALL_FULL_DATADIR}/fluentim" CACHE PATH "Where system.dict and the zenz model are installed")
+set(FLUENTIM_DATADIR "${CMAKE_INSTALL_FULL_DATADIR}/fluentim" CACHE PATH "Where system.dict, the zenz models and the Mitsume bundle (mitsume-v1-nano) are installed")
 
 if(DEFINED ENV{CARGO_TARGET_DIR})
     set(CARGO_TARGET_DIR "$ENV{CARGO_TARGET_DIR}")
@@ -33,8 +33,11 @@ add_custom_target(fluentim_rust
 add_library(fluentim MODULE cpp/engine.cpp)
 add_dependencies(fluentim fluentim_rust)
 set_target_properties(fluentim PROPERTIES PREFIX "")
-target_link_libraries(fluentim PRIVATE Fcitx5::Core "${FLUENTIM_RUST_LIB}" Threads::Threads ${CMAKE_DL_LIBS} m)
-# Keep the Rust symbols private to the module.
+# The Rust static library carries Mitsume's ggml (ggml, ggml-base, ggml-cpu and
+# mitsume-ggml's bridge, static, no OpenMP); ggml's C++ needs libstdc++, libm
+# and pthreads.
+target_link_libraries(fluentim PRIVATE Fcitx5::Core "${FLUENTIM_RUST_LIB}" Threads::Threads ${CMAKE_DL_LIBS} stdc++ m)
+# Keep the Rust and ggml symbols private to the module.
 target_link_options(fluentim PRIVATE "LINKER:--exclude-libs,ALL" "LINKER:--as-needed")
 
 configure_file(data/fluentim-addon.conf.in "${CMAKE_CURRENT_BINARY_DIR}/fluentim-addon.conf" @ONLY)

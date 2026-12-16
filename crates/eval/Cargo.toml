@@ -22,8 +22,8 @@ fluentim-input = { path = "../input" }
 fluentim-rule = { path = "../rule" }
 fluentim-runtime = { path = "../runtime" }
 sweet-fcitx5 = { path = "../fcitx5" }
-# Mitsume (evaluation only; never in the IME, the C ABI or .#fluentim): the
-# runtime wrapper and judge of fluentim-mitsume, which pins mitsume-engine to
-# the commit in nix/mitsume.nix (sources from the Nix store, .cargo/config.toml,
-# nix/eval.nix).
+# Mitsume: the runtime wrapper and judge of fluentim-mitsume, which pins
+# mitsume-engine to the commit in nix/mitsume.nix (sources from the Nix store,
+# .cargo/config.toml, nix/eval.nix). The IME embeds the same crate since the
+# charter correction of 2026-12-16 (sweet-fcitx5, .#fluentim).
 fluentim-mitsume = { path = "../mitsume" }

@@ -3,9 +3,9 @@ id: T003
 title: 固定版の Mitsume（ggml を含む）を fcitx5 addon に静的にリンクして converter = mitsume で選べるようにし、束・english.dat・使用許諾の表示を入れ、check-ime-free を推論ライブラリの検査に置き換える
 wave: 1
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: 5e3c042e42422a58509da37b895564985549a42d
 worktree: null
 task_branch: null
 files:
@@ -84,3 +84,29 @@ Heavy: yes
 
 - 2026-12-16 — created by planner
 - 2026-12-16 — planner (build repair after C9/C10): consumed T002 contract updated (no per-count packages); `mitsume-v1-nano.txt` notice says `english.dat` is not used by the IME.
+- 2026-12-16 — build_T003 (coder): implemented. sweet-fcitx5 depends on fluentim-mitsume (Cargo.lock +1 line); mitsume-ggml's build.rs builds ggml/ggml-base/ggml-cpu/bridge static inside the addon's CMake→cargo build with no engine patch, no dynamic ggml and GGML_NATIVE as pinned (CFLAGS `-mavx -mavx2 -mfma -mf16c`, factored into `nix/mitsume.nix` `ggmlBuild` and used by package.nix, eval.nix and the devShell); CMake links `stdc++ m` and keeps `--exclude-libs,ALL`; closure unchanged apart from gcc libs (no fcitx5, no ggml path). lib.rs: `mitsume_paths`, private `mitsume_judge(dir)` (opens at `ime_threads()`, no conversion; for T005), `load_mitsume` (the two log lines), `select_converter`; config.rs: `Converter`, `converter` key before `zenz_model`, `MITSUME_THRESHOLD_NATS = 2.0` applied when converter = mitsume and no valid threshold line (invalid-value warnings name the default in effect). Bundle + english.dat + five notices installed; check-ime-free.sh deleted, check-inference-libs.sh added; check-nix-output/provenance, privacy allowlist reason, README, harness (new converter scene) updated. N2: the addon calls only MitsumeJudge (public `convert`), writes nothing for conversion.
+- 2026-12-16 — build_T003 (coder): Verify via `dispatch_driver.py verify --task-id T003`: pass (exit 0; check-nix-output ok, check-inference-libs ok, cargo tests ok, D-Bus harness ALL PASSED incl. `mitsume-v1-nano loaded from <PKG>/share/fluentim/mitsume-v1-nano (threads: 8; english.dat: yes)`, provenance ok, privacy ok, both eval compares identical). New untracked file needing `git add -N`: scripts/check-inference-libs.sh; deleted: scripts/check-ime-free.sh.
+- 2026-12-16 — orchestrator: ran `git add -N scripts/check-inference-libs.sh` so the Nix flake sees the new file (intent-to-add only).
+- 2026-12-16 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```

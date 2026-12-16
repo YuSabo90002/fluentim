@@ -18,12 +18,22 @@
 //! `sweet_apply_live` and the reading is judged again, so every judgment
 //! applied after the switch is the new model's.
 //!
+//! `converter = mitsume` ([`select_converter`]) switches the same way to the
+//! embedded Mitsume engine (fluentim-mitsume, statically linked with its
+//! ggml): the bundle `mitsume-v1-nano` is looked up like the zenz models and
+//! opened at [`fluentim_mitsume::ime_threads`] threads without converting
+//! anything; the judge in use keeps judging until it is open. The worker
+//! swaps judges between two jobs, so two engines never judge at the same
+//! time. Mitsume converts only through its public reading conversion: no
+//! input history, user lexicon or other learning is fed, and nothing typed is
+//! written for conversion.
+//!
 //! Settings come from `config.txt` ([`config`]). Each context compares the
 //! file's mtime with the one it last read at the start of every key event
 //! and reads it again when it differs (also on the first key): the machine
 //! gets the new values through [`InputMachine::set_config`] (the preedit is
 //! neither flushed nor cleared; the next judgment uses them)
-//! and a changed `zenz_model` goes to [`select_model`]. Every read prints the
+//! and a changed `converter` or `zenz_model` goes to [`select_converter`]. Every read prints the
 //! values in effect on one line and each warning on its own line.
 //!
 //! The input log: after every call that changes the state the
@@ -38,7 +48,7 @@
 //! The left context is the machine's own commit log; the document's
 //! surrounding text is neither read nor rewritten. This crate writes no file
 //! itself: the input log goes through `fluentim-log`.
-//! It prints only the asset loading result and the settings (keys,
+//! It prints only the asset loading results and the settings (keys,
 //! values and application names, never typed text) to stderr.
 
 use std::ffi::{CString, c_void};
@@ -57,7 +67,7 @@ mod keysym;
 pub mod logging;
 pub mod worker;
 
-pub use config::{LogSettings, Settings, parse_config};
+pub use config::{Converter, LogSettings, MITSUME_THRESHOLD_NATS, Settings, parse_config};
 use logging::{ContextInfo, Recorder, Sink};
 pub use ffi::*;
 pub use keysym::{Input, translate};
@@ -139,6 +149,67 @@ fn model_paths(model: ZenzModel) -> Vec<PathBuf> {
     v
 }
 
+/// The Mitsume bundle's directory name under the data directories.
+const MITSUME_DIR: &str = "mitsume-v1-nano";
+/// The judge key of Mitsume in [`JudgeWorker::replace`] (the zenz models use
+/// [`ZenzModel::key`]).
+const MITSUME_KEY: &str = "mitsume";
+
+/// Where the Mitsume bundle is looked up, in order: `FLUENTIM_MITSUME`,
+/// `FLUENTIM_DATADIR/mitsume-v1-nano`, the user's data directory and each
+/// `XDG_DATA_DIRS` entry's `fluentim/mitsume-v1-nano`.
+fn mitsume_paths() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if let Ok(p) = std::env::var("FLUENTIM_MITSUME") {
+        v.push(PathBuf::from(p));
+    }
+    if let Some(dir) = option_env!("FLUENTIM_DATADIR") {
+        v.push(PathBuf::from(dir).join(MITSUME_DIR));
+    }
+    if let Some(d) = paths::data_dir() {
+        v.push(d.join(MITSUME_DIR));
+    }
+    let dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    for d in dirs.split(':').filter(|d| !d.is_empty()) {
+        v.push(PathBuf::from(d).join("fluentim").join(MITSUME_DIR));
+    }
+    v
+}
+
+/// Builds the Mitsume judge from the bundle in `dir`, opened at
+/// [`fluentim_mitsume::ime_threads`] threads. Opens only: no conversion.
+/// Also returns the thread count and whether `english.dat` was loaded;
+/// `None` when the bundle does not open.
+fn mitsume_judge(dir: &Path) -> Option<(fluentim_mitsume::judge::MitsumeJudge, usize, bool)> {
+    let threads = fluentim_mitsume::ime_threads();
+    let engine = fluentim_mitsume::Mitsume::open(dir, threads).ok()?;
+    let english = engine.has_english();
+    Some((fluentim_mitsume::judge::MitsumeJudge::new(engine), threads, english))
+}
+
+/// Opens Mitsume from the first bundle directory that exists and opens.
+/// Prints one line about the result (paths only).
+fn load_mitsume() -> Option<fluentim_mitsume::judge::MitsumeJudge> {
+    let loaded = mitsume_paths()
+        .into_iter()
+        .filter(|d| d.is_dir())
+        .find_map(|d| mitsume_judge(&d).map(|j| (d, j)));
+    match loaded {
+        Some((dir, (judge, threads, english))) => {
+            eprintln!(
+                "fluentim: {MITSUME_DIR} loaded from {} (threads: {threads}; english.dat: {})",
+                show(&dir),
+                if english { "yes" } else { "no" }
+            );
+            Some(judge)
+        }
+        None => {
+            eprintln!("fluentim: {MITSUME_DIR} not found");
+            None
+        }
+    }
+}
+
 /// `runtime: own, kernel: <label>`.
 fn runtime_note(engine: &Engine) -> String {
     format!("runtime: own, kernel: {}", engine.kernel().label())
@@ -201,6 +272,21 @@ pub fn select_model(model: ZenzModel) {
     });
 }
 
+/// Asks the process's judge to convert with `converter` from now on: Mitsume,
+/// or the zenz model `zenz` for [`Converter::Sweet`]. Returns at once, like
+/// [`select_model`]; the judge in use keeps judging until the new one is
+/// loaded, and stays when it cannot be loaded. `zenz` is not used for
+/// Mitsume.
+pub fn select_converter(converter: Converter, zenz: ZenzModel) {
+    match converter {
+        Converter::Sweet => select_model(zenz),
+        Converter::Mitsume => {
+            let Some(w) = worker() else { return };
+            w.replace(MITSUME_KEY, load_mitsume);
+        }
+    }
+}
+
 fn show(p: &Path) -> String {
     p.display().to_string()
 }
@@ -253,8 +339,9 @@ pub struct SweetContext {
     /// mtime of `config.txt` when it was last read (inner `None`: no file);
     /// `None` before the first read.
     config_stamp: Option<Option<SystemTime>>,
-    /// The zenz model of the settings last read.
-    zenz_model: Option<ZenzModel>,
+    /// The judge of the settings last read: the converter and the zenz model
+    /// (the latter matters only for [`Converter::Sweet`]).
+    judge_choice: Option<(Converter, ZenzModel)>,
     /// The application, frontend and capability flags from the frontend.
     info: ContextInfo,
     /// The input log of this context.
@@ -330,7 +417,7 @@ impl SweetContext {
             live: Arc::default(),
             snap: Snapshot::default(),
             config_stamp: None,
-            zenz_model: None,
+            judge_choice: None,
             info: ContextInfo::default(),
             recorder: Recorder::new(logging::next_ctx()),
         }
@@ -405,9 +492,14 @@ impl SweetContext {
         eprintln!("fluentim: config: {}", settings.summary());
         // Nothing flushes; the next judgment uses the values.
         self.machine.set_config(settings.input);
-        if self.zenz_model != Some(settings.zenz_model) {
-            self.zenz_model = Some(settings.zenz_model);
-            select_model(settings.zenz_model);
+        // A changed `zenz_model` while the converter is Mitsume loads nothing.
+        let choice = match settings.converter {
+            Converter::Sweet => (Converter::Sweet, settings.zenz_model),
+            Converter::Mitsume => (Converter::Mitsume, ZenzModel::default()),
+        };
+        if self.judge_choice != Some(choice) {
+            self.judge_choice = Some(choice);
+            select_converter(settings.converter, settings.zenz_model);
         }
         // From this key on, the new log keys decide (every context).
         {

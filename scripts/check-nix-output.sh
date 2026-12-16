@@ -6,8 +6,12 @@
 # Exits 0 when every required file is present, no installed path carries a
 # Sweet IME name (except share/fluentim/licenses/sweet-ime.txt) or the former
 # product name, there is no $out/bin, curl is not in the closure, the fcitx5
-# addon and input method are named `fluentim`, and the zenz models (xsmall and
-# small) match their pinned SHA-256 values. Otherwise prints every failure and exits 1.
+# addon and input method are named `fluentim`, the zenz models (xsmall and
+# small) match their pinned SHA-256 values, the Mitsume bundle
+# (share/fluentim/mitsume-v1-nano) holds the four pinned files with the SHA-256
+# values of nix/mitsume.nix's `modelHashes` plus english.dat, and the Mitsume
+# and ggml notices carry their licence texts. Otherwise prints every failure
+# and exits 1.
 set -u
 
 out="${1:?usage: check-nix-output.sh <out>}"
@@ -24,6 +28,23 @@ declare -A ZENZ_SMALL_SHA256=(
   [merges.txt]=dde8cf4cc72f4d6eb7461a1c7dde6847916f0ad405395238aaf67501e2803ca7
   [model.safetensors]=e167291de8e276ec30c5753a58fa5de39222a3829ff3ff433d347499f17b5e8f
 )
+
+# The Mitsume bundle's pinned SHA-256 values, read from nix/mitsume.nix
+# (`modelHashes`, one `"<file>" = "<sha256>";` line each).
+MITSUME_NIX="$(cd "$(dirname "$0")/.." && pwd)/nix/mitsume.nix"
+declare -A MITSUME_SHA256=()
+if [ -f "$MITSUME_NIX" ]; then
+  while read -r name sha; do
+    MITSUME_SHA256[$name]=$sha
+  done < <(awk '
+    /modelHashes = \{/ { inside = 1; next }
+    inside && /\};/ { inside = 0 }
+    inside { if (match($0, /"[^"]+" = "[0-9a-f]{64}"/)) { line = substr($0, RSTART, RLENGTH); gsub(/[" =]+/, " ", line); print line } }
+  ' "$MITSUME_NIX")
+fi
+for name in config.json vocab.json lexicon.dict model.safetensors; do
+  [ -n "${MITSUME_SHA256[$name]:-}" ] || bad "nix/mitsume.nix modelHashes lacks $name"
+done
 
 [ -d "$out" ] || { echo "check-nix-output: $out is not a directory" >&2; exit 1; }
 
@@ -45,6 +66,16 @@ required=(
   share/fluentim/zenz-v3.1-small/model.safetensors
   share/fluentim/licenses/zenz.txt
   share/fluentim/licenses/zenz-small.txt
+  share/fluentim/mitsume-v1-nano/config.json
+  share/fluentim/mitsume-v1-nano/vocab.json
+  share/fluentim/mitsume-v1-nano/lexicon.dict
+  share/fluentim/mitsume-v1-nano/model.safetensors
+  share/fluentim/mitsume-v1-nano/english.dat
+  share/fluentim/licenses/mitsume-engine.txt
+  share/fluentim/licenses/mitsume-v1-nano.txt
+  share/fluentim/licenses/mitsume-single-kanji.txt
+  share/fluentim/licenses/mitsume-signs.txt
+  share/fluentim/licenses/ggml.txt
 )
 for f in "${required[@]}"; do
   [ -f "$out/$f" ] && [ -s "$out/$f" ] || bad "missing or empty: $f"
@@ -111,6 +142,31 @@ for name in "${!ZENZ_SMALL_SHA256[@]}"; do
   got="$(sha256sum "$f" | cut -d' ' -f1)"
   [ "$got" = "${ZENZ_SMALL_SHA256[$name]}" ] || bad "zenz-v3.1-small/$name sha256 $got, expected ${ZENZ_SMALL_SHA256[$name]}"
 done
+
+for name in "${!MITSUME_SHA256[@]}"; do
+  f="$out/share/fluentim/mitsume-v1-nano/$name"
+  [ -f "$f" ] || continue
+  got="$(sha256sum "$f" | cut -d' ' -f1)"
+  [ "$got" = "${MITSUME_SHA256[$name]}" ] || bad "mitsume-v1-nano/$name sha256 $got, expected ${MITSUME_SHA256[$name]}"
+done
+extra="$(cd "$out/share/fluentim/mitsume-v1-nano" 2>/dev/null && ls -A | grep -vxE 'config\.json|vocab\.json|lexicon\.dict|model\.safetensors|english\.dat' || true)"
+[ -z "$extra" ] || bad "mitsume-v1-nano has other files: $(echo "$extra" | tr '\n' ' ')"
+
+# notice <file> <fixed string>...: every string is in the notice.
+notice() {
+  local f="$out/share/fluentim/licenses/$1"
+  shift
+  [ -f "$f" ] || return 0
+  local s
+  for s in "$@"; do
+    grep -qF -- "$s" "$f" || bad "licenses/${f##*/} lacks '$s'"
+  done
+}
+notice mitsume-engine.txt "Apache License" "Version 2.0, January 2004"
+notice mitsume-v1-nano.txt "mitsume-v1-nano" "Apache-2.0" "unmodified" "english.dat" "SCOWL" "does not use it"
+notice mitsume-single-kanji.txt "Mozc" "Redistribution and use in source and binary forms" "Neither the name of Google Inc."
+notice mitsume-signs.txt "Unicode" "UNICODE LICENSE V3"
+notice ggml.txt "MIT License" "The ggml authors"
 
 small_license="$out/share/fluentim/licenses/zenz-small.txt"
 if [ -f "$small_license" ]; then

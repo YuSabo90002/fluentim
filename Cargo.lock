@@ -314,6 +314,7 @@ dependencies = [
  "anyhow",
  "fluentim-input",
  "fluentim-log",
+ "fluentim-mitsume",
  "fluentim-rule",
  "fluentim-runtime",
  "sweet-engine",

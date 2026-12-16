@@ -14,6 +14,9 @@ fluentim-rule = { path = "../rule" }
 fluentim-runtime = { path = "../runtime" }
 fluentim-input = { path = "../input" }
 fluentim-log = { path = "../log" }
+# The pinned Mitsume engine with its ggml (`converter = mitsume`), statically
+# linked into the addon (charter correction 2026-12-16).
+fluentim-mitsume = { path = "../mitsume" }
 
 [dev-dependencies]
 # Only to name `anyhow::Result` in the mock `fluentim_rule::Judge` of the worker tests.

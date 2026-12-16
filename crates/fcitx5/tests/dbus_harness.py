@@ -51,6 +51,12 @@ or kept, and the typed letters surviving as letters or kana; whether `made`
 flushes as letters or kana depends on the model and is printed as a finding.
 They support, and do not replace, the walkthrough by hand recorded per path.
 
+The converter scene writes `converter = mitsume`: the embedded Mitsume
+opens from the package's `share/fluentim/mitsume-v1-nano` (exactly one load
+line, english.dat present) while typing goes on, the preedit is shown and
+Enter commits text without romaji; it then goes back to `converter = sweet`.
+What Mitsume converts to is printed as a finding.
+
 The input log scenes come last. The log
 directory is `$XDG_STATE_HOME/fluentim/log` with the temporary XDG_STATE_HOME set by
 run-dbus-harness.sh (never the author's). The scenes record with the harness's
@@ -319,7 +325,7 @@ for line in log.splitlines():
 # lies in the folder of the former name.
 DEFAULT_LINE = ("fluentim: config: threshold_nats = 2.7, strong_nats = 1.39, hold = 3, homophones = true, "
                 "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, "
-                "zenz_model = xsmall")
+                "converter = sweet, zenz_model = xsmall")
 # The input log keys follow, the exclusion list last.
 LOG_DEFAULTS = ", log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
 config_seen = [l for l in log_lines() if l.startswith("fluentim: config")]
@@ -986,6 +992,51 @@ check("small: everything typed is committed, no romaji left",
       state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
 print(f"     finding: small loaded {'before' if typed_before else 'after'} the 9 quick keys; "
       f"committed {state['commit']!r}")
+
+# (10a) `converter = mitsume` opens the embedded Mitsume from the addon's
+# output (one load line naming the installed bundle, english.dat present) off
+# the main loop; typing goes on, the preedit is shown and Enter commits text
+# without romaji. Then back to `converter = sweet` (with small, the model in
+# use before).
+fresh_focus()
+write_config("converter = mitsume\n")
+mark = len(log_lines())
+mitsume_line = f"fluentim: mitsume-v1-nano loaded from {PKG}/share/fluentim/mitsume-v1-nano (threads: "
+eaten = type_text("kyouha")
+deadline = time.time() + 120
+while time.time() < deadline and not any(l.startswith(mitsume_line) for l in new_lines(mark)):
+    pump(0.2)
+eaten = type_text(SENTENCE) and eaten
+mitsume_preedit = state["preedit"]
+key("Return", wait=False)
+pump(0.3)
+lines = new_lines(mark)
+for line in lines:
+    print(f"     log: {line}")
+loaded = [l for l in lines if l.startswith("fluentim: mitsume-v1-nano")]
+check("mitsume: exactly one load line, from the addon output, with english.dat",
+      len(loaded) == 1 and loaded[0].startswith(mitsume_line)
+      and re.fullmatch(r"\d+; english\.dat: yes\)", loaded[0][len(mitsume_line):]) is not None, True)
+check("mitsume: the settings line names mitsume", [("converter = mitsume, zenz_model = xsmall" in l) for l in config_lines(lines)], [True])
+check("mitsume: every key eaten", eaten, True)
+check("mitsume: the preedit is shown", mitsume_preedit != "", True)
+check("mitsume: Enter commits text without romaji",
+      state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
+print(f"     finding: mitsume: preedit before Enter {mitsume_preedit!r}, committed {state['commit']!r}")
+
+fresh_focus()
+write_config("converter = sweet\nzenz_model = small\n")
+mark = len(log_lines())
+eaten = key("a")
+deadline = time.time() + 120
+while time.time() < deadline and not any(l.startswith(small_line) for l in new_lines(mark)):
+    pump(0.2)
+lines = new_lines(mark)
+check("back to sweet: the settings line names sweet",
+      [("converter = sweet, zenz_model = small" in l) for l in config_lines(lines)], [True])
+check("back to sweet: small loaded again", len([l for l in lines if l.startswith(small_line)]), 1)
+check("back to sweet: no Mitsume load", [l for l in lines if l.startswith("fluentim: mitsume-v1-nano")], [])
+flush_with_return()
 
 # --- input log --------------------------------------
 
