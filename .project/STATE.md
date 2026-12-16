@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: own-composer-english
-phase: shipped
+milestone: mitsume-conversion
+phase: define
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: done
-branch: gsd-path/M007
+status: active
+branch: gsd-path/M008
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/007-own-composer-english
+archive: null
 integration_default: direct
 integration: direct
 integration_source: default
@@ -164,3 +164,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — ship — build done; final review pending
 - 2026-12-16 — ship — final gate passed; shipping approval pending
 - 2026-12-16 — shipped — archive preflight passed; shipment recorded
+- 2026-12-16 — inspect — next milestone bound: base 10d82a9cda5ae7de221c53fe7f2387d917b6439d, previous archive .project/archive/007-own-composer-english, ship 0e4c8bbe3a758d036892cce9fa8e68e81d6dc2a3, integration 10d82a9cda5ae7de221c53fe7f2387d917b6439d, previous branch gsd-path/M007
+- 2026-12-16 — inspect — inspection artifacts passed
+- 2026-12-16 — define — milestone define started
+- 2026-12-16 — define — program roadmap re-slice approved
