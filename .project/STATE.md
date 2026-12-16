@@ -2,10 +2,10 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: mitsume-conversion
-phase: build
+phase: plan
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: blocked
+status: done
 branch: gsd-path/M008
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -196,3 +196,8 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — build — T009 plan defect repaired: Verify identifies the previous default by model: line, not --engine zenz in args (owner ruling, no remeasurement); attempt preserved, task back to pending
 - 2026-12-17 — build — T010 blocked: Mitsume default 1.0/3.0 fails D-Bus English+Space kyouhatest (28)/(L7) and scene (18); owner ruling: hold the flip and investigate the cause first; attempt preserved, task back to pending
 - 2026-12-17 — build — T010 cause found (english_tail re-scans from a judge-decided boundary); owner ruling: fix the composer english_tail (needs INTENT E11 correction) and record scene (18) in N5 with docs fixed; build recovery to define
+- 2026-12-17 — define — build intent corrections requested
+- 2026-12-17 — define — build recovery: {"base": "bb8cb3a6b50e9792ae48072f4b7211a75ac6a30a", "branch": "gsd-path/M008", "kind": "define", "source": "build"}
+- 2026-12-17 — define — milestone intent approved
+- 2026-12-17 — plan — planning started
+- 2026-12-17 — plan — plan approved
