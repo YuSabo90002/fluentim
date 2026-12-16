@@ -101,3 +101,69 @@ INTENT N5（判断）: 「silently change what the owner sees or commits while t
 |------|----------|------------------|------|
 | (19)(20) 編集モード「nothing committed」「Escape commits nothing」「Enter commits nothing」 | フォーカスし直してから何も確定していない | `kyouhaamegafuru.` を打つ途中で、確信度の高い先頭の `今日` が暗黙の確定で先に出る（BackSpace の前）。編集モードは何も確定しない | Mitsume の確信度（1 位と 2 位の差）は先頭の `今日` で閾値（T005 のときの 2.0、T008 の合わせ直しの後は 1.0）を超える。Mitsume の繰り返しでは BackSpace より後に確定したものだけを数える（`edit_commit()`）。編集モードを開く・戻す・Enter を食べることの確かめは同じ |
 | (31)(32) 両方に読める語（`made`） | 綴りとかなのどちらで出るかは模型しだい（finding） | SCOWL で英語と決めた綴りは打ったまま 1 つの文節になるので、いつも綴り（`made `）で出る。Ctrl+J ではかなの候補も綴りの後に出る | INTENT C9: 綴りはそのままの区切りとして渡す。確かめ（綴りかかなのどちらか）は変えていない |
+
+## 前の既定と Mitsume の続けての測定（T009、INTENT SC1・SC2・E1–E4）
+
+オーナーの確認（原文のまま）: 「(a) 静か、測ってよい — 重い作業を止めてあり、1〜1.5 時間そのままにできる。」（LESSONS 005）。このタスクの木から作った `.#eval`（`/nix/store/5ziynb5fvv9lan0r2l3j0mi639bfly88-fluentim-eval-0.1.0`）で、通信を切って（`unshare -rn`）、同じ引数（変換器だけ違う）で続けて 1 回ずつ測りました。ほかの全体の実行はしていません。
+
+| 報告 | コマンド | 時刻（JST） |
+|------|----------|-------------|
+| `eval/baseline/m008-previous.txt` | `unshare -rn "$ev/bin/fluentim-eval" --engine zenz --subset full --seed 20261211 --threads 8 --latency-passes 3 --slices --ablation` | 2026-12-16 22:17:26–22:47:31 |
+| `eval/baseline/m008-mitsume.txt` | `unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --adapter ime --subset full --seed 20261211 --threads 8 --latency-passes 3 --slices --ablation` | 2026-12-16 22:47:31–22:54:34 |
+| `eval/baseline/m008-default-check.txt` | `"$ev/bin/fluentim-eval" --default-check eval/baseline/m008-previous.txt --baseline eval/baseline/x86_64-xsmall.txt --report eval/baseline/m008-mitsume.txt` | 測定の後（ファイルを読むだけ） |
+
+標準出力はどれも手を加えずに保存しました。Mitsume の `args:` は `--threshold-nats 1.0 --strong-nats 3.0`（探索の `chosen:` の値、既定）です。`quality threads 1 vs 8` が `equal`（上の「品質の回のスレッドの数」）なので `--quality-threads 8` は付けていません。前の既定の `args:` は zenz の決まった形なので `--engine` が入りません（`--model xsmall … --threshold-nats 2.7 --strong-nats 1.39 --slices --ablation`）。
+
+### 結果（SC1、E2、E3、N4）
+
+`eval/baseline/m008-default-check.txt` の行（そのまま）:
+
+```text
+== default check ==
+wrong-commit rate: mitsume 2.79% vs previous 6.83%: not higher: yes
+wrong-commit rate: mitsume 2.79% vs baseline 6.88%: not higher: yes
+ajimee exact match: mitsume 90.76% vs previous 73.37%: not lower: yes
+ajimee exact match: mitsume 90.76% vs baseline 73.37%: not lower: yes
+judgment p95: mitsume 13.98 ms vs previous 59.95 ms: not higher: yes
+judgment p95: mitsume 13.98 ms vs baseline 65.96 ms: not higher: yes
+context-bearing exact match: mitsume 77/89 (86.52%) vs previous 58/89 (65.17%): not lower: yes
+hold rate: mitsume 52.73%, previous 72.62%, baseline 73.42%
+keystrokes until flush mean: mitsume 16.019, previous 34.425, baseline 34.800
+mozc regression accuracy: mitsume 68/87 (78.16%), previous 63/87 (72.41%), baseline 64/87 (73.56%)
+peak resident memory: mitsume 316 MiB, previous 1513 MiB, baseline 757 MiB
+verdict: pass
+```
+
+- 回ごとの p95: 前の既定 60.05 / 59.92 / 59.74 ms、Mitsume 13.97 / 13.96 / 14.01 ms（各報告の `pass <i> judgment p95:`）。
+- 悪くなった数も書きます（N4）: Mitsume は誤確定のある行の割合が高くなりました（`lines with a wrong commit:` Mitsume 72/328 (21.95%)、前の既定 50/328 (15.24%)）。暗黙の確定の数が多い（`implicit flushes:` 2579 対 732）ので、確定 1 回あたりの誤確定率は下がっても、誤確定を含む行は増えています。判定の数も増えました（`judgments:` 16157 対 14295）。
+- 前の既定の最大の常駐メモリ 1513 MiB は、記録した基準の 757 MiB より大きい値です（`--slices --ablation` 付きの同じ過程で測ったもの。判定はなし、報告するだけ）。
+
+### 持ち込んだもの・捨てたものとその効果（SC2、E4、N6）
+
+効果の数の出どころ: 落とした保留の条件は前の既定の報告の `== ablation ==` の `<条件> off` の行 − その `== typing ==` の主の行（誤確定率・保留率はポイント、確定までの打鍵は平均の差）。継いだ条件は Mitsume の報告の主の行 − その `<条件> off` の行。追加と表は両方の報告の `== slices ==` の `slice` の行で、Mitsume がその切り口で低くなければ carried、`not exercised (0 items)` は測れないので dropped としてそのまま書きます。`carried` の表は、Mitsume が表を読まずに自分の辞書で同じ項目を出せるという意味で、表はどれも fluentim の読み取りの経路から外します（Scope in）。
+
+- homophones: carried — Mitsume main − `homophones off` (`eval/baseline/m008-mitsume.txt` `== typing ==` / `== ablation ==`): wrong-commit +0.04 pt (2.79% vs 2.75%), hold rate −0.21 pt (52.73% vs 52.94%), keystrokes until flush mean +0.007 (16.019 vs 16.012); owner ruling 2026-12-16 "同音の保留を Mitsume で継ぐ (推奨)"
+- disagreement: dropped — previous `disagreement off` − previous main (`eval/baseline/m008-previous.txt`): wrong-commit +0.17 pt (7.00% vs 6.83%), hold rate −8.15 pt (64.47% vs 72.62%), keystrokes until flush mean +0.911 (35.336 vs 34.425); Mitsume has no second converter to disagree with
+- unknown_word: dropped — previous `unknown_word off` − previous main (`eval/baseline/m008-previous.txt`): wrong-commit +0.00 pt (6.83% vs 6.83%), hold rate +0.00 pt (72.62% vs 72.62%), keystrokes until flush mean +0.000 (34.425 vs 34.425); dropped by T007 on the dev split
+- reselected: carried — Mitsume main − `reselected off` (`eval/baseline/m008-mitsume.txt`): wrong-commit +0.00 pt (2.79% vs 2.79%), hold rate +0.00 pt (52.73% vs 52.73%), keystrokes until flush mean +0.000 (16.019 vs 16.019)
+- strong_nats: carried — feeds only the homophones condition, so its effect is the homophones line above (wrong-commit +0.04 pt, hold rate −0.21 pt, keystrokes +0.007, `eval/baseline/m008-mitsume.txt`); value 3.0 from `chosen: threshold-nats 1.0 strong-nats 3.0` of `eval/baseline/m008-mitsume-dev-sweep.txt`
+- numbers: carried — `slice numbers`: Mitsume ajimee 20/24, mozc 13/20 vs previous ajimee 16/24, mozc 8/20 (ajimee +4, mozc +5)
+- english-spellings: carried — `slice english-spellings`: Mitsume ajimee 6/7, mozc 0/0 vs previous ajimee 4/7, mozc 0/0 (ajimee +2)
+- long-vowels: carried — `slice long-vowels`: Mitsume ajimee 31/33, mozc 10/14 vs previous ajimee 21/33, mozc 9/14 (ajimee +10, mozc +1)
+- release-phrases: dropped — `slice release-phrases: not exercised (0 items)` in both reports (effect 0, not measurable on the pinned data)
+- greeting-phrases: dropped — `slice greeting-phrases: not exercised (0 items)` in both reports (effect 0, not measurable on the pinned data)
+- casual-phrases: dropped — `slice casual-phrases: not exercised (0 items)` in both reports (effect 0, not measurable on the pinned data)
+- katakana: carried — `slice katakana`: Mitsume ajimee 63/68, mozc 28/31 vs previous ajimee 49/68, mozc 26/31 (ajimee +14, mozc +2)
+- katakana-names: carried — `slice katakana-names`: Mitsume ajimee 1/1, mozc 0/0 vs previous ajimee 1/1, mozc 0/0 (equal)
+- width: carried — `slice width`: Mitsume ajimee 13/17, mozc 0/0 vs previous ajimee 8/17, mozc 0/0 (ajimee +5)
+- special.rs: dropped — effect 0: emoji/date/calculator candidates are not on fluentim's conversion path (static reason; no slice)
+- compounds.tsv: carried — `slice compounds.tsv`: Mitsume ajimee 0/0, mozc 10/17 vs previous ajimee 0/0, mozc 3/17 (mozc +7); the table itself is not read
+- cost_adjustments.tsv: carried — `slice cost_adjustments.tsv`: Mitsume ajimee 1/1, mozc 1/1 vs previous ajimee 1/1, mozc 0/1 (mozc +1); the table itself is not read
+- vrchat.tsv: dropped — `slice vrchat.tsv: not exercised (0 items)` in both reports (effect 0, not measurable on the pinned data)
+- tech_terms.tsv: carried — `slice tech_terms.tsv`: Mitsume ajimee 0/0, mozc 0/1 vs previous ajimee 0/0, mozc 0/1 (equal); the table itself is not read
+- net_slang.tsv: dropped — `slice net_slang.tsv: not exercised (0 items)` in both reports (effect 0, not measurable on the pinned data)
+- emoji.tsv: dropped — `slice emoji.tsv: not exercised (0 items)` in both reports (effect 0, not measurable on the pinned data)
+- eval/everyday.tsv: dropped — effect 0: no reader in the evaluation or the IME (static reason; the file itself stays until M009, DOCS-AUDIT #1)
+- eval/newwords.tsv: dropped — effect 0: no reader in the evaluation or the IME (static reason; the file itself stays until M009, DOCS-AUDIT #2)
+
+注: 継いだ同音の保留は、この test の分割では誤確定率を 0.04 ポイント上げ、保留率を 0.21 ポイント下げました（Mitsume の報告の `homophones off` の行）。オーナーの判断で継いでいるので、ここでは数をそのまま書きます（N4）。

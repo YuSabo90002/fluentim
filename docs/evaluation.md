@@ -712,6 +712,50 @@ ev=$(nix build .#eval --no-link --print-out-paths)
 a=$(sed -n '1s/^command: fluentim-eval //p' eval/baseline/m008-mitsume-dev-sweep.txt) && unshare -rn "$ev/bin/fluentim-eval" $a | cmp - eval/baseline/m008-mitsume-dev-sweep.txt
 ```
 
+## `--default-check`（M008 の INTENT SC1・SC2・E1・E2・E3・N4）
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+"$ev/bin/fluentim-eval" --default-check eval/baseline/m008-previous.txt --baseline eval/baseline/x86_64-xsmall.txt --report eval/baseline/m008-mitsume.txt > eval/baseline/m008-default-check.txt
+```
+
+`--default-check <前の既定の報告> --baseline <記録した基準> --report <Mitsume の報告>` は、Mitsume を既定にしてよいかを確かめるもので、3 つの報告のファイルの行を読んで比べるだけです。何も実行せず、モデルも読みません。古い変換器の経路を消した後も同じ出力になります（E1）。使えるオプションはこの 3 つだけで、どれかが欠けるか、ほかのオプション（`--data`・`--assets` も）と一緒に使うと使い方の誤り（終了状態 2）です。
+
+標準出力にちょうど次の行を、この順に出します（値はファイルに出ているとおり）。
+
+```text
+== default check ==
+wrong-commit rate: mitsume <x>% vs previous <y>%: not higher: yes|no
+wrong-commit rate: mitsume <x>% vs baseline <z>%: not higher: yes|no
+ajimee exact match: mitsume <x>% vs previous <y>%: not lower: yes|no
+ajimee exact match: mitsume <x>% vs baseline <z>%: not lower: yes|no
+judgment p95: mitsume <x> ms vs previous <y> ms: not higher: yes|no
+judgment p95: mitsume <x> ms vs baseline <z> ms: not higher: yes|no
+context-bearing exact match: mitsume <a>/<b> (<p>%) vs previous <c>/<d> (<q>%): not lower: yes|no
+hold rate: mitsume <x>%, previous <y>%, baseline <z>%
+keystrokes until flush mean: mitsume <x>, previous <y>, baseline <z>
+mozc regression accuracy: mitsume <a>/<b> (<p>%), previous ..., baseline ...
+peak resident memory: mitsume <x> MiB, previous <y> MiB, baseline <z> MiB
+verdict: pass|fail
+```
+
+- 誤確定率は `== typing ==` の `wrong-commit rate:`、AJIMEE は `== conversion ==` の `ajimee exact match:` の百分率、判定の遅延 p95 は `== latency ==` の中の `judgment p95:`（回ごとの `pass <i> judgment p95:` ではない）です（LESSONS 004）。どれも前の既定と記録した基準の両方に対して、許容幅 0 で比べます（E2）。
+- `context-bearing exact match` は `== slices ==` の行で、`context_text` が空でない AJIMEE の項目の完全一致です（E3）。前の既定より低くてはいけません（許容幅 0）。記録した基準にはこの行がないので比べません。
+- 保留率・確定までの打鍵の平均（`keystrokes until flush: mean`）・Mozc の回帰の正解率・最大の常駐メモリ（`== latency ==` の `peak resident memory:`）は判定なしで 3 つのファイルの値を出します。ファイルにその行がなければ `n/a` です（N4）。
+- 値はどれも出ている小数 2 桁の数を整数の百分の一として比べます（浮動小数点の丸めはありません）。
+
+`verdict: pass` は `yes|no` の行がすべて `yes` のときだけです。`pass` なら終了状態 0、`fail` なら 1 です。ファイルがない、fluentim-eval の報告でない（`== header ==` で始まらない）、要る行や `== latency ==` の節がない、3 つの報告の `seed:`・`subset:`・打鍵の分割（`args:` の `--typing-split`。ないときは test）が同じでないときは、標準エラーに `fluentim-eval: error:` の 1 行を出し、標準出力には何も出さず、終了状態 1 です。`machine:`・`model:`・`args:` のほかの部分は違ってかまいません。記録した基準 `eval/baseline/x86_64-xsmall.txt`（M004、`runtime:` の行がなく、`model: zenz-v3.1-xsmall`）もそのまま読めます。テストは `crates/eval/tests/default_check.rs` です。
+
+### M008 の続けての測定の報告（T009）
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/m008-previous.txt` | 前の既定（sweet-engine + zenz-v3.1-xsmall、今の閾値）の報告。オーナーが静かなことを確かめた機械で、古い変換器の経路を消す前に `unshare -rn "$ev/bin/fluentim-eval" --engine zenz --subset full --seed 20261211 --threads 8 --latency-passes 3 --slices --ablation` の標準出力をそのまま保存したもの（E1） |
+| `eval/baseline/m008-mitsume.txt` | 続けて同じ引数（変換器だけ違う）で測った Mitsume の最後の構成の報告。`unshare -rn "$ev/bin/fluentim-eval" --engine mitsume --adapter ime --subset full --seed 20261211 --threads 8 --latency-passes 3 --slices --ablation` の標準出力をそのまま。閾値は探索で選んだ既定で、`args:` に出ます |
+| `eval/baseline/m008-default-check.txt` | 上の `--default-check` の標準出力をそのまま。同じコマンドでバイト単位で同じになります |
+
+（測定の時刻と結果は `docs/m008-mitsume.md` の「前の既定と Mitsume の続けての測定」に書きます。）
+
 ## データの出典とライセンス
 
 評価データは `nix/eval-data.nix` が、コミットとハッシュを固定して取得します（`packages.<system>.eval-data`）。各データのライセンスのファイルはデータの隣に置きます。リポジトリにはデータを入れません。

@@ -10,7 +10,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--adapter ime] [--curves] [--slices] [--ablation] [--compare <file>] | fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--adapter ime] [--curves] [--slices] [--ablation] [--compare <file>] | fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report> | fluentim-eval --default-check <previous default report> --baseline <recorded baseline> --report <mitsume report>";
 
 /// The converter a run evaluates (`--engine`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -205,6 +205,18 @@ pub struct Options {
     /// composer build's report instead of running
     /// ([`crate::composer_check`]).
     pub composer_check: Option<ComposerCheck>,
+    /// `--default-check`, `--baseline`, `--report`: check that Mitsume may
+    /// be the default instead of running ([`crate::default_check`]).
+    pub default_check: Option<DefaultCheck>,
+}
+
+/// The three files of `--default-check <previous default report>
+/// --baseline <recorded baseline> --report <mitsume report>`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DefaultCheck {
+    pub previous: PathBuf,
+    pub baseline: PathBuf,
+    pub mitsume: PathBuf,
 }
 
 /// The three files of `--composer-check <previous report> --latency-old
@@ -260,6 +272,7 @@ impl Default for Options {
             against: None,
             versus: None,
             composer_check: None,
+            default_check: None,
         }
     }
 }
@@ -304,6 +317,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
     let mut seen: Vec<String> = Vec::new();
     let (mut quality, mut latency, mut report, mut versus) = (None, None, None, None);
     let (mut composer_check, mut latency_old) = (None, None);
+    let (mut default_check, mut baseline) = (None, None);
     let (mut sweep, mut reference) = (false, None);
     while let Some(arg) = it.next() {
         if arg == "-h" || arg == "--help" {
@@ -347,6 +361,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--versus",
             "--composer-check",
             "--latency-old",
+            "--default-check",
+            "--baseline",
             "--adapter",
             "--reference",
         ];
@@ -440,8 +456,21 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--versus" => versus = Some(PathBuf::from(value)),
             "--composer-check" => composer_check = Some(PathBuf::from(value)),
             "--latency-old" => latency_old = Some(PathBuf::from(value)),
+            "--default-check" => default_check = Some(PathBuf::from(value)),
+            "--baseline" => baseline = Some(PathBuf::from(value)),
             _ => unreachable!(),
         }
+    }
+    if default_check.is_some() || baseline.is_some() {
+        let (Some(previous), Some(baseline), Some(mitsume)) = (default_check, baseline, report) else {
+            return Err(UsageError("--default-check, --baseline and --report go together".to_string()));
+        };
+        let allowed = ["--default-check", "--baseline", "--report"];
+        if let Some(other) = seen.iter().find(|n| !allowed.contains(&n.as_str())) {
+            return Err(UsageError(format!("{other} cannot be used with --default-check")));
+        }
+        o.default_check = Some(DefaultCheck { previous, baseline, mitsume });
+        return Ok(Command::Run(o));
     }
     if composer_check.is_some() || latency_old.is_some() {
         let (Some(previous), Some(old), Some(own)) = (composer_check, latency_old, report) else {

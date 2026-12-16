@@ -9,6 +9,7 @@ pub mod composer_check;
 pub mod conversion;
 pub mod corpus;
 pub mod cutoff;
+pub mod default_check;
 pub mod golden;
 pub mod keys;
 pub mod latency;
