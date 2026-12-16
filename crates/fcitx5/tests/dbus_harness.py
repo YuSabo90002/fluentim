@@ -54,7 +54,9 @@ They support, and do not replace, the walkthrough by hand recorded per path.
 The converter scene writes `converter = mitsume`: the embedded Mitsume
 opens from the package's `share/fluentim/mitsume-v1-nano` (exactly one load
 line, english.dat present) while typing goes on, the preedit is shown and
-Enter commits text without romaji; it then goes back to `converter = sweet`.
+Enter commits text without romaji; the edit-mode scenes (19)-(22) and the
+English scenes (28)-(32) then run again under Mitsume with the same
+assertions (labels `mitsume: `); it then goes back to `converter = sweet`.
 What Mitsume converts to is printed as a finding.
 
 The input log scenes come last. The log
@@ -255,11 +257,15 @@ def fresh_focus():
 failures = 0
 
 
+# Put before every check label (the Mitsume repeats of (10b) set it).
+LABEL = ""
+
+
 def check(name, got, want):
     global failures
     ok = got == want
     failures += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} {name}: {got!r}" + ("" if ok else f" (want {want!r})"))
+    print(f"{'ok  ' if ok else 'FAIL'} {LABEL}{name}: {got!r}" + ("" if ok else f" (want {want!r})"))
 
 
 def preedit_is_clean(p):
@@ -564,60 +570,78 @@ def open_edit():
     fresh_focus()
     type_text(PERIOD_SENTENCE)
     before = state["preedit"]
+    state["commit_before_edit"] = state["commit"]
     return before, key("BackSpace")
 
 
-# (19) BackSpace after a sentence ending with a period opens edit mode: the
-# key is eaten, only the last span is the typed ASCII romaji, the caret is at
-# the end; Left moves the caret one keystroke; Escape goes back to the preedit
-# before BackSpace.
-before, eaten = open_edit()
-check("edit: the sentence ends with 。 before BackSpace", before.endswith("。"), True)
-check("edit: BackSpace eaten", eaten, True)
-spans = state["spans"]
-# fcitx5 sends neighbouring spans of the same format as one, so the romaji is
-# found as the ASCII run at the end of the text, not as a span of its own.
-m = ASCII_TAIL.search(state["preedit"])
-tail = m.group(0) if m else ""
-rest = state["preedit"][:m.start()] if m else state["preedit"]
-check("edit: the end of the preedit is ASCII romaji", tail != "" and rest != "", True)
-check("edit: no letters before the romaji", re.search(r"[\x21-\x7e]", rest) is None, True)
-check("edit: the caret at the end", state["cursor"], nbytes(state["preedit"]))
-check("edit: no highlight, no candidates", (highlighted(spans), state["candidates"]), ([], []))
-check("edit: nothing committed", state["commit"], "")
-at_end = state["cursor"]
-check("edit: Left eaten", key("Left"), True)
-check("edit: Left moves the caret one keystroke", state["cursor"], at_end - 1)
-check("edit: Escape eaten", key("Escape"), True)
-check("edit: Escape goes back to the preedit before BackSpace", state["preedit"], before)
-check("edit: Escape commits nothing", state["commit"], "")
-flush_with_return()
+def edit_commit():
+    """What edit mode committed. On the default converter: everything committed
+    since the fresh focus (nothing flushes before BackSpace there). Under
+    `converter = mitsume` (10b): only what was committed from BackSpace on,
+    since Mitsume flushes the confident head of the sentence while it is typed,
+    before edit mode opens (N5 section of docs/m008-mitsume.md)."""
+    if LABEL:
+        return state["commit"][len(state.get("commit_before_edit", "")):]
+    return state["commit"]
 
-# (20) Enter in edit mode is eaten and commits nothing.
-before, eaten = open_edit()
-check("edit: Enter eaten", key("Return"), True)
-check("edit: Enter commits nothing", state["commit"], "")
-check("edit: Enter keeps the preedit", state["preedit"] != "", True)
-flush_with_return()
 
-# (21) Ctrl+J in edit mode ends the edit and shows the candidates.
-before, eaten = open_edit()
-check("edit: Ctrl+J eaten", key("j", CTRL), True)
-check("edit: Ctrl+J shows one or more candidates", len(state["candidates"]) >= 1, True)
-check("edit: Ctrl+J highlights the first span only", highlighted(state["spans"]), [0])
-key("Escape")
-flush_with_return()
+def edit_scenes():
+    """The edit-mode scenes (19)-(22); run on the default converter and again
+    under `converter = mitsume` (10b)."""
+    # (19) BackSpace after a sentence ending with a period opens edit mode: the
+    # key is eaten, only the last span is the typed ASCII romaji, the caret is at
+    # the end; Left moves the caret one keystroke; Escape goes back to the preedit
+    # before BackSpace.
+    before, eaten = open_edit()
+    check("edit: the sentence ends with 。 before BackSpace", before.endswith("。"), True)
+    check("edit: BackSpace eaten", eaten, True)
+    spans = state["spans"]
+    # fcitx5 sends neighbouring spans of the same format as one, so the romaji is
+    # found as the ASCII run at the end of the text, not as a span of its own.
+    m = ASCII_TAIL.search(state["preedit"])
+    tail = m.group(0) if m else ""
+    rest = state["preedit"][:m.start()] if m else state["preedit"]
+    check("edit: the end of the preedit is ASCII romaji", tail != "" and rest != "", True)
+    check("edit: no letters before the romaji", re.search(r"[\x21-\x7e]", rest) is None, True)
+    check("edit: the caret at the end", state["cursor"], nbytes(state["preedit"]))
+    check("edit: no highlight, no candidates", (highlighted(spans), state["candidates"]), ([], []))
+    check("edit: nothing committed", edit_commit(), "")
+    at_end = state["cursor"]
+    check("edit: Left eaten", key("Left"), True)
+    check("edit: Left moves the caret one keystroke", state["cursor"], at_end - 1)
+    check("edit: Escape eaten", key("Escape"), True)
+    check("edit: Escape goes back to the preedit before BackSpace", state["preedit"], before)
+    check("edit: Escape commits nothing", edit_commit(), "")
+    flush_with_return()
 
-# (22) Left past the start of the preedit commits everything and goes to the app.
-before, eaten = open_edit()
-lefts = []
-for _ in range(len(PERIOD_SENTENCE) + 5):
-    lefts.append(key("Left"))
-    if not lefts[-1]:
-        break
-check("edit: Left eaten until the start, then passed on", lefts[-1] is False and all(lefts[:-1]), True)
-check("edit: left past the start commits everything", state["commit"] != "" and state["preedit"] == "", True)
-print(f"     finding: edit: {len(lefts) - 1} Left key(s) eaten before the start")
+    # (20) Enter in edit mode is eaten and commits nothing.
+    before, eaten = open_edit()
+    check("edit: Enter eaten", key("Return"), True)
+    check("edit: Enter commits nothing", edit_commit(), "")
+    check("edit: Enter keeps the preedit", state["preedit"] != "", True)
+    flush_with_return()
+
+    # (21) Ctrl+J in edit mode ends the edit and shows the candidates.
+    before, eaten = open_edit()
+    check("edit: Ctrl+J eaten", key("j", CTRL), True)
+    check("edit: Ctrl+J shows one or more candidates", len(state["candidates"]) >= 1, True)
+    check("edit: Ctrl+J highlights the first span only", highlighted(state["spans"]), [0])
+    key("Escape")
+    flush_with_return()
+
+    # (22) Left past the start of the preedit commits everything and goes to the app.
+    before, eaten = open_edit()
+    lefts = []
+    for _ in range(len(PERIOD_SENTENCE) + 5):
+        lefts.append(key("Left"))
+        if not lefts[-1]:
+            break
+    check("edit: Left eaten until the start, then passed on", lefts[-1] is False and all(lefts[:-1]), True)
+    check("edit: left past the start commits everything", state["commit"] != "" and state["preedit"] == "", True)
+    print(f"     finding: edit: {len(lefts) - 1} Left key(s) eaten before the start")
+
+
+edit_scenes()
 
 # (23) Ctrl+K in normal input commits the first segment and the
 # rest stays in the preedit.
@@ -717,83 +741,91 @@ def type_cased(keys):
     return eaten
 
 
-# (28) An English word and Space after Japanese flush
-# the Japanese on its left first, then the word and one U+0020; nothing is left
-# in the preedit. Typed after a pause (`kyouha`, then `test`) and in one run
-# without a space (`kyouhatest`).
-for name, parts in (("kyouha, then test", ("kyouha", "test")), ("kyouhatest", ("kyouhatest",))):
+def english_scenes():
+    """The English-word scenes (28)-(32); run on the default converter and again
+    under `converter = mitsume` (10b)."""
+    # (28) An English word and Space after Japanese flush
+    # the Japanese on its left first, then the word and one U+0020; nothing is left
+    # in the preedit. Typed after a pause (`kyouha`, then `test`) and in one run
+    # without a space (`kyouhatest`).
+    for name, parts in (("kyouha, then test", ("kyouha", "test")), ("kyouhatest", ("kyouhatest",))):
+        fresh_focus()
+        eaten = all([type_cased(part) for part in parts])
+        check(f"English + Space ({name}): every letter eaten", eaten, True)
+        check(f"English + Space ({name}): nothing committed before Space", state["commit"], "")
+        check(f"English + Space ({name}): Space eaten", key("space"), True)
+        total = state["commit"]
+        left = total[:-len("test ")] if total.endswith("test ") else None
+        check(f"English + Space ({name}): the commit ends with 'test '", total.endswith("test "), True)
+        check(f"English + Space ({name}): the Japanese on the left flushed first, without letters",
+              left is not None and left != "" and LETTERS.search(left) is None, True)
+        check(f"English + Space ({name}): the preedit is empty", state["preedit"], "")
+        print(f"     finding: English + Space ({name}): committed {total!r} in {len(state['commits'])} commit(s)")
+        flush_with_return()
+
+    # (29) The word flushes in the case it was typed in.
     fresh_focus()
-    eaten = all([type_cased(part) for part in parts])
-    check(f"English + Space ({name}): every letter eaten", eaten, True)
-    check(f"English + Space ({name}): nothing committed before Space", state["commit"], "")
-    check(f"English + Space ({name}): Space eaten", key("space"), True)
-    total = state["commit"]
-    left = total[:-len("test ")] if total.endswith("test ") else None
-    check(f"English + Space ({name}): the commit ends with 'test '", total.endswith("test "), True)
-    check(f"English + Space ({name}): the Japanese on the left flushed first, without letters",
-          left is not None and left != "" and LETTERS.search(left) is None, True)
-    check(f"English + Space ({name}): the preedit is empty", state["preedit"], "")
-    print(f"     finding: English + Space ({name}): committed {total!r} in {len(state['commits'])} commit(s)")
+    check("English + Space (KeyBoard): every letter eaten", type_cased("KeyBoard"), True)
+    check("English + Space (KeyBoard): Space eaten", key("space"), True)
+    check("English + Space (KeyBoard): the commit ends with 'KeyBoard '", state["commit"].endswith("KeyBoard "), True)
+    check("English + Space (KeyBoard): the preedit is empty", state["preedit"], "")
+    print(f"     finding: English + Space (KeyBoard): committed {state['commit']!r} in {len(state['commits'])} commit(s)")
     flush_with_return()
 
-# (29) The word flushes in the case it was typed in.
-fresh_focus()
-check("English + Space (KeyBoard): every letter eaten", type_cased("KeyBoard"), True)
-check("English + Space (KeyBoard): Space eaten", key("space"), True)
-check("English + Space (KeyBoard): the commit ends with 'KeyBoard '", state["commit"].endswith("KeyBoard "), True)
-check("English + Space (KeyBoard): the preedit is empty", state["preedit"], "")
-flush_with_return()
+    # (30) An English word right before a period flushes without a
+    # space when the period flushes; Enter flushes a trailing English word without a
+    # space and goes to the app.
+    fresh_focus()
+    type_cased("kyouhatest.")
+    check("English before a period: nothing committed before the next key", state["commit"], "")
+    type_cased("a")
+    check("English before a period: the commit ends with 'test。' (no space)", state["commit"].endswith("test。"), True)
+    check("English before a period: the Japanese on the left without letters",
+          LETTERS.search(state["commit"][:-len("test。")]) is None and state["commit"] != "test。", True)
+    flush_with_return()
+    fresh_focus()
+    type_cased("kyouhatest")
+    check("English before Enter: Enter not eaten", key("Return"), False)
+    check("English before Enter: the commit ends with 'test' (no space)",
+          state["commit"].endswith("test") and LETTERS.search(state["commit"][:-len("test")]) is None, True)
+    check("English before Enter: the preedit is empty", state["preedit"], "")
 
-# (30) An English word right before a period flushes without a
-# space when the period flushes; Enter flushes a trailing English word without a
-# space and goes to the app.
-fresh_focus()
-type_cased("kyouhatest.")
-check("English before a period: nothing committed before the next key", state["commit"], "")
-type_cased("a")
-check("English before a period: the commit ends with 'test。' (no space)", state["commit"].endswith("test。"), True)
-check("English before a period: the Japanese on the left without letters",
-      LETTERS.search(state["commit"][:-len("test。")]) is None and state["commit"] != "test。", True)
-flush_with_return()
-fresh_focus()
-type_cased("kyouhatest")
-check("English before Enter: Enter not eaten", key("Return"), False)
-check("English before Enter: the commit ends with 'test' (no space)",
-      state["commit"].endswith("test") and LETTERS.search(state["commit"][:-len("test")]) is None, True)
-check("English before Enter: the preedit is empty", state["preedit"], "")
+    # (31) A word readable both ways stays held after
+    # Space (full-width space in the preedit, nothing committed); the right context
+    # and Enter flush everything, the typed letters kept as letters or as kana.
+    BOTH = "made"
+    RIGHT = "ikimasu"
+    fresh_focus()
+    check("both ways: every letter eaten", type_cased(BOTH), True)
+    check("both ways: Space eaten", key("space"), True)
+    held = unbracketed(state["preedit"])
+    check("both ways: nothing committed at Space", state["commit"], "")
+    check("both ways: held in the preedit with the full-width space", held.endswith("\u3000") and held != "\u3000", True)
+    check("both ways: held as the spelling or as kana",
+          held.startswith(BOTH) or LETTERS.search(held) is None, True)
+    print(f"     finding: both ways: held as {held!r}")
+    type_cased(RIGHT)
+    print(f"     finding: both ways: after the right context: committed {state['commit']!r}, preedit {state['preedit']!r}")
+    check("both ways: Enter not eaten", key("Return"), False)
+    total = state["commit"]
+    check("both ways: Enter flushes everything", total != "" and state["preedit"] == "", True)
+    check("both ways: the typed letters kept as the spelling or as kana",
+          total.startswith(BOTH + " ") or (LETTERS.search(total) is None and "\u3000" in total), True)
+    print(f"     finding: both ways: flushed as {'the spelling' if total.startswith(BOTH) else 'kana'}: {total!r}")
 
-# (31) A word readable both ways stays held after
-# Space (full-width space in the preedit, nothing committed); the right context
-# and Enter flush everything, the typed letters kept as letters or as kana.
-BOTH = "made"
-RIGHT = "ikimasu"
-fresh_focus()
-check("both ways: every letter eaten", type_cased(BOTH), True)
-check("both ways: Space eaten", key("space"), True)
-held = unbracketed(state["preedit"])
-check("both ways: nothing committed at Space", state["commit"], "")
-check("both ways: held in the preedit with the full-width space", held.endswith("\u3000") and held != "\u3000", True)
-check("both ways: held as the spelling or as kana",
-      held.startswith(BOTH) or LETTERS.search(held) is None, True)
-print(f"     finding: both ways: held as {held!r}")
-type_cased(RIGHT)
-print(f"     finding: both ways: after the right context: committed {state['commit']!r}, preedit {state['preedit']!r}")
-check("both ways: Enter not eaten", key("Return"), False)
-total = state["commit"]
-check("both ways: Enter flushes everything", total != "" and state["preedit"] == "", True)
-check("both ways: the typed letters kept as the spelling or as kana",
-      total.startswith(BOTH + " ") or (LETTERS.search(total) is None and "\u3000" in total), True)
-print(f"     finding: both ways: flushed as {'the spelling' if total.startswith(BOTH) else 'kana'}: {total!r}")
+    # (32) Ctrl+J on a word readable both ways lists its spelling as
+    # typed among the candidates.
+    fresh_focus()
+    type_cased("Made")
+    check("both ways: Ctrl+J eaten", key("j", CTRL), True)
+    check("both ways: Ctrl+J lists the spelling as typed", "Made" in state["candidates"], True)
+    print(f"     finding: both ways: Ctrl+J: {len(state['candidates'])} candidate(s)")
+    key("Escape")
+    flush_with_return()
 
-# (32) Ctrl+J on a word readable both ways lists its spelling as
-# typed among the candidates.
-fresh_focus()
-type_cased("Made")
-check("both ways: Ctrl+J eaten", key("j", CTRL), True)
-check("both ways: Ctrl+J lists the spelling as typed", "Made" in state["candidates"], True)
-print(f"     finding: both ways: Ctrl+J: {len(state['candidates'])} candidate(s)")
-key("Escape")
-flush_with_return()
+
+english_scenes()
+
 
 # --- config.txt ---------------------------------------------
 
@@ -1023,6 +1055,20 @@ check("mitsume: the preedit is shown", mitsume_preedit != "", True)
 check("mitsume: Enter commits text without romaji",
       state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
 print(f"     finding: mitsume: preedit before Enter {mitsume_preedit!r}, committed {state['commit']!r}")
+
+# (10b) INTENT E5: with `converter = mitsume` (the IME's Mitsume judge, edit-mode
+# fixed spans and English spellings as their own segments) the edit-mode scenes
+# (19)-(22) and the English scenes (28)-(32) pass with the same assertions;
+# their labels start with `mitsume: `. Differences from the default converter
+# are recorded in the N5 section of docs/m008-mitsume.md.
+flush_with_return()
+LABEL = "mitsume: "
+edit_scenes()
+english_scenes()
+LABEL = ""
+check("mitsume: still converting with Mitsume (no other load line)",
+      [l for l in new_lines(mark) if l.startswith("fluentim: zenz model") or l.startswith("fluentim: mitsume-v1-nano")
+       and not l.startswith(mitsume_line)], [])
 
 fresh_focus()
 write_config("converter = sweet\nzenz_model = small\n")

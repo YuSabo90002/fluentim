@@ -12,8 +12,13 @@
 //! feeds a history or user lexicon, or commits (INTENT N2, C9).
 //!
 //! [`judge`] holds `MitsumeJudge`, Mitsume behind the IME's `Judge` seam.
+//! [`ime`] holds [`ImeJudge`], the IME's Mitsume judge with fixed spans,
+//! English spellings and the length bound (INTENT E5, C9).
 
+pub mod ime;
 pub mod judge;
+
+pub use ime::ImeJudge;
 
 use std::path::Path;
 

@@ -18,13 +18,15 @@
 //! `converter = sweet|mitsume` (default `sweet`) sits right before
 //! `zenz_model`; an invalid value falls back to `sweet` with one warning. With
 //! `converter = mitsume` and no valid `threshold_nats` line the threshold in
-//! effect is `MITSUME_THRESHOLD_NATS`.
+//! effect is `MITSUME_THRESHOLD_NATS`, and with no valid `strong_nats` line
+//! the strong-homophone gap is `MITSUME_STRONG_NATS` (owner ruling
+//! 2026-12-16, the homophone hold carried onto Mitsume).
 
 use std::num::NonZeroU32;
 
 use fluentim_input::{Comma, InputConfig, Punct};
 use sweet_fcitx5::config::DEFAULT_LOG_EXCLUDE;
-use sweet_fcitx5::{Converter, LogSettings, MITSUME_THRESHOLD_NATS, Settings, ZenzModel, parse_config};
+use sweet_fcitx5::{Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, Settings, ZenzModel, parse_config};
 
 /// The recorded measured defaults (counting `eng`).
 const RECORDED_DEFAULT: &str = "- 既定: `stable_k = 1`・`hold = 3`（数え方 eng）";
@@ -509,5 +511,44 @@ fn mitsume_without_threshold_line_uses_the_mitsume_threshold() {
     let (s, _) = parse_config("converter = mitsume\n");
     for key in sweet_fcitx5::config::KEYS.iter().filter(|k| !["converter", "threshold_nats"].contains(*k)) {
         assert_eq!(s.value(key), Settings::default().value(key), "{key}");
+    }
+}
+
+#[test]
+fn mitsume_without_strong_line_uses_the_mitsume_strong_nats() {
+    assert_eq!(MITSUME_STRONG_NATS, 1.39, "provisional: the IME's current value until the sweep");
+    assert_eq!(sweet_fcitx5::config::MITSUME_STRONG_NATS, MITSUME_STRONG_NATS);
+    // No strong_nats line: the Mitsume default, in the rule and the summary.
+    for text in ["converter = mitsume\n", "hold = 2\nconverter = mitsume\n", "converter = mitsume\nthreshold_nats = 2.5\n"] {
+        let (s, w) = parse_config(text);
+        assert!(w.is_empty(), "{text:?}: {w:?}");
+        assert_eq!(s.input.rule.strong_nats, MITSUME_STRONG_NATS, "{text:?}");
+        assert!(s.summary().contains("strong_nats = 1.39, "), "{}", s.summary());
+    }
+    // A strong_nats line wins, before or after the converter line.
+    for (text, want) in [
+        ("strong_nats = 0.5\nconverter = mitsume\n", 0.5),
+        ("converter = mitsume\nstrong_nats = 2.25\n", 2.25),
+    ] {
+        let (s, w) = parse_config(text);
+        assert!(w.is_empty(), "{text:?}: {w:?}");
+        assert_eq!(s.input.rule.strong_nats, want, "{text:?}");
+    }
+    // An invalid strong_nats line is no setting: the Mitsume default, named in
+    // the warning, also when the converter line comes later.
+    for text in ["strong_nats = x\nconverter = mitsume\n", "converter = mitsume\nstrong_nats = -1\n"] {
+        let (s, w) = parse_config(text);
+        assert_eq!(w.len(), 1, "{text:?}: {w:?}");
+        assert!(w[0].contains("strong_nats") && w[0].contains("既定値 1.39"), "{w:?}");
+        assert_eq!(s.input.rule.strong_nats, MITSUME_STRONG_NATS, "{text:?}");
+    }
+    // A valid line, then an invalid one: the later line wins, back to the default.
+    let (s, w) = parse_config("converter = mitsume\nstrong_nats = 3.0\nstrong_nats = no\n");
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!(s.input.rule.strong_nats, MITSUME_STRONG_NATS);
+    // The sweet converter keeps its own default.
+    for text in ["", "converter = sweet\n", "converter = mitsume\nconverter = sweet\n"] {
+        let (s, _) = parse_config(text);
+        assert_eq!(s.input.rule.strong_nats, Settings::default().input.rule.strong_nats, "{text:?}");
     }
 }

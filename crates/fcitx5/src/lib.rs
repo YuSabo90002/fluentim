@@ -67,7 +67,7 @@ mod keysym;
 pub mod logging;
 pub mod worker;
 
-pub use config::{Converter, LogSettings, MITSUME_THRESHOLD_NATS, Settings, parse_config};
+pub use config::{Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, Settings, parse_config};
 use logging::{ContextInfo, Recorder, Sink};
 pub use ffi::*;
 pub use keysym::{Input, translate};
@@ -176,20 +176,22 @@ fn mitsume_paths() -> Vec<PathBuf> {
     v
 }
 
-/// Builds the Mitsume judge from the bundle in `dir`, opened at
-/// [`fluentim_mitsume::ime_threads`] threads. Opens only: no conversion.
-/// Also returns the thread count and whether `english.dat` was loaded;
-/// `None` when the bundle does not open.
-fn mitsume_judge(dir: &Path) -> Option<(fluentim_mitsume::judge::MitsumeJudge, usize, bool)> {
+/// Builds the Mitsume judge ([`fluentim_mitsume::ImeJudge`]: edit-mode fixed
+/// spans, English spellings as their own segments, the length bound) from the
+/// bundle in `dir`, opened at [`fluentim_mitsume::ime_threads`] threads.
+/// Opens only: no conversion. Also returns the thread count and whether
+/// `english.dat` was loaded (the judge never uses it); `None` when the bundle
+/// does not open.
+fn mitsume_judge(dir: &Path) -> Option<(fluentim_mitsume::ImeJudge, usize, bool)> {
     let threads = fluentim_mitsume::ime_threads();
-    let engine = fluentim_mitsume::Mitsume::open(dir, threads).ok()?;
-    let english = engine.has_english();
-    Some((fluentim_mitsume::judge::MitsumeJudge::new(engine), threads, english))
+    let judge = fluentim_mitsume::ImeJudge::open(dir, threads).ok()?;
+    let english = judge.has_english();
+    Some((judge, threads, english))
 }
 
 /// Opens Mitsume from the first bundle directory that exists and opens.
 /// Prints one line about the result (paths only).
-fn load_mitsume() -> Option<fluentim_mitsume::judge::MitsumeJudge> {
+fn load_mitsume() -> Option<fluentim_mitsume::ImeJudge> {
     let loaded = mitsume_paths()
         .into_iter()
         .filter(|d| d.is_dir())

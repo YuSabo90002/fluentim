@@ -85,9 +85,11 @@ name = "fluentim-mitsume"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "fluentim-input",
  "fluentim-rule",
  "mitsume-core",
  "mitsume-ggml",
+ "serde_json",
 ]
 
 [[package]]

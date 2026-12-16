@@ -22,7 +22,9 @@
 //! `converter` chooses what converts: `sweet` (sweet-engine with zenz, the
 //! default) or `mitsume` (the embedded Mitsume engine with mitsume-v1-nano).
 //! With `converter = mitsume` and no valid `threshold_nats` line, the
-//! threshold in effect is [`MITSUME_THRESHOLD_NATS`] instead of 2.7. `fluentim_rule::RuleConfig::default()` is left as is;
+//! threshold in effect is [`MITSUME_THRESHOLD_NATS`] instead of 2.7, and with
+//! no valid `strong_nats` line the strong-homophone gap is
+//! [`MITSUME_STRONG_NATS`]. `fluentim_rule::RuleConfig::default()` is left as is;
 //! the defaults live in this layer.
 //!
 //! The input log keys are `log` (default `on`),
@@ -47,6 +49,13 @@ pub const DEFAULT_HOLD: usize = 3;
 /// `config.txt` does not set it (M006 dev choice; provisional until the
 /// threshold sweep re-fits it).
 pub const MITSUME_THRESHOLD_NATS: f64 = 2.0;
+
+/// The `strong_nats` in effect with `converter = mitsume` when `config.txt`
+/// does not set it: the gap of the last segment's Mitsume candidates (its
+/// reading converted alone) at or below which the homophone condition holds
+/// it (owner ruling 2026-12-16, the homophone hold carried onto Mitsume).
+/// Provisional: the IME's current value until the threshold sweep re-fits it.
+pub const MITSUME_STRONG_NATS: f64 = 1.39;
 
 /// What converts the reading (`converter` in `config.txt`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -364,11 +373,14 @@ fn show_key(key: &str) -> String {
 }
 
 /// The default of `key` under `converter`: `threshold_nats` is
-/// [`MITSUME_THRESHOLD_NATS`] with Mitsume, every other default is
-/// [`Settings::default`]'s.
+/// [`MITSUME_THRESHOLD_NATS`] and `strong_nats` [`MITSUME_STRONG_NATS`] with
+/// Mitsume, every other default is [`Settings::default`]'s.
 fn default_value(key: &str, converter: Converter) -> String {
     if key == "threshold_nats" && converter == Converter::Mitsume {
         return format!("{MITSUME_THRESHOLD_NATS:?}");
+    }
+    if key == "strong_nats" && converter == Converter::Mitsume {
+        return format!("{MITSUME_STRONG_NATS:?}");
     }
     Settings::default().value(key).unwrap_or_default()
 }
@@ -376,7 +388,8 @@ fn default_value(key: &str, converter: Converter) -> String {
 /// Parses the text of `config.txt`: the settings (defaults for keys not
 /// written or written with an invalid value) and one warning per skipped line
 /// or invalid value. With `converter = mitsume` and no valid `threshold_nats`
-/// line, `threshold_nats` is [`MITSUME_THRESHOLD_NATS`]. Never panics.
+/// line, `threshold_nats` is [`MITSUME_THRESHOLD_NATS`]; with no valid
+/// `strong_nats` line, `strong_nats` is [`MITSUME_STRONG_NATS`]. Never panics.
 pub fn parse_config(text: &str) -> (Settings, Vec<String>) {
     let mut settings = Settings::default();
     // One entry per warning; an invalid value's default is named once the
@@ -384,6 +397,8 @@ pub fn parse_config(text: &str) -> (Settings, Vec<String>) {
     let mut warnings: Vec<Result<String, (usize, String, String)>> = Vec::new();
     // Whether the last `threshold_nats` line set a valid value.
     let mut threshold_set = false;
+    // Whether the last `strong_nats` line set a valid value.
+    let mut strong_set = false;
     for (i, raw) in text.lines().enumerate() {
         let n = i + 1;
         let line = raw.split_once('#').map_or(raw, |(before, _)| before).trim();
@@ -400,6 +415,9 @@ pub fn parse_config(text: &str) -> (Settings, Vec<String>) {
                 if key == "threshold_nats" {
                     threshold_set = true;
                 }
+                if key == "strong_nats" {
+                    strong_set = true;
+                }
             }
             Ok(false) => warnings.push(Ok(format!("config.txt:{n}: 知らない key {} を無視しました", show_key(key)))),
             Err(e) => {
@@ -407,12 +425,18 @@ pub fn parse_config(text: &str) -> (Settings, Vec<String>) {
                 if key == "threshold_nats" {
                     threshold_set = false;
                 }
+                if key == "strong_nats" {
+                    strong_set = false;
+                }
                 warnings.push(Err((n, key.to_string(), e)));
             }
         }
     }
     if settings.converter == Converter::Mitsume && !threshold_set {
         settings.input.rule.threshold_nats = MITSUME_THRESHOLD_NATS;
+    }
+    if settings.converter == Converter::Mitsume && !strong_set {
+        settings.input.rule.strong_nats = MITSUME_STRONG_NATS;
     }
     let converter = settings.converter;
     let warnings = warnings

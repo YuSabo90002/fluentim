@@ -3,9 +3,9 @@ id: T005
 title: IME 向けの Mitsume の判定（固定区間・SCOWL で英語と決めた綴りを区切りとして大文字小文字のまま通し残りを convert・長さの上限・未知語）を作り、converter = mitsume の IME で使い、編集と英語＋Space の場面を D-Bus ハーネスで確かめる
 wave: 2
 deps: [T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 5986006f0649be654d559c9b4f6e2abcfb109dab
 worktree: null
 task_branch: null
 files:
@@ -93,3 +93,144 @@ Heavy: yes
 - NEEDS-ORCHESTRATOR: How must a trailing spelling segment (end == reading.len(), the English word still being typed) be kept undecided under Mitsume so scene (29) commits `KeyBoard `? — readings: (a) a spelling segment that ends at the reading's end gets margin 0.0 (held by the threshold; earlier spellings keep the kana-candidate gap); (b) every spelling segment gets margin 0.0 (fluentim, not Mitsume, decided it; English flushes on Space/punctuation/Enter as on sweet), dropping attempt 1's spelling-margin choice; (c) a trailing spelling gets a finite `homophone_gap` from its kana candidates converted alone (contradicts the Interface contract, and `けyぼあ` alone gives ≈1.9 > 1.39, so it would not hold here).
 - 2026-12-16 — orchestrator: attempt 2 blocked (NEEDS-ORCHESTRATOR above: with left context the trailing spelling `KeyBoa` gets the kana-candidate margin 3.30 ≥ threshold 2.0, is decided while still typed, and scene (29) commits `家yboard `). Attempt-2 work preserved at /home/yuta/.gsd-path/preserve/M008-T005-attempt2.patch (sha256 5faab33218967330522e5d27da323456e1854342ee56e13aab8bea8e1a03909d; 10 paths in /home/yuta/.gsd-path/preserve/M008-T005-attempt2.paths); the primary was restored to the base. Owner ruling (verbatim): "末尾の英単語は保留 (推奨) — 読みの最後にある英単語（まだ打っている途中）は必ず未確定にし、Space などで確定させます。途中にある英単語は今の決め方のままです。直す範囲がいちばん狭く、打っている途中の語を勝手に確定しないという N5 の狙いにも合います。" INTENT unchanged; the task contract (spelling-segment margin) changes, so the build returns to plan repair; T005 returns to pending.
 - 2026-12-16 — planner (build repair after the trailing-spelling ruling): owner ruling (verbatim) "末尾の英単語は保留 (推奨) — 読みの最後にある英単語（まだ打っている途中）は必ず未確定にし、Space などで確定させます。途中にある英単語は今の決め方のままです。直す範囲がいちばん狭く、打っている途中の語を勝手に確定しないという N5 の狙いにも合います。" — a spelling segment with `end == reading.len()` gets margin `0.0` (held by the threshold; `homophone_gap` stays infinite), earlier spelling segments keep the kana-candidate gap (Approach, Interface contract, AC1, `crates/mitsume/tests/ime.rs` test); attempt-2 patch supersedes attempt 1 as the starting point; scene (29) must pass unchanged. Files, deps, Verify unchanged; the shared `ImeJudge` responses contract carries the margin rule, mirrored verbatim in T006; INTENT, SYNTHESIS, PLAN.md and T007–T012 unchanged (no text there states the spelling margin).
+- 2026-12-16 — coder build_T005 (attempt 3): re-applied the attempt-2 patch; `crates/mitsume/src/ime.rs`: a spelling segment with `end == reading.len()` gets margin `0.0` (its kana still converted for the candidates; `homophone_gap` stays `f64::INFINITY`), earlier spellings keep the kana-candidate gap; module doc updated. `crates/mitsume/tests/ime.rs`: new test `trailing_spelling_is_held` (one request `てst`+`けyぼあ` with spellings `test`, `KeyBoa`: trailing margin bits == 0.0, homophone_gap infinite, earlier margin == top-1/top-2 gap of `Mitsume::convert("", "てst", 10)` by bits, 2 calls; `KeyBoa`/`けyぼあ` with context `今日はtest ` margin 0.0). `docs/m008-mitsume.md`: trailing-spelling rule with the owner ruling verbatim and the (29) cause; (29) not listed in N5. Verify (driver `dispatch_driver.py verify`, not evidence): status pass, exit 0 — `cargo test -p fluentim-mitsume` ok (ime 13/13), `cargo test -p sweet-fcitx5` ok, D-Bus harness 279 ok lines, no failure, incl. `ok   mitsume: English + Space (KeyBoard): the commit ends with 'KeyBoard ': True`; grep checks pass. New untracked files: crates/mitsume/src/ime.rs, crates/mitsume/tests/ime.rs.
+- 2026-12-16 — orchestrator: ran `git add -N crates/mitsume/src/ime.rs crates/mitsume/tests/ime.rs` (new files, intent-to-add for landing).
+- 2026-12-16 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+  warning: `sweet-engine` (lib) generated 11 warnings
+     Compiling fluentim-log v0.1.0 (/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify/crates/log)
+     Compiling sweet-fcitx5 v0.1.0 (/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify/crates/fcitx5)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 1.61s
+       Running unittests src/lib.rs (target/debug/deps/sweet_fcitx5-d4cd581e64ce7daf)
+       Running tests/config_txt.rs (target/debug/deps/config_txt-e6ffec3907138688)
+       Running tests/keysym.rs (target/debug/deps/keysym-f61b9a359983e9b4)
+       Running tests/log_gate.rs (target/debug/deps/log_gate-84b1ed32438344ba)
+       Running tests/log_recorder.rs (target/debug/deps/log_recorder-2984b855d7008a86)
+       Running tests/worker.rs (target/debug/deps/worker-cb16bfa0063a57cc)
+     Doc-tests sweet_fcitx5
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify' is dirty
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  
+  (process:2061995): GLib-GIRepository-WARNING **: 17:01:14.418: Failed to load shared library '/nix/store/72hvf71q0vfmbyms50qgf59cnzabawm9-glib-2.90.1/lib/libglib-2.0.so.0' referenced by the typelib: /nix/store/pagq7gjgxqbi09g0091x2cxwq2kwxyx8-glibc-2.42-103/lib/libc.so.6: version `GLIBC_2.43' not found (required by /nix/store/72hvf71q0vfmbyms50qgf59cnzabawm9-glib-2.90.1/lib/libglib-2.0.so.0)
+  ```
+- 2026-12-16 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t005-verify): fail, exit 101; output tail:
+  ```
+      |               ^^^^^^^^^^^^^^^^
+  
+  warning: function `display_romaji` is never used
+     --> crates/engine/src/romaji.rs:382:15
+      |
+  382 | pub(crate) fn display_romaji(reading: &str) -> String {
+      |               ^^^^^^^^^^^^^^
+  
+  warning: function `bracket_candidate` is never used
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+  warning: `sweet-engine` (lib) generated 11 warnings
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running unittests src/lib.rs (target/debug/deps/fluentim_mitsume-be0a24c71c612185)
+       Running tests/engine.rs (target/debug/deps/engine-3d54b7f8cd1b44ca)
+       Running tests/ime.rs (target/debug/deps/ime-6491d3c06aa46024)
+  error: test failed, to rerun pass `-p fluentim-mitsume --test ime`
+  ```
+- 2026-12-16 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-16 — coder build_T005 (attempt 3, regression fix): orchestrator regression Verify of T001 failed (`open_reads_the_limit_and_english`, `english_dat_is_unused`: "FLUENTIM_TEST_MITSUME_IME is not set"). `crates/mitsume/tests/ime.rs` `installed()` now falls back to `$FLUENTIM_TEST_ASSETS/mitsume-v1-nano` when `FLUENTIM_TEST_MITSUME_IME` is unset and panics only when neither is set (no skip). T001-style run (`FLUENTIM_TEST_ASSETS`, `FLUENTIM_TEST_MITSUME` only, `cargo test --locked -p fluentim-mitsume`): all ok (engine 4, ime 13, judge 4, repeat 2, stretch 2). T005 Verify (driver, not evidence): status pass, exit 0; ime 13/13, D-Bus harness 279 ok lines, no failure, incl. `ok   mitsume: English + Space (KeyBoard): the commit ends with 'KeyBoard ': True`.
+- 2026-12-16 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+  warning: `sweet-engine` (lib) generated 11 warnings
+     Compiling fluentim-log v0.1.0 (/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify/crates/log)
+     Compiling sweet-fcitx5 v0.1.0 (/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify/crates/fcitx5)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 1.61s
+       Running unittests src/lib.rs (target/debug/deps/sweet_fcitx5-d4cd581e64ce7daf)
+       Running tests/config_txt.rs (target/debug/deps/config_txt-e6ffec3907138688)
+       Running tests/keysym.rs (target/debug/deps/keysym-f61b9a359983e9b4)
+       Running tests/log_gate.rs (target/debug/deps/log_gate-84b1ed32438344ba)
+       Running tests/log_recorder.rs (target/debug/deps/log_recorder-2984b855d7008a86)
+       Running tests/worker.rs (target/debug/deps/worker-cb16bfa0063a57cc)
+     Doc-tests sweet_fcitx5
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t005-verify' is dirty
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  
+  (process:2098034): GLib-GIRepository-WARNING **: 17:51:09.935: Failed to load shared library '/nix/store/72hvf71q0vfmbyms50qgf59cnzabawm9-glib-2.90.1/lib/libglib-2.0.so.0' referenced by the typelib: /nix/store/pagq7gjgxqbi09g0091x2cxwq2kwxyx8-glibc-2.42-103/lib/libc.so.6: version `GLIBC_2.43' not found (required by /nix/store/72hvf71q0vfmbyms50qgf59cnzabawm9-glib-2.90.1/lib/libglib-2.0.so.0)
+  ```
+- 2026-12-16 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 81/100
+  fluentim-eval: Mozc row 82/100
+  fluentim-eval: Mozc row 83/100
+  fluentim-eval: Mozc row 84/100
+  fluentim-eval: Mozc row 85/100
+  fluentim-eval: Mozc row 86/100
+  fluentim-eval: Mozc row 87/100
+  fluentim-eval: Mozc row 88/100
+  fluentim-eval: Mozc row 89/100
+  fluentim-eval: Mozc row 90/100
+  fluentim-eval: Mozc row 91/100
+  fluentim-eval: Mozc row 92/100
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  ```
+- 2026-12-16 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t005-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```

@@ -44,3 +44,31 @@ unknown-word signal: yes
 - `unknown` は `result hash` に入れません（`judge::hash_call`）。M006 の hash はそのままです。
 - 確かめたテスト: `crates/mitsume/tests/engine.rs` の `unknown_word_signal`。M006 の 8 個の読みのすべての文節で `Some`、`とうきょう` の文節は `Some(false)`、`ゑゐゎ` の先頭の文節 `ゑ` は `Some(true)`。
 - この信号を IME の保留の条件に使うかどうかは後のタスク（INTENT E4）で測って決めます。今の `MitsumeJudge` の `SegmentView.unknown` は M006 のまま `false` です。
+
+## IME の Mitsume の判定（T005）
+
+`converter = mitsume` の IME は `fluentim_mitsume::ImeJudge`（`crates/mitsume/src/ime.rs`）で判定します。既定の変換器は `sweet` のままです。
+
+- 固定区間（編集モード）: 読みをすべての固定の終わりで分けます。表記の決まった区間（`surface: Some`）はそのまま 1 つの文節にし（確信度は無限大、候補はその表記だけ）、`surface: None` の区間は越えられない区切りとして扱います。ほかの区切りは 1 つずつ公開の `convert` で変換し、左の文脈は要求の文脈にその区切りより前の表記（決まった表記・打ったままの綴り・前の区切りの 1 位）を足したものです（SYNTHESIS「Fixed spans」）。文節の位置は読み全体のバイト位置に直します。
+- 英語の綴り: SCOWL の判定（M007）が決めた綴り（`judge_spelled` の `spellings`）は `logic::check_spellings` で確かめ、固定の区切りをまたぐものと決まった区間に重なるものは使いません（`logic::usable_spellings`、`logic::truncate_spellings`）。使う綴りは打った大文字・小文字のまま 1 つの文節になり、候補の先頭は綴り、その後にその綴りのかなを同じ左の文脈で 1 つの区切りとして変換したときの Mitsume の候補が続きます（Ctrl+J で両方に読める語のかなも出る）。この文節の確信度は、その Mitsume の候補の 1 位と 2 位の点の差です（2 つ未満なら無限大）。ただし読みの最後にある綴り（終わりが読みの終わり、まだ打っている途中の英単語）の確信度はいつも 0.0 で、閾値で必ず保留され、Space・句読点・Enter で確定します（`homophone_gap` は無限大のまま）。オーナーの判断（2026-12-16、原文のまま）: 「末尾の英単語は保留 (推奨) — 読みの最後にある英単語（まだ打っている途中）は必ず未確定にし、Space などで確定させます。途中にある英単語は今の決め方のままです。直す範囲がいちばん狭く、打っている途中の語を勝手に確定しないという N5 の狙いにも合います。」これがないと、ハーネスの左の文脈では打つ途中の `KeyBoa`（読み `けyぼあ`）の確信度が 3.30 になって閾値 2.0 を超え、途中で確定して (29) の `KeyBoard` + Space が `家yboard ` になりました。確かめたテスト: `crates/mitsume/tests/ime.rs` の `trailing_spelling_is_held`。
+- 保留の条件（SYNTHESIS「Hold conditions」）: すべての文節で `agree = true`、`unconstrained_differs = None`（不一致の条件は使わない）。同音の保留は継ぎます（オーナーの判断 2026-12-16、原文のまま: 「同音の保留を Mitsume で継ぐ (推奨) — 読みの最後の区切りについて、Mitsume の候補どうしの差から同音の差を作り、今の同音の保留をそのまま効かせます。…」）: 読みの最後の文節（終わりが読みの終わり）が `convert` した区切りから来たとき、その文節の読みだけを左の文脈なしで `Mitsume::convert("", 文節の読み, 10)` で変換し、その候補に `logic::homophone_gap` を掛けたものを `homophone_gap` にします（sweet の経路の「文節の読みだけで点を付ける」と同じ定義で、zenz の代わりに Mitsume の候補）。この変換も数えて hash に足します（区切りの変換の後）。ほかの文節、決まった区間、綴り、`length_bound` の応答の文節は無限大です。規則の `strong_nats` は `converter = mitsume` で行がなければ `MITSUME_STRONG_NATS`（仮に 1.39、今の IME と同じ値。T008 が合わせ直す）です。たとえば `KeyBoard` を打つ途中の読み `け` は、文脈なしの Mitsume の候補（`家` −22.18、`科` −22.19 …）から同音の差 0.015 になり、1.39 以下なので同音の条件で保留されます。`unknown` は `CARRY_UNKNOWN_WORD`（今は `true`、上の「未知語の信号」が `yes` のため）のとき Mitsume の未知語の信号（`Some(true)`）をそのまま出します。後のタスク（T007）が E4 の決まりでこの値を変えることがあります。
+- 長さの上限: 束の `config.json` の `pruner.max_tokens`（256）から `<bos>`・`<sep>`・`<eos>` の 3 を引いた 253 文字が 1 つの区切りの上限です（左の文脈が先に縮む）。越える区切りがあれば何も変換せず、区切りごとにひらがなの文節を 1 つずつ返して `length_bound = true` にします（エラーにしない）。決まった区間と綴りはその表記のまま。`crates/mitsume/tests/ime.rs` の `length_bound_at_the_boundary` が 253 文字と 254 文字で確かめます。
+- 呼ぶのは `Mitsume::convert`（固定版の公開の `GgmlRuntime::convert`）だけです。`open_keys`・`record_input`・`convert_live`・`set_history_items`・`set_user_lexicon`・`add_extra_dict`・`remove_extra_dict`・`commit` は呼ばず、打った内容は要求の間で何も残しません（INTENT N2）。同じ要求を新しい判定器と、ほかの変換を何度もした後の判定器で判定すると、点数のビットまで同じ応答になります（`repeat_identity`）。
+- 変換のたびに呼び出しの数を数え、`judge::hash_call(h, 文脈, 変換した読み, 結果)` を呼んだ順に FNV-1a に足します（`take_calls`、`hasher`）。
+
+### english.dat の扱い
+
+english.dat in the IME: unused
+
+- オーナーの判断（INTENT C9、原文のまま）: 「fluentim の英語判定を使う (推奨) — 今の IME と同じく、SCOWL で英語と決めた綴りをそのままの区切りとして渡し、残りの読みを Mitsume で変換します。エンジンには手を入れません。english.dat は作って同梱しますが「IME では使わない」と記録し、頻度を評価で選ぶ手順（E7）はやめます。」
+- `english.dat` は束に入っていて `GgmlRuntime::open` が読み込みます（IME の読み込みの行は `english.dat: yes`）が、`ImeJudge` はそれを読みも参照もしません。読みの変換（`convert`）は english.dat を使いません（使うのは `open_keys` だけ、上の「英語の経路」）。
+- 確かめたテスト: `crates/mitsume/tests/ime.rs` の `english_dat_is_unused`。入れた束（`FLUENTIM_TEST_MITSUME_IME`、`english.dat` あり）と `.#mitsume-v1-nano`（`FLUENTIM_TEST_MITSUME`、なし）で開いた `ImeJudge` が、決まった要求の一覧（文脈あり・なし、決まった固定区間と区切りだけの固定区間、入力機械が作った綴り `kyouhatest,`・`kyouhatest`・`KeyBoard,`・`Made`・`GitHub,`、ラテン文字を含む読み `usbめもりをかう`・`html5のぺーじ`）に、点数のビットまで同じ `Response` を返し、hash も同じです。
+
+### N5: Mitsume で変わる場面
+
+INTENT N5（判断）: 「silently change what the owner sees or commits while typing」をしないため、変換器を Mitsume にしたことで変えた D-Bus ハーネスとテストの場面と、その理由をここに書きます。既定の変換器（`sweet`）の場面はどれも変えていません。ハーネスは (10b) で `converter = mitsume` のまま編集モードの場面 (19)–(22) と英語の場面 (28)–(32) を同じ確かめでもう一度回します（ラベルの頭が `mitsume: `）。
+
+| 場面 | 前の期待 | Mitsume での動き | 理由 |
+|------|----------|------------------|------|
+| (19)(20) 編集モード「nothing committed」「Escape commits nothing」「Enter commits nothing」 | フォーカスし直してから何も確定していない | `kyouhaamegafuru.` を打つ途中で、確信度の高い先頭の `今日` が暗黙の確定で先に出る（BackSpace の前）。編集モードは何も確定しない | Mitsume の確信度（1 位と 2 位の差）は先頭の `今日` で閾値 2.0 を超える。Mitsume の繰り返しでは BackSpace より後に確定したものだけを数える（`edit_commit()`）。編集モードを開く・戻す・Enter を食べることの確かめは同じ |
+| (31)(32) 両方に読める語（`made`） | 綴りとかなのどちらで出るかは模型しだい（finding） | SCOWL で英語と決めた綴りは打ったまま 1 つの文節になるので、いつも綴り（`made `）で出る。Ctrl+J ではかなの候補も綴りの後に出る | INTENT C9: 綴りはそのままの区切りとして渡す。確かめ（綴りかかなのどちらか）は変えていない |
