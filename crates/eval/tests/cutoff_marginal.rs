@@ -12,6 +12,7 @@ fn seg(start: usize, end: usize, surface: &str) -> MitsumeSegment {
         end,
         surface: surface.to_string(),
         alternatives: vec![(surface.to_string(), -1.0), ("x".to_string(), -9.0)],
+        unknown: None,
     }
 }
 

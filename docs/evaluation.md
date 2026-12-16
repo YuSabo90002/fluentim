@@ -25,7 +25,7 @@ unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 ## オプション
 
 ```text
-fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>]
+fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>]
 fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>] [--assets <dir>]
 fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>] [--assets <dir>]
 fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>
@@ -38,6 +38,7 @@ fluentim-eval --composer-check <previous report> --latency-old <old composer rep
 | `--subset` | `full` | 使うコーパスの部分（下の「部分集合」） |
 | `--seed` | `20261211` | `reduced` の選び方と UD GSD の分け方の種 |
 | `--threads` | `8` | 始めに、使ってよい CPU のうち先頭の n 個に CPU アフィニティを絞る。自前のランタイムの計算のスレッドの数にもなる |
+| `--quality-threads <n>` | `1` | `--engine mitsume` だけ。品質の回（と `--curves`）を判定する Mitsume の ggml のスレッドの数。1 以上でなければ使い方の誤り（終了状態 2）。`--engine zenz`（既定）と使うと使い方の誤り（終了状態 2）。`1` のときは `args:` に入らず、`1` 以外のとき `--threshold-nats` の後に ` --quality-threads <n>` が付く。`--compare` は `args:` にこれがない報告（M008 T001 より前の Mitsume の報告すべて）を `1` で再実行する。`== mitsume ==` の `quality threads:` の行がこの値になる（M008 の評価は、1 と IME のスレッドの数で結果が違うとき IME のスレッドの数で品質の回を回す。`docs/m008-mitsume.md`） |
 | `--latency-passes` | `3` | 遅延を測る回数。`0` で `== latency ==` の節を出さない |
 | `--kernel` | `auto` | 自前のランタイムの内積の計算の経路。`auto` は AVX2 があれば `avx2`、なければ `scalar`。`scalar` は基準のスカラーの経路。どれを選んでも点数のビットは同じ |
 | `--activations` | `int8` | 自前のランタイムの、重みの行列に入る活性の形。`int8` は行の中の 8 個ずつの組ごとに量子化した int8 の活性と int32 の和（既定。注意の出力の射影だけは f32 の活性）、`f32` はすべての射影で f32 の活性（`int8` を入れる前の点数）。どちらかで点数のビットが変わる（下の「int8 化と再較正」）。採点器を選ぶものではない |
@@ -153,7 +154,7 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 
 - `convert calls: <n>`: 品質の回の Mitsume の変換の呼び出しの数。
 - `english.dat: not used`: 英語の表 `english.dat` は取得も使用もしない。
-- `quality threads: 1`: 品質の回は Mitsume を 1 スレッドで動かす（オーナーの判断「品質の回は 1 スレッドに固定 (推奨)」）。遅延の回は `--threads` のスレッドの数。
+- `quality threads: <n>`: 品質の回の Mitsume のスレッドの数。既定は 1（オーナーの判断「品質の回は 1 スレッドに固定 (推奨)」）で、`--quality-threads <n>` で変えられる（M008 T001）。遅延の回は `--threads` のスレッドの数。
 - `result hash: <16 桁の小文字の 16 進>`: 品質の回の変換の結果のハッシュ。同じ `args:` の 2 回の実行で同じになる（`--compare` で確かめる）。
 
 ### score delta（消した節）

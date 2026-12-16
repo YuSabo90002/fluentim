@@ -34,7 +34,7 @@ use fluentim_input::InputConfig;
 use fluentim_rule::{Judge, Request, Response, SpanCandidate};
 
 use crate::corpus::TypedLine;
-use crate::mitsume::{Converted, DagEdge, MitsumeSegment};
+use crate::mitsume::Converted;
 use crate::mitsume_judge::{ConvertJudge, Converter, MitsumeConfidence};
 use crate::replay;
 use crate::report::{self, Section};
@@ -53,25 +53,9 @@ pub const GAP_GRID: [f64; 20] = [
 /// unmatched segment (confidence 0) is always held.
 pub const MARGINAL_GRID: [f64; 14] = [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99, 1.0];
 
-/// One segment confidence per segment of `segments` (the segments of
-/// candidate 0), in order: the `attn_marginal` of the first edge of `dag` (in
-/// DAG order) with the segment's start, end and surface, compared as char
-/// indices of the reading; 0.0 when no edge matches. Also returns the number
-/// of segments without a matching edge (INTENT E5, E6).
-pub fn match_marginals(segments: &[MitsumeSegment], dag: &[DagEdge]) -> (Vec<f64>, usize) {
-    let mut unmatched = 0usize;
-    let conf = segments
-        .iter()
-        .map(|s| match dag.iter().find(|e| e.start == s.start && e.end == s.end && e.surface == s.surface) {
-            Some(e) => e.attn_marginal as f64,
-            None => {
-                unmatched += 1;
-                0.0
-            }
-        })
-        .collect();
-    (conf, unmatched)
-}
+/// [`fluentim_mitsume::judge::match_marginals`] (moved there with the
+/// Mitsume judge, M008 T001).
+pub use crate::mitsume_judge::match_marginals;
 
 /// The confidence a curve thresholds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

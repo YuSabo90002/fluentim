@@ -10,7 +10,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>";
 
 /// The converter a run evaluates (`--engine`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -31,6 +31,15 @@ impl EngineChoice {
         }
     }
 }
+
+/// The options that only apply to Mitsume; with `--engine zenz` (the
+/// default) each is a usage error.
+pub const MITSUME_ONLY: [&str; 1] = ["--quality-threads"];
+
+/// The quality pass's Mitsume thread count a report without
+/// `--quality-threads` in its `args:` was judged at (every report made
+/// before M008 T001).
+pub const RECORDED_QUALITY_THREADS: usize = 1;
 
 /// The options that only apply to zenz; with `--engine mitsume` each is a
 /// usage error.
@@ -149,6 +158,10 @@ pub struct Options {
     pub subset: Subset,
     pub seed: u64,
     pub threads: usize,
+    /// The ggml thread count of the Mitsume instance that runs the quality
+    /// passes (and `--curves`) (`--quality-threads`, Mitsume only); 1 by
+    /// default.
+    pub quality_threads: usize,
     pub latency_passes: usize,
     pub data: Option<PathBuf>,
     pub assets: Option<PathBuf>,
@@ -207,6 +220,7 @@ impl Default for Options {
             subset: Subset::Full,
             seed: DEFAULT_SEED,
             threads: DEFAULT_THREADS,
+            quality_threads: RECORDED_QUALITY_THREADS,
             latency_passes: DEFAULT_LATENCY_PASSES,
             data: None,
             assets: None,
@@ -284,6 +298,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--subset",
             "--seed",
             "--threads",
+            "--quality-threads",
             "--latency-passes",
             "--data",
             "--assets",
@@ -362,6 +377,12 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
                     return Err(UsageError("--threads: must be at least 1".to_string()));
                 }
             }
+            "--quality-threads" => {
+                o.quality_threads = number(&name, &value)?;
+                if o.quality_threads == 0 {
+                    return Err(UsageError("--quality-threads: must be at least 1".to_string()));
+                }
+            }
             "--latency-passes" => o.latency_passes = number(&name, &value)?,
             "--data" => o.data = Some(PathBuf::from(value)),
             "--assets" => o.assets = Some(PathBuf::from(value)),
@@ -412,6 +433,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         if let Some(other) = seen.iter().find(|n| ZENZ_ONLY.contains(&n.as_str())) {
             return Err(UsageError(format!("{other} cannot be used with --engine mitsume")));
         }
+    } else if let Some(other) = seen.iter().find(|n| MITSUME_ONLY.contains(&n.as_str())) {
+        return Err(UsageError(format!("{other} needs --engine mitsume")));
     }
     if o.typing_split == TypingSplit::Dev && o.subset != Subset::Full {
         return Err(UsageError("--typing-split dev needs --subset full".to_string()));
@@ -429,8 +452,9 @@ impl Options {
     ///
     /// With `--engine mitsume`: `--engine mitsume --subset <s> --seed <n>
     /// --threads <t> --latency-passes <l> --threshold-nats <x>`, then
-    /// `--hold <h>` when `hold` is not 3, then `--typing-split dev` for the
-    /// dev split. A zenz run's `args:` has no `--engine`.
+    /// `--quality-threads <q>` when `q` is not 1, then `--hold <h>` when
+    /// `hold` is not 3, then `--typing-split dev` for the dev split. A zenz
+    /// run's `args:` has no `--engine`.
     ///
     /// Either engine: ` --curves` comes last when `--curves` is on.
     pub fn canonical_args(&self) -> String {
@@ -443,6 +467,9 @@ impl Options {
                 self.latency_passes,
                 self.threshold_nats
             );
+            if self.quality_threads != RECORDED_QUALITY_THREADS {
+                args.push_str(&format!(" --quality-threads {}", self.quality_threads));
+            }
             self.push_hold_and_split(&mut args);
             self.push_curves(&mut args);
             return args;

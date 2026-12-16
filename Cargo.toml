@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/engine", "crates/dictc", "crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval", "crates/runtime"]
+members = ["crates/engine", "crates/dictc", "crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval", "crates/runtime", "crates/mitsume"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,8 +19,8 @@ anyhow = "1"
 [profile.dev.package.fluentim-runtime]
 opt-level = 3
 
-# The same for Mitsume (fluentim-eval only): its tests convert with the pinned
-# mitsume-v1-nano bundle.
+# The same for Mitsume (fluentim-mitsume, used by fluentim-eval): its tests
+# convert with the pinned mitsume-v1-nano bundle.
 [profile.dev.package.mitsume-core]
 opt-level = 3
 

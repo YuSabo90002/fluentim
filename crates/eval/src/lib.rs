@@ -318,13 +318,14 @@ pub fn zenz_body(
     Ok(sections)
 }
 
-/// The `== mitsume ==` section: the quality passes' convert calls and
-/// `result hash` ([`mitsume_judge`]).
-pub fn mitsume_section(calls: u64, hash: u64) -> Section {
+/// The `== mitsume ==` section: the quality passes' convert calls, their
+/// Mitsume thread count (`--quality-threads`) and `result hash`
+/// ([`mitsume_judge`]).
+pub fn mitsume_section(calls: u64, quality_threads: usize, hash: u64) -> Section {
     let mut s = Section::new("mitsume");
     s.line(format!("convert calls: {calls}"));
     s.line("english.dat: not used");
-    s.line("quality threads: 1");
+    s.line(format!("quality threads: {quality_threads}"));
     s.line(format!("result hash: {hash:016x}"));
     s
 }
@@ -332,7 +333,8 @@ pub fn mitsume_section(calls: u64, hash: u64) -> Section {
 /// [`run`] with `--engine mitsume`: only Mitsume is loaded (no zenz engine,
 /// no cold-prefill pass, no `== golden ==`). First restricts the process to
 /// `--threads` CPUs; then the header, data and quality sections judged by a
-/// [`mitsume_judge::MitsumeJudge`] at 1 thread, with `--curves` the curves
+/// [`mitsume_judge::MitsumeJudge`] at `--quality-threads` threads (1 by
+/// default), with `--curves` the curves
 /// section, the `== mitsume ==`
 /// section, and last the latency section: the peak resident memory after
 /// the quality passes and the latency passes, each on a freshly opened
@@ -341,8 +343,8 @@ pub fn run_mitsume(o: &Options) -> anyhow::Result<String> {
     let cpus = latency::pin(o.threads)?;
     let dir = mitsume_dir(o)?;
     let data = data_dir(o)?;
-    eprintln!("fluentim-eval: opening Mitsume ({}) at 1 thread", dir.display());
-    let engine = mitsume::Mitsume::open(&dir, 1)?;
+    eprintln!("fluentim-eval: opening Mitsume ({}) at {} thread(s)", dir.display(), o.quality_threads);
+    let engine = mitsume::Mitsume::open(&dir, o.quality_threads)?;
     let header = mitsume_header_section(o, &engine);
     let data_section = data_section(&data, &sample_path())?;
     let corpora = Corpora::load_split(&data, o.subset, o.seed, o.typing_split)?;
@@ -364,8 +366,9 @@ pub fn run_mitsume(o: &Options) -> anyhow::Result<String> {
 }
 
 /// The sections of a Mitsume run between `== data ==` and `== latency ==`,
-/// judged by `engine` (the quality instance, 1 thread) on `corpora` with
-/// `o`'s `InputConfig`: the quality sections; with `--curves`, the `==
+/// judged by `engine` (the quality instance, `--quality-threads` threads) on
+/// `corpora` with `o`'s `InputConfig`: the quality sections; with `--curves`,
+/// the `==
 /// curves ==` section ([`cutoff`], `gap` over [`cutoff::GAP_GRID`] then
 /// `marginal` over [`cutoff::MARGINAL_GRID`], one shared set of
 /// conversions); then `== mitsume ==` with the quality passes' convert calls
@@ -388,6 +391,6 @@ pub fn mitsume_body(o: &Options, engine: mitsume::Mitsume, corpora: &Corpora) ->
         cutoff::report_reuse(reuse);
         sections.push(cutoff::section(&points));
     }
-    sections.push(mitsume_section(calls, hash));
+    sections.push(mitsume_section(calls, o.quality_threads, hash));
     Ok(sections)
 }

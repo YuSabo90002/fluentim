@@ -54,11 +54,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "fluentim-input",
+ "fluentim-mitsume",
  "fluentim-rule",
  "fluentim-runtime",
  "libc",
- "mitsume-core",
- "mitsume-ggml",
  "regex",
  "serde_json",
  "sweet-fcitx5",
@@ -79,6 +78,16 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "fluentim-mitsume"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "fluentim-rule",
+ "mitsume-core",
+ "mitsume-ggml",
 ]
 
 [[package]]
