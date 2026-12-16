@@ -5,7 +5,7 @@ milestone: mitsume-conversion
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M008
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -188,3 +188,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — plan — build recovery: {"base": "f051f5f5c9753bbb5010209744f57c2f691c3f7d", "branch": "gsd-path/M008", "kind": "plan", "source": "build"}
 - 2026-12-16 — plan — plan approved
 - 2026-12-16 — build — build started
+- 2026-12-16 — build — T005 blocked on trailing spelling hold
