@@ -5,7 +5,7 @@ milestone: mitsume-conversion
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M008
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -176,3 +176,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — plan — planning started
 - 2026-12-16 — plan — plan approved
 - 2026-12-16 — build — build started
+- 2026-12-16 — build — T001 blocked: the pinned mitsume-engine exposes open_keys with LM fusion only through host-supplied LM callbacks (ggml LM private); owner ruling "fluentim の英語判定を使う (推奨)" changes E7 — define corrections
