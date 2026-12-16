@@ -3,9 +3,9 @@ id: T004
 title: 静かな機械で古い合成器の版と自前の合成器の版を同じ引数で続けて全体を測り、前の既定の報告との違い・誤確定率・AJIMEE・判定の遅延 p95 の判定（--composer-check、ファイルを読むだけ）を記録して文書にする
 wave: 2
 deps: [T003]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 1c9538e99c108c5045e09f703c6f731f145e907f
 worktree: null
 task_branch: null
 files:
@@ -62,3 +62,55 @@ Heavy: yes
 ## Log
 
 - 2026-12-16 — created by planner
+- 2026-12-16 — build_T004 (coder): pre-session work done. Added `fluentim-eval --composer-check <previous> --latency-old <old> --report <own>` (crates/eval/src/composer_check.rs; cli.rs `ComposerCheck` + parse branch allowing only the three options, else exit 2; main.rs exit 0 pass / 1 fail or error; lib.rs module). Reuses `compare::comparable`/`compare::diff`; integer-hundredths arithmetic; p95 percent rounded toward +inf; `<n> differing lines` = number of `compare::diff` lines (each `-`/`+` line counted). crates/eval/tests/composer_check.rs: 9 tests pass (`cargo test --locked -p fluentim-eval --test composer_check` in devShell with FLUENTIM_TEST_ASSETS); against/versus/hold_sweep tests still pass. docs/evaluation.md: options, `--composer-check` section, baseline grouping (check output is header-less), M007 section with files, builds, session commands and dropped-table effect from composer-equality.txt; the `### 結果` paragraph is a placeholder to fill after the session. Old composer build prebuilt: /nix/store/dsq5ynpgwk18w2c170qwshkrc6gnb6kd-fluentim-eval-0.1.0 (from `git+file://…?rev=cb6151a0a475bd313193852c8c60a614e4643e75#eval`, embeds that commit). Own build note: `nix build .#eval` in the worktree fails (E0583) because the git flake source omits the untracked new file crates/eval/src/composer_check.rs; it builds from a copy of HEAD plus the changed files (/nix/store/9vrbmyi17kzamyhplpdq9vv0sbkfxsky-fluentim-eval-0.1.0, usage exit 2 confirmed). For the session the own `.#eval` needs the new files in the index (orchestrator-owned Git step, e.g. `git add -N crates/eval/src/composer_check.rs crates/eval/tests/composer_check.rs`); the coder made no Git change. No latency or full measurement has been run. Verify not run yet (needs the three baseline files).
+- 2026-12-16 — NEEDS-ORCHESTRATOR: Has the owner confirmed the host is quiet now (Windows VM and other heavy work stopped) and that it can stay quiet for about 1–1.5 hours for the back-to-back old/own full runs (LESSONS 005)? — readings: (a) confirmed quiet, proceed with the session; (b) not now, wait.
+- 2026-12-16 — Orchestrator answer: (a) confirmed quiet, proceed — owner ruling verbatim "静かにした、測ってよい (推奨) — 今から 1〜1.5 時間、重い作業をしない。これが最後の重い実行で、終われば波 2 のレビューと出荷に進める" (asked 10:05 JST). Orchestrator ran `git add -N crates/eval/src/composer_check.rs crates/eval/tests/composer_check.rs` so the worktree flake sees the new files. — T004 Approach (Quiet-host gate), LESSONS 005
+- 2026-12-16 — build_T004 (coder): session run after the orchestrator answer (owner ruling verbatim: "静かにした、測ってよい (推奨) — 今から 1〜1.5 時間、重い作業をしない。これが最後の重い実行で、終われば波 2 のレビューと出荷に進める", 10:05 JST). Own build /nix/store/c3p90brf1qgjk8lfjyqmj8401c234znb-fluentim-eval-0.1.0 (commit 1c9538e…-dirty); old build /nix/store/dsq5ynpgwk18w2c170qwshkrc6gnb6kd-fluentim-eval-0.1.0 (commit cb6151a0a475bd313193852c8c60a614e4643e75). `unshare -rn`, no options, back to back, nothing else run: old 2026-12-16T10:06:36+09:00 → 10:31:25 (exit 0), own 10:31:25 → 10:56:14 (exit 0). Per-pass p95: old 59.93 / 59.86 / 59.86 ms (p95 59.86, p50 12.79); own 59.59 / 60.02 / 60.41 ms (p95 59.95, p50 12.83). `--composer-check` exit 0: non-latency sections 4 differing lines (only `score-dump hash` and `cold-prefill hash` 9f1421d1cce4bf95 → 69fabefe03c6c067; score calls equal), old composer non-latency identical, wrong-commit +0.00 pt ok, AJIMEE 73.37 vs 73.37 yes, p95 +0.16% ok, `verdict: pass`. docs/evaluation.md result paragraph filled.
+- 2026-12-16 — build_T004 (coder): Verify via `dispatch_driver.py verify --task-id T004`: status pass, exit 0 (composer_check 9/9, header/commit/passes/threads checks, check output cmp identical with `verdict: pass`, missing-option exit 2, `--compare eval/baseline/own-x86_64-xsmall-reduced.txt` → `compare: identical`, docs greps). Not evidence; landing reruns it. Ready.
+- 2026-12-16 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-16 — orchestrator regression Verify of T003 (supersedes T002) (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t004-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-16 — orchestrator regression Verify of T002 retired: superseded by T003

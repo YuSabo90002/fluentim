@@ -28,6 +28,7 @@ unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--curves] [--compare <file>]
 fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>] [--assets <dir>]
 fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>] [--assets <dir>]
+fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>
 ```
 
 | オプション | 既定 | 意味 |
@@ -51,6 +52,7 @@ fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>] [-
 | `--compare <file>` | なし | 前の報告と比べる（下の「基準との比べ方」） |
 | `--against <file>`・`--latency-against <file>`・`--report <file>` | なし | 3 つ一緒に使い、3 つの報告の出力の行を比べるだけ（何も実行せず、モデルも読まない。下の「`--against`」）。3 つのどれかが欠けるか、`--data`・`--assets` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
 | `--versus <file>`・`--report <file>` | なし | 2 つ一緒に使い、zenz の報告と Mitsume の報告の出力の行を指標ごとに比べるだけ（何も実行せず、モデルも読まない。下の「`--versus`」）。`--report` が欠けるか、`--data`・`--assets` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
+| `--composer-check <file>`・`--latency-old <file>`・`--report <file>` | なし | 3 つ一緒に使い、前の既定の報告・古い合成器の版の報告・自前の合成器の版の報告の出力の行を比べるだけ（何も実行せず、モデルも読まない。下の「`--composer-check`」）。3 つのどれかが欠けるか、ほかのオプション（`--data`・`--assets` も）と一緒に使うと使い方の誤り（終了状態 2） |
 
 `--opt value` と `--opt=value` のどちらも使えます。同じオプションを 2 回書くと後のほうが効きます。`-h`・`--help` で使い方を出します。
 
@@ -221,6 +223,35 @@ source: measured by fluentim-eval (<zenz の報告の args>) vs (<Mitsume の報
 
 「悪くない」（INTENT E4、オーナーの判断「許容幅 0、数字をそのまま記録 (推奨)」）は、出ている値（百分率は小数 2 桁、打鍵の数は 3 桁、遅延はミリ秒の 2 桁、メモリは MiB の整数）をそのまま比べ、許容幅を置きません。AJIMEE と Mozc の百分率は `>=`、ほかは `<=` で、等しいときは「悪くない」です。判定は M008 の判断の材料で、何も切り替えません。そのため、判定が `no` でも終了状態は 0 です。行が欠けている、`runtime:` が違う、`subset:`・`seed:`・分割が報告どうしで違うときは、標準エラーに 1 行を出して終了状態 1 です。
 
+## `--composer-check`
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+"$ev/bin/fluentim-eval" --composer-check eval/baseline/own-x86_64-xsmall.txt --latency-old eval/baseline/own-x86_64-xsmall-m007-old.txt --report eval/baseline/own-x86_64-xsmall-m007.txt
+```
+
+`--composer-check <前の既定の報告> --latency-old <古い合成器の版の報告> --report <自前の合成器の版の報告>` は、M007 で入力の側を自前の合成器と SCOWL だけの英単語の判別に切り替えた版を確かめるためのもので（M007 の INTENT SC2、E6、E7、N4）、3 つの報告のファイルに出ている行を読んで比べるだけです。何も実行せず、モデルも読みません。使えるオプションはこの 3 つだけで、どれかが欠けるか、ほかのオプション（`--data`・`--assets` も）と一緒に使うと使い方の誤り（終了状態 2）です。
+
+標準出力にちょうど次の行を、この順に出します（値はファイルに出ているとおり）。
+
+```text
+== composer check ==
+non-latency sections: identical | non-latency sections: <n> differing lines（続けて違う行をすべて）
+old composer non-latency sections: identical | old composer non-latency sections: <n> differing lines
+wrong-commit rate: own <x>% vs previous <y>%: <+|-><d> pt (limit +0.10): ok|over
+ajimee exact match: own <x>% vs previous <y>%: not lower: yes|no
+judgment p95: own <a> ms vs old <b> ms: <+|-><p>% (limit +5.00%): ok|over
+verdict: pass|fail
+```
+
+- 1 行目の比べは、前の既定の報告と自前の合成器の報告の比べる部分（`--compare` と同じ、`header` を除き `== latency ==` の前まで。`compare::comparable`）です。違えば `compare::diff` の行（`-` 前の既定、`+` 自前、行の位置ごと）をそのまま全部出し、`<n>` はその行の数です。悪くなった数を隠さないためです（N4）。
+- 2 行目は、前の既定の報告と古い合成器の版の報告の比べる部分の比べです（違う行の数だけ出します）。古い版は前の既定と同じコードの入力の側なので、ここは `identical` でなければいけません。
+- 誤確定率（`== typing ==` の `wrong-commit rate:`）は、前の既定より高くても 0.10 ポイントまで（E6、オーナーの判断「誤確定率だけ 0.1 ポイントまで許す」）。`<d>` は 自前 − 前の既定。
+- AJIMEE の完全一致（`== conversion ==` の `ajimee exact match:` の百分率）は、前の既定より低くてはいけません（許容幅 0）。
+- 判定の遅延 p95（`== latency ==` の中の `judgment p95:`。回ごとの `pass <i> judgment p95:` ではない）は、続けて測った古い合成器の版の p95 の 5 % 上まで（E7、オーナーの判断「続けて測り、5% まで許す」）。`<p>` は（自前 ÷ 古い − 1）× 100 を小数 2 桁へ +∞ の方へ切り上げたもので、上限をわずかに超えた値が `+5.00%` と出ることはありません。
+
+値はどれも出ている小数 2 桁の数を整数の百分の一として計算します（浮動小数点の丸めはありません）。`verdict: pass` は、2 行目が `identical`、誤確定率が `ok`、AJIMEE が `yes`、p95 が `ok` のときだけです。`pass` なら終了状態 0、`fail` なら 1 です。ファイルがない、fluentim-eval の報告でない（`== header ==` で始まらない）、要る行がない、古い版か自前の版の報告に `== latency ==` の節がない、3 つの報告の `machine:`・`seed:`・`subset:`・`args:` の行が同じでないときは、標準エラーに `fluentim-eval: error:` の 1 行を出し、標準出力には何も出さず、終了状態 1 です。
+
 ## 基準（baseline）
 
 `eval/baseline/` の報告は、どれもコマンドの標準出力をそのまま保存したもので、手で直していません。報告は採点器で 3 つに分かれます。
@@ -229,7 +260,7 @@ source: measured by fluentim-eval (<zenz の報告の args>) vs (<Mitsume の報
 - **自前のランタイムの基準**（`runtime: own`）: `own-` で始まるほかのファイル（下の見出しのない要約を除く）。`--compare` で実行し直して比べられます。
 - **Mitsume の基準**（`runtime: mitsume`）: `mitsume-v1-nano-` で始まるファイル（下の見出しのない要約を除く）。`--compare` で実行し直して比べられます（記録した `args:` と、今のコマンドラインの `--mitsume-assets`）。
 
-`== header ==` で始まらないファイルは報告ではなく、`--compare` もできません。掃引の要約（`*-sweep.txt`: `own-x86_64-xsmall-dev-sweep.txt`・`own-x86_64-xsmall-test-sweep.txt`・`own-x86_64-xsmall-hold-sweep.txt`・`mitsume-v1-nano-dev-sweep.txt`）、`--versus` の出力（`*-versus.txt`: `mitsume-v1-nano-versus.txt`）、M007 の T003 で消した `--equality` の出力（`composer-equality.txt`、下の「M007 の合成器と英単語の判別の等価の報告」）がそれです。
+`== header ==` で始まらないファイルは報告ではなく、`--compare` もできません。掃引の要約（`*-sweep.txt`: `own-x86_64-xsmall-dev-sweep.txt`・`own-x86_64-xsmall-test-sweep.txt`・`own-x86_64-xsmall-hold-sweep.txt`・`mitsume-v1-nano-dev-sweep.txt`）、`--versus` の出力（`*-versus.txt`: `mitsume-v1-nano-versus.txt`）、M007 の T003 で消した `--equality` の出力（`composer-equality.txt`、下の「M007 の合成器と英単語の判別の等価の報告」）、`--composer-check` の出力（`own-x86_64-xsmall-m007-check.txt`、下の「M007 の自前の合成器の評価と遅延」）がそれです。M007 の `own-x86_64-xsmall-m007-old.txt`・`own-x86_64-xsmall-m007.txt` は自前のランタイムの報告（`runtime: own`）です。
 
 下の M004 の節は、当時のエンジン（main 2562180 の系統で、エンジンに手を入れていないもの）を測った sweet-zenz の記録です。
 
@@ -511,6 +542,62 @@ GitHub	GitHub	old English@0	own English@5
 | `crates/input/tests/log_events.rs` | `english_word_and_space`（打ったとおりの大文字小文字の断片） | `GitHub` → `KeyBoard` |
 | `crates/input/tests/log_events.rs` | `english_word_before_period_and_enter` | `GitHub.` → `KeyBoard.` |
 | `crates/fcitx5/tests/dbus_harness.py` | 確かめ (29) とモジュールの説明 | `GitHub` → `KeyBoard` |
+
+## M007 の自前の合成器の評価と遅延
+
+M007 の T004 で、古い合成器（sweet-engine の `romaji::Composer` と、`english.tsv`・`tech_terms.tsv`・`vrchat.tsv` も読む英単語の判別）の版と、自前の合成器（`fluentim_input::kana::Composer` と SCOWL だけを読む `fluentim_input::words`）の版を、同じ機械・同じ引数・同じスレッドの数で、続けて全体を測りました（M007 の INTENT SC2、E6、E7）。前の既定は M005 の `eval/baseline/own-x86_64-xsmall.txt`（zenz-v3.1-xsmall、自前のランタイム int8、`full`、test、種 `20261211`、`2.7 / 1.39`、`hold 3`、8 スレッドで 3 回の遅延）で、測り直していません（オーナーの訂正「測り直しは最小限で」）。品質の節はこの報告とファイルどうしで比べ、遅延だけは同じ日に続けて測った古い合成器の版と比べます。`--compare` の別の全体の実行はしていません。
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/baseline/own-x86_64-xsmall-m007-old.txt` | 古い合成器の版。T003 の `base`（`cb6151a0a475bd313193852c8c60a614e4643e75`、切り替えを入れる前の木）のきれいなチェックアウトから作った `.#eval`（`nix build "git+file://<リポジトリ>?rev=cb6151a0a475bd313193852c8c60a614e4643e75#eval"`。報告の `commit:` はその SHA）を、オプションなし（前の既定と同じ引数）で動かした標準出力をそのまま保存したもの |
+| `eval/baseline/own-x86_64-xsmall-m007.txt` | 自前の合成器の版。T004 の木の `.#eval` を、オプションなしで動かした標準出力をそのまま保存したもの |
+| `eval/baseline/own-x86_64-xsmall-m007-check.txt` | `--composer-check eval/baseline/own-x86_64-xsmall.txt --latency-old eval/baseline/own-x86_64-xsmall-m007-old.txt --report eval/baseline/own-x86_64-xsmall-m007.txt` の標準出力をそのまま保存したもの（見出しのない要約。報告ではない） |
+
+測り方: オーナーが機械が静か（Windows の VM とほかの重い作業を止めた）と確かめ、そのまま静かにしておけると答えてから、通信を切って（`unshare -rn`）古い版、続けて自前の版を動かしました（LESSONS 005）。オプションなしの既定は前の既定の引数（`--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 3 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39`）と同じです。
+
+```sh
+old=$(nix build "git+file://$PWD?rev=cb6151a0a475bd313193852c8c60a614e4643e75#eval" --no-link --print-out-paths)
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$old/bin/fluentim-eval" > eval/baseline/own-x86_64-xsmall-m007-old.txt
+unshare -rn "$ev/bin/fluentim-eval" > eval/baseline/own-x86_64-xsmall-m007.txt
+"$ev/bin/fluentim-eval" --composer-check eval/baseline/own-x86_64-xsmall.txt --latency-old eval/baseline/own-x86_64-xsmall-m007-old.txt --report eval/baseline/own-x86_64-xsmall-m007.txt > eval/baseline/own-x86_64-xsmall-m007-check.txt
+```
+
+### 結果
+
+2026-12-16、オーナーの「静かにした、測ってよい (推奨) — 今から 1〜1.5 時間、重い作業をしない。これが最後の重い実行で、終われば波 2 のレビューと出荷に進める」（10:05 JST）の後に、古い版を 10:06:36〜10:31:25、続けて自前の版を 10:31:25〜10:56:14（JST）に動かしました（どちらも終了状態 0）。機械は前の既定と同じ AMD Ryzen 7 9800X3D 8-Core Processor、8 スレッド（`cpus: 0-7`）、3 回です。自前の版の報告の `commit:` は `1c9538e99c108c5045e09f703c6f731f145e907f-dirty`（T003 を入れた HEAD に T004 の変更を足した木）です。
+
+`eval/baseline/own-x86_64-xsmall-m007-check.txt`（終了状態 0）:
+
+```text
+== composer check ==
+non-latency sections: 4 differing lines
+-score-dump hash: 9f1421d1cce4bf95
++score-dump hash: 69fabefe03c6c067
+-cold-prefill hash: 9f1421d1cce4bf95
++cold-prefill hash: 69fabefe03c6c067
+old composer non-latency sections: identical
+wrong-commit rate: own 6.83% vs previous 6.83%: +0.00 pt (limit +0.10): ok
+ajimee exact match: own 73.37% vs previous 73.37%: not lower: yes
+judgment p95: own 59.95 ms vs old 59.86 ms: +0.16% (limit +5.00%): ok
+verdict: pass
+```
+
+- 古い合成器の版の比べる部分は、前の既定の報告とバイト単位で同じでした。
+- 自前の合成器の版で前の既定と違ったのは `== golden ==` の 2 つのハッシュだけです。`score calls: 39855` は同じで、`== data ==`・`== typing ==`・`== conversion ==`・`== distributions ==` の行（誤確定率・hold rate・打鍵の数・AJIMEE・Mozc・分布）はすべて同じです。採点の呼び出しの数は同じで、どれかの呼び出しのプロンプトか候補が変わった（捨てた表で英単語の切れ目が変わり、採点に渡る文字が変わった）ことだけが、ハッシュに出ています。`score-dump hash` と `cold-prefill hash` は自前の版でも互いに同じです。
+- 判定の遅延 p95 は、古い版 59.86 ms（回ごとに 59.93・59.86・59.86 ms、p50 12.79 ms）、自前の版 59.95 ms（回ごとに 59.59・60.02・60.41 ms、p50 12.83 ms）で、+0.16 % です（上限 +5.00 %）。常駐メモリの最大は古い版 1461 MiB、自前の版 1499 MiB です（測った量で、比べる部分にも判定にも入りません）。
+
+### 捨てた表の影響
+
+`eval/baseline/composer-equality.txt` の `== corpora ==` では、読みはどのコーパスでも違わず（`reading differs 0`、往復の結果の違いも 0）、違ったのは英単語の単位だけです。評価の品質の節が使うコーパスでは:
+
+| コーパス（評価の節） | class differs | start differs | 表ごと（`== corpus differences ==` の数） |
+|----------------------|---------------|---------------|-------------------------------------------|
+| ud-gsd test（`== typing ==`） | 0 | 76 | english.tsv 73、tech_terms.tsv 19 |
+| ajimee（`== conversion ==`） | 0 | 34 | english.tsv 34、tech_terms.tsv 12 |
+| mozc（`== conversion ==`） | 1 | 19 | english.tsv 20、tech_terms.tsv 10 |
+
+全体（train・dev・ITA も含む）は `class differs 5`、`start differs 1280`、`unexplained 0`、表ごとに `english.tsv 1236`、`tech_terms.tsv 381`、`vrchat.tsv 0` です（1 つの違いを 2 つの表の綴りが説明することがあるので、表ごとの数の和は違いの数より多くなります）。3 表の綴りを打った `== table spellings ==` では、`english.tsv` 287 個のうち class 25・start 18、`tech_terms.tsv` 189 個のうち class 18・start 17、`vrchat.tsv` 34 個のうち class 2・start 5 が変わりました。評価の行では、上の「結果」のとおり品質の数（誤確定率・hold rate・打鍵の数・AJIMEE・Mozc・分布）は 1 つも変わらず、変わったのは採点の呼び出しの中身のハッシュ（`== golden ==` の `score-dump hash`・`cold-prefill hash`）だけでした。
 
 ## 切り替えの判定
 
