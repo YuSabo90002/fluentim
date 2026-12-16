@@ -193,3 +193,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — plan — build recovery: {"base": "308f5d634eb4fdf5194d7dab630cbd27bb7d366f", "branch": "gsd-path/M008", "kind": "plan", "source": "build"}
 - 2026-12-16 — plan — plan approved
 - 2026-12-16 — build — build started
+- 2026-12-16 — build — T009 plan defect repaired: Verify identifies the previous default by model: line, not --engine zenz in args (owner ruling, no remeasurement); attempt preserved, task back to pending
