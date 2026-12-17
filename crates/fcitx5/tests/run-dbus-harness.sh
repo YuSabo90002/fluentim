@@ -47,9 +47,9 @@ Layout=
 0=Default
 PROFILE
 
-# The model and the dictionary must come from the addon's output, not from
-# the environment or the user's data directory.
-unset FLUENTIM_DICT FLUENTIM_ZENZ WAYLAND_DISPLAY DISPLAY
+# The models, the dictionary and the Mitsume bundle must come from the addon's
+# output, not from the environment or the user's data directory.
+unset FLUENTIM_DICT FLUENTIM_ZENZ FLUENTIM_MITSUME WAYLAND_DISPLAY DISPLAY
 export XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache"
 mkdir -p "$tmp/home"
 export XDG_STATE_HOME="$tmp/state" HOME="$tmp/home" FLUENTIM_HARNESS_TMP="$tmp"

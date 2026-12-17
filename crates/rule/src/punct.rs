@@ -7,7 +7,7 @@
 //! reading passed to the engine does not change (the caller's responsibility), and the
 //! ordering against period forcing belongs to the state machine, not here.
 
-use crate::engine::SegmentView;
+use crate::judge::SegmentView;
 
 /// Punctuation characters. Romaji `,` and `.` arrive here already
 /// converted to `、` and `。`; other symbols (`・`, `…`, half-width `?`, `!`, `,`, `.`)

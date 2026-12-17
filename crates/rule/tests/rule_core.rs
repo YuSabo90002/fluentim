@@ -6,16 +6,9 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use fluentim_rule::{
-    Conditions, Counting, Engine, HoldReason, Response, RuleConfig, SegmentView, flush_count, hold_reasons, is_period,
+    Conditions, Counting, HoldReason, Response, RuleConfig, SegmentView, flush_count, hold_reasons, is_period,
     right_counts,
 };
-
-fn assert_send<T: Send>() {}
-
-#[test]
-fn engine_is_send() {
-    assert_send::<Engine>();
-}
 
 /// A segment that meets every condition: large margin, no strong homophone, agrees
 /// with the draft, known word.

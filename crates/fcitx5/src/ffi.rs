@@ -14,8 +14,10 @@ fn guard<T>(default: T, f: impl FnOnce() -> T) -> T {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or(default)
 }
 
-/// Loads the dictionary and the zenz model now and starts the judgment
-/// worker; returns whether both were found.
+/// Opens the default converter's judge now (the embedded Mitsume with the
+/// mitsume-v1-nano bundle) and starts the judgment worker; returns whether
+/// the bundle was found and opened. system.dict and the zenz models are
+/// loaded only for `converter = sweet`.
 #[unsafe(no_mangle)]
 pub extern "C" fn sweet_init() -> bool {
     guard(false, || worker().is_some())

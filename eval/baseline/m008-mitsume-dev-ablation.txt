@@ -1,0 +1,111 @@
+== header ==
+tool: fluentim-eval
+commit: 174488ec8db496ed8b117d6cdd9dcdb6f7508a36-dirty
+machine: AMD Ryzen 7 9800X3D 8-Core Processor
+isa: x86_64
+feature path: avx+avx2+f16c+fma
+emulation: none
+runtime: mitsume
+model: mitsume-v1-nano
+mitsume engine: 2eb502377e1b4fcb04fdd3fa20f801dca2b86772
+mitsume model revision: 439969321d08f1a198bb0ce77cb933d98b35bd3f
+mitsume backend: pruner(ggml-cpu(1t)+direct(avx2)) | lm.shared(bidir=false, direct-cpu(avx2-f16c,f16))
+seed: 20261211
+subset: full
+args: --engine mitsume --adapter ime --subset full --seed 20261211 --threads 8 --latency-passes 0 --threshold-nats 2.0 --strong-nats 1.39 --typing-split dev --ablation
+== data ==
+ud-gsd train sentences: 7050
+ud-gsd train excluded: 3078
+ud-gsd train excluded by missing-reading: 1
+ud-gsd train excluded by digits: 1828
+ud-gsd train excluded by latin: 455
+ud-gsd train excluded by symbol: 224
+ud-gsd train excluded by non-kana-reading: 0
+ud-gsd train excluded by stem-mismatch: 0
+ud-gsd train excluded by pron-mismatch: 570
+ud-gsd train excluded by untypable: 0
+ud-gsd train bunsetsu: 29398
+ud-gsd dev sentences: 507
+ud-gsd dev excluded: 223
+ud-gsd dev excluded by missing-reading: 0
+ud-gsd dev excluded by digits: 129
+ud-gsd dev excluded by latin: 40
+ud-gsd dev excluded by symbol: 21
+ud-gsd dev excluded by non-kana-reading: 0
+ud-gsd dev excluded by stem-mismatch: 0
+ud-gsd dev excluded by pron-mismatch: 33
+ud-gsd dev excluded by untypable: 0
+ud-gsd dev bunsetsu: 2106
+ud-gsd test sentences: 543
+ud-gsd test excluded: 215
+ud-gsd test excluded by missing-reading: 1
+ud-gsd test excluded by digits: 94
+ud-gsd test excluded by latin: 37
+ud-gsd test excluded by symbol: 29
+ud-gsd test excluded by non-kana-reading: 0
+ud-gsd test excluded by stem-mismatch: 0
+ud-gsd test excluded by pron-mismatch: 54
+ud-gsd test excluded by untypable: 0
+ud-gsd test bunsetsu: 2446
+ita recitation lines: 324, untypable: 0
+ita emotion lines: 100, untypable: 0
+ajimee items: 200, typable readings: 184
+mozc oss rows: 500
+mozc regression rows: 183
+keystroke lines: 5192, round-trip failures: 0
+reading sample: 48/50 agree (96.00%)
+== typing ==
+corpus: ud-gsd dev, lines: 284
+keystrokes: 21953, judgments: 13490, dropped: 0
+implicit flushes: 1471
+wrong-commit rate: 3.06%
+lines with a wrong commit: 45/284 (15.85%)
+hold rate: 64.85%
+tokens flushed on a gold prefix: 1773/5857
+keystrokes until flush: mean 17.298, p50 15.000, p95 32.000
+length-bound holds: 0
+== conversion ==
+ajimee items: 200, judged: 184, untypable: 16
+ajimee exact match: 167/184 (90.76%)
+ajimee MinCER: 1.12%
+ajimee caveat: Mitsume's author reports removing AJIMEE-Bench items from its training data by 12-character match, but that data includes Wikipedia, which AJIMEE-Bench also draws on, so these numbers are for comparison between runs, not absolute accuracy
+mozc rows: 683, judged: 393, untypable: 5, other commands: 285
+mozc excluded command Conversion Expected 12: 1
+mozc excluded command Conversion Expected 19: 1
+mozc excluded command Conversion Expected 2: 47
+mozc excluded command Conversion Expected 3: 2
+mozc excluded command Conversion Expected 5: 1
+mozc excluded command Conversion Expected 9: 91
+mozc excluded command Conversion Expected 99: 50
+mozc excluded command Conversion Expected 999: 23
+mozc excluded command Prediction Expected: 67
+mozc excluded command Suggestion Not Expected: 2
+mozc oss Conversion Expected: 186/216 (86.11%)
+mozc oss Conversion Match: 49/53 (92.45%)
+mozc oss Conversion Not Match: 37/37 (100.00%)
+mozc oss accuracy: 272/306 (88.89%)
+mozc regression Conversion Expected: 68/87 (78.16%)
+mozc regression Conversion Match: 0/0 (0.00%)
+mozc regression Conversion Not Match: 0/0 (0.00%)
+mozc regression accuracy: 68/87 (78.16%)
+mozc Conversion Expected: 254/303 (83.83%)
+mozc Conversion Match: 49/53 (92.45%)
+mozc Conversion Not Match: 37/37 (100.00%)
+mozc accuracy: 340/393 (86.51%)
+== distributions ==
+segments: 97348
+margin: count 97348, min 0.000, p10 0.943, p50 6.757, p90 12.025, max 30.432
+margin non-finite: 0 (+inf 0, -inf 0, nan 0)
+homophone gap: count 12747, min 0.000, p10 0.141, p50 1.566, p90 4.867, max 29.237
+homophone gap non-finite: 84601 (+inf 84601, -inf 0, nan 0)
+== ablation ==
+homophones off: wrong-commit rate 3.06%, hold rate 64.85%, keystrokes until flush mean 17.297
+reselected off: wrong-commit rate 3.06%, hold rate 64.85%, keystrokes until flush mean 17.298
+disagreement off: wrong-commit rate 3.06%, hold rate 64.85%, keystrokes until flush mean 17.298
+unknown_word off: wrong-commit rate 3.05%, hold rate 64.83%, keystrokes until flush mean 17.298
+== mitsume ==
+adapter: ime
+convert calls: 28487
+english.dat: sha256 c9408026f96c22dea857b3d20c5ad837e12478d48446d40f580a65b3242c7913
+quality threads: 1
+result hash: 2de33bb1a514fdaf

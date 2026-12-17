@@ -92,8 +92,9 @@ fn against_options_go_together_and_alone() {
     let a = o.against.unwrap();
     assert_eq!((a.quality.to_str(), a.latency.to_str(), a.report.to_str()), (Some("a"), Some("b"), Some("c")));
     let with = |extra: &[&'static str]| -> Vec<&'static str> { three.iter().chain(extra).copied().collect() };
-    assert!(parse(args(&with(&["--data", "d", "--assets", "e"]))).is_ok());
-    for extra in [&["--subset", "smoke"][..], &["--compare", "x"]] {
+    assert!(parse(args(&with(&["--data", "d"]))).is_ok());
+    // `--assets` (the zenz dictionary and models) was removed in M008 T011.
+    for extra in [&["--subset", "smoke"][..], &["--compare", "x"], &["--assets", "e"]] {
         assert!(parse(args(&with(extra))).is_err(), "{extra:?}");
     }
     assert!(parse(args(&["--against", "a", "--report", "c"])).is_err());
@@ -161,6 +162,43 @@ fn the_command_refuses_the_deleted_scorer() {
         let err = String::from_utf8(out.stderr).unwrap();
         assert_eq!(err.lines().count(), 1, "{err}");
         assert!(err.contains("deleted sweet-zenz scorer"), "{err}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The built command after the zenz path was removed (M008 T011): `--engine
+/// zenz` prints usage on stderr and exits 2; `--compare` of a zenz report
+/// (`runtime: own`, `args:` without `--engine` or with `--engine zenz`)
+/// prints one `fluentim-eval: error:` line and exits 1.
+#[test]
+fn the_command_refuses_the_removed_zenz_path() {
+    let run = |args: &[&std::ffi::OsStr]| Process::new(env!("CARGO_BIN_EXE_fluentim-eval")).args(args).output().unwrap();
+    for bad in [&["--engine", "zenz"][..], &["--engine", "zenz", "--subset", "reduced"], &["--engine=zenz"]] {
+        let args: Vec<&std::ffi::OsStr> = bad.iter().map(|s| s.as_ref()).collect();
+        let out = run(&args);
+        assert_eq!(out.status.code(), Some(2), "{bad:?}");
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(err.contains("removed in M008") && err.contains(fluentim_eval::cli::USAGE), "{err}");
+    }
+    let dir = std::env::temp_dir().join(format!("fluentim-zenz-removed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for args in [
+        "--model xsmall --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --kernel auto",
+        "--engine zenz --model xsmall --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8",
+    ] {
+        let p = dir.join("own.txt");
+        std::fs::write(
+            &p,
+            format!("== header ==\ntool: fluentim-eval\nemulation: none\nruntime: own\nmodel: zenz-v3.1-xsmall\nargs: {args}\n== data ==\nx: 1\n"),
+        )
+        .unwrap();
+        let out = run(&["--compare".as_ref(), p.as_os_str()]);
+        assert_eq!(out.status.code(), Some(1), "{args}");
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(err.lines().count(), 1, "{err}");
+        assert!(err.starts_with("fluentim-eval: error: ") && err.contains("removed in M008") && err.contains("read-only record"), "{err}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }

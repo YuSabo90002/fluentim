@@ -1,15 +1,17 @@
 # fluentim-eval: the offline evaluation command. A separate package so that
 # .#fluentim keeps its outputs (no bin/). The paths of the pinned evaluation
-# data, .#fluentim's assets (system.dict, zenz models), the hand-checked
-# reading sample and the Mitsume bundle, the flake revision and the Mitsume
-# pins are baked in at build time; the command reads them and fetches nothing.
+# data, the hand-checked reading sample, the M006 Mitsume bundle and the
+# installed IME Mitsume bundle (`--adapter ime`, from .#fluentim), the flake
+# revision and the Mitsume pins are baked in at build time; the command reads
+# them and fetches nothing. The zenz path (its dictionary and models) was
+# removed in M008 T011.
 #
-# Mitsume (mitsume-engine with its ggml) is built here and only here (INTENT
-# C1): bin/fluentim-eval and bin/fluentim-mitsume-probe.
+# Mitsume (mitsume-engine with its ggml) is built here with the same setup as
+# .#fluentim's addon (`mitsume.ggmlBuild`, nix/mitsume.nix):
+# bin/fluentim-eval and bin/fluentim-mitsume-probe.
 {
   lib,
   rustPlatform,
-  cmake,
   evalData,
   fluentim,
   mitsume,
@@ -48,30 +50,25 @@ rustPlatform.buildRustPackage {
 
   # mitsume-ggml's build script runs CMake itself; the CMake setup hook must
   # not configure the workspace.
-  nativeBuildInputs = [ cmake ];
+  nativeBuildInputs = mitsume.ggmlBuild.nativeBuildInputs;
   dontUseCmakeConfigure = true;
 
-  # The vendored mitsume-ggml crate is copied alone into
-  # $NIX_BUILD_TOP/cargo-vendor-dir, and its CMake file adds ggml from
-  # <crate>/cpp/../../../third_party/ggml: provide the pinned ggml there.
-  preBuild = ''
-    mkdir -p "$NIX_BUILD_TOP/third_party"
-    ln -sfn ${mitsume.ggmlSrc} "$NIX_BUILD_TOP/third_party/ggml"
-  '';
+  # The pinned ggml where mitsume-ggml's CMake file looks for it.
+  preBuild = mitsume.ggmlBuild.linkGgml;
 
   env = {
     FLUENTIM_EVAL_DATA_DIR = "${evalData}";
-    FLUENTIM_EVAL_ASSETS_DIR = "${fluentim}/share/fluentim";
     FLUENTIM_EVAL_SAMPLE = "${sample}";
     FLUENTIM_EVAL_COMMIT = rev;
+    # The M006 adapter's bundle (no english.dat), so its reports reproduce.
     FLUENTIM_EVAL_MITSUME_DIR = "${mitsume.bundle}";
+    # `--adapter ime`: the installed IME bundle (with english.dat).
+    FLUENTIM_EVAL_MITSUME_IME_DIR = "${fluentim}/share/fluentim/mitsume-v1-nano";
     FLUENTIM_EVAL_MITSUME_ENGINE = mitsume.engineRev;
     FLUENTIM_EVAL_MITSUME_MODEL = mitsume.modelRev;
-    # mitsume-ggml's CMake file forces GGML_NATIVE, whose -march=native the
-    # Nix compiler wrapper removes (no-native enforcement), leaving baseline
-    # x86-64 kernels. Ask for the AVX2-level kernels explicitly (the level of
-    # the own runtime's `avx2` path), independent of the build host.
-    NIX_CFLAGS_COMPILE = "-mavx -mavx2 -mfma -mf16c";
+    # The AVX2-level ggml kernels, independent of the build host
+    # (nix/mitsume.nix `ggmlBuild.cflags`).
+    NIX_CFLAGS_COMPILE = mitsume.ggmlBuild.cflags;
   };
 
   meta = {

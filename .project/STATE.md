@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: own-composer-english
+milestone: mitsume-conversion
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M007
+branch: gsd-path/M008
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/007-own-composer-english
+archive: .project/archive/008-mitsume-conversion
 integration_default: direct
 integration: direct
 integration_source: default
@@ -164,3 +164,49 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-16 — ship — build done; final review pending
 - 2026-12-16 — ship — final gate passed; shipping approval pending
 - 2026-12-16 — shipped — archive preflight passed; shipment recorded
+- 2026-12-16 — inspect — next milestone bound: base 10d82a9cda5ae7de221c53fe7f2387d917b6439d, previous archive .project/archive/007-own-composer-english, ship 0e4c8bbe3a758d036892cce9fa8e68e81d6dc2a3, integration 10d82a9cda5ae7de221c53fe7f2387d917b6439d, previous branch gsd-path/M007
+- 2026-12-16 — inspect — inspection artifacts passed
+- 2026-12-16 — define — milestone define started
+- 2026-12-16 — define — program roadmap re-slice approved
+- 2026-12-16 — define — milestone intent approved
+- 2026-12-16 — research — research started
+- 2026-12-16 — research — research done: .project/research/RESEARCH.md; dispatched stack; skipped domain, pitfalls, similar; 1 question
+- 2026-12-16 — decide — decision synthesis started
+- 2026-12-16 — decide — decide done: .project/research/SYNTHESIS.md validated
+- 2026-12-16 — plan — planning started
+- 2026-12-16 — plan — plan approved
+- 2026-12-16 — build — build started
+- 2026-12-16 — build — T001 blocked: the pinned mitsume-engine exposes open_keys with LM fusion only through host-supplied LM callbacks (ggml LM private); owner ruling "fluentim の英語判定を使う (推奨)" changes E7 — define corrections
+- 2026-12-16 — define — build intent corrections requested
+- 2026-12-16 — define — build recovery: {"base": "cb99076fc0cfb6841100c31ac4c7010fbd71e37f", "branch": "gsd-path/M008", "kind": "define", "source": "build"}
+- 2026-12-16 — define — milestone intent approved
+- 2026-12-16 — plan — planning started
+- 2026-12-16 — plan — plan approved
+- 2026-12-16 — build — build started
+- 2026-12-16 — build — T005 blocked: D-Bus scene (29) KeyBoard+Space commits 家yboard under Mitsume (homophone_gap fixed at infinity); owner ruling "同音の保留を Mitsume で継ぐ (推奨)" — plan repair (INTENT unchanged, E4)
+- 2026-12-16 — plan — build plan repair requested
+- 2026-12-16 — plan — build recovery: {"base": "f051f5f5c9753bbb5010209744f57c2f691c3f7d", "branch": "gsd-path/M008", "kind": "plan", "source": "build"}
+- 2026-12-16 — plan — plan approved
+- 2026-12-16 — build — build started
+- 2026-12-16 — build — T005 blocked on trailing spelling hold
+- 2026-12-16 — plan — build plan repair requested
+- 2026-12-16 — plan — build recovery: {"base": "308f5d634eb4fdf5194d7dab630cbd27bb7d366f", "branch": "gsd-path/M008", "kind": "plan", "source": "build"}
+- 2026-12-16 — plan — plan approved
+- 2026-12-16 — build — build started
+- 2026-12-16 — build — T009 plan defect repaired: Verify identifies the previous default by model: line, not --engine zenz in args (owner ruling, no remeasurement); attempt preserved, task back to pending
+- 2026-12-17 — build — T010 blocked: Mitsume default 1.0/3.0 fails D-Bus English+Space kyouhatest (28)/(L7) and scene (18); owner ruling: hold the flip and investigate the cause first; attempt preserved, task back to pending
+- 2026-12-17 — build — T010 cause found (english_tail re-scans from a judge-decided boundary); owner ruling: fix the composer english_tail (needs INTENT E11 correction) and record scene (18) in N5 with docs fixed; build recovery to define
+- 2026-12-17 — define — build intent corrections requested
+- 2026-12-17 — define — build recovery: {"base": "bb8cb3a6b50e9792ae48072f4b7211a75ac6a30a", "branch": "gsd-path/M008", "kind": "define", "source": "build"}
+- 2026-12-17 — define — milestone intent approved
+- 2026-12-17 — plan — planning started
+- 2026-12-17 — plan — plan approved
+- 2026-12-17 — build — build started
+- 2026-12-17 — build — T011 landing blocked: regression Verifies of T001, T003, T006, T010 rerun --compare on zenz reports that T011 removes by design; T011 lacks supersedes (plan defect); attempt preserved, task back to pending
+- 2026-12-17 — plan — build plan repair requested
+- 2026-12-17 — plan — build recovery: {"base": "5fd3a6825cdb96e9536a8ae3340ff90e010caee0", "branch": "gsd-path/M008", "kind": "plan", "source": "build"}
+- 2026-12-17 — plan — plan approved
+- 2026-12-17 — build — build started
+- 2026-12-17 — ship — build done; final review pending
+- 2026-12-17 — ship — final gate passed; shipping approval pending
+- 2026-12-17 — shipped — archive preflight passed; shipment recorded

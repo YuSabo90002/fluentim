@@ -152,25 +152,40 @@ pub struct AjimeeTotals {
 
 /// Judges every typable item in order.
 pub fn judge_ajimee(judge: &mut dyn Judge, right_context: usize, items: &[AjimeeItem]) -> anyhow::Result<AjimeeTotals> {
+    Ok(judge_ajimee_items(judge, right_context, items)?.0)
+}
+
+/// [`judge_ajimee`] and the per-item verdicts, in item order: `None` for an
+/// untypable item, else `Some(exact match)` (the judgment counted in
+/// `ajimee exact match`).
+pub fn judge_ajimee_items(
+    judge: &mut dyn Judge,
+    right_context: usize,
+    items: &[AjimeeItem],
+) -> anyhow::Result<(AjimeeTotals, Vec<Option<bool>>)> {
     let mut t = AjimeeTotals { items: items.len() as u64, ..AjimeeTotals::default() };
+    let mut verdicts = Vec::with_capacity(items.len());
     for (i, item) in items.iter().enumerate() {
         eprint!("\rfluentim-eval: AJIMEE item {}/{}", i + 1, items.len());
         if !typable(&item.reading) {
             t.untypable += 1;
+            verdicts.push(None);
             continue;
         }
         let out = convert(judge, &item.context, &item.reading, right_context)
             .with_context(|| format!("AJIMEE item {}", item.index))?;
         t.judged += 1;
-        if exact_match(&out, &item.expected) {
+        let exact = exact_match(&out, &item.expected);
+        if exact {
             t.exact += 1;
         }
+        verdicts.push(Some(exact));
         t.cer_sum += min_cer(&out, &item.expected);
     }
     if !items.is_empty() {
         eprintln!();
     }
-    Ok(t)
+    Ok((t, verdicts))
 }
 
 /// Mozc results of a run: per (file, command) passes and judged rows.
@@ -187,16 +202,29 @@ pub struct MozcTotals {
 /// Judges every row in order (the command is checked first, then the
 /// reading).
 pub fn judge_mozc(judge: &mut dyn Judge, right_context: usize, rows: &[MozcRow]) -> anyhow::Result<MozcTotals> {
+    Ok(judge_mozc_rows(judge, right_context, rows)?.0)
+}
+
+/// [`judge_mozc`] and the per-row verdicts, in row order: `None` for a row
+/// with another command or an untypable reading, else `Some(pass)`.
+pub fn judge_mozc_rows(
+    judge: &mut dyn Judge,
+    right_context: usize,
+    rows: &[MozcRow],
+) -> anyhow::Result<(MozcTotals, Vec<Option<bool>>)> {
     let mut t = MozcTotals { rows: rows.len() as u64, ..MozcTotals::default() };
+    let mut verdicts = Vec::with_capacity(rows.len());
     for (i, row) in rows.iter().enumerate() {
         eprint!("\rfluentim-eval: Mozc row {}/{}", i + 1, rows.len());
         if !MOZC_COMMANDS.contains(&row.command.as_str()) {
             *t.other.entry(row.command.clone()).or_default() += 1;
+            verdicts.push(None);
             continue;
         }
         let reading = keys::normalize(&row.key);
         if !typable(&reading) {
             t.untypable += 1;
+            verdicts.push(None);
             continue;
         }
         let out = convert(judge, "", &reading, right_context)
@@ -207,11 +235,12 @@ pub fn judge_mozc(judge: &mut dyn Judge, right_context: usize, rows: &[MozcRow])
         if pass {
             e.0 += 1;
         }
+        verdicts.push(Some(pass));
     }
     if !rows.is_empty() {
         eprintln!();
     }
-    Ok(t)
+    Ok((t, verdicts))
 }
 
 fn rate(label: &str, a: u64, n: u64) -> String {

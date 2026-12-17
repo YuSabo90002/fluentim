@@ -1,0 +1,13 @@
+== default check ==
+wrong-commit rate: mitsume 2.79% vs previous 6.83%: not higher: yes
+wrong-commit rate: mitsume 2.79% vs baseline 6.88%: not higher: yes
+ajimee exact match: mitsume 90.76% vs previous 73.37%: not lower: yes
+ajimee exact match: mitsume 90.76% vs baseline 73.37%: not lower: yes
+judgment p95: mitsume 13.98 ms vs previous 59.95 ms: not higher: yes
+judgment p95: mitsume 13.98 ms vs baseline 65.96 ms: not higher: yes
+context-bearing exact match: mitsume 77/89 (86.52%) vs previous 58/89 (65.17%): not lower: yes
+hold rate: mitsume 52.73%, previous 72.62%, baseline 73.42%
+keystrokes until flush mean: mitsume 16.019, previous 34.425, baseline 34.800
+mozc regression accuracy: mitsume 68/87 (78.16%), previous 63/87 (72.41%), baseline 64/87 (73.56%)
+peak resident memory: mitsume 316 MiB, previous 1513 MiB, baseline 757 MiB
+verdict: pass

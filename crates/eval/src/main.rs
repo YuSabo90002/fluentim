@@ -51,6 +51,19 @@ fn main() -> ExitCode {
         }
         Command::Run(o) => o,
     };
+    if let Some(c) = opts.default_check.clone() {
+        // Exit 0 on `verdict: pass`, 1 on `fail`.
+        return match fluentim_eval::default_check::run(&c.previous, &c.baseline, &c.mitsume) {
+            Ok((text, pass)) => {
+                if write_out(&text).is_err() {
+                    eprintln!("fluentim-eval: error: cannot write the check");
+                    return ExitCode::from(1);
+                }
+                if pass { ExitCode::SUCCESS } else { ExitCode::from(1) }
+            }
+            Err(e) => error(e),
+        };
+    }
     if let Some(c) = opts.composer_check.clone() {
         // Exit 0 on `verdict: pass`, 1 on `fail`.
         return match fluentim_eval::composer_check::run(&c.previous, &c.old, &c.own) {
@@ -85,6 +98,19 @@ fn main() -> ExitCode {
                     return ExitCode::from(1);
                 }
                 ExitCode::SUCCESS
+            }
+            Err(e) => error(e),
+        };
+    }
+    if opts.sweep.is_some() {
+        // Exit 0 with a chosen point, 1 with `chosen: none` or an error.
+        return match fluentim_eval::run_sweep(&opts) {
+            Ok((text, chosen)) => {
+                if write_out(&text).is_err() {
+                    eprintln!("fluentim-eval: error: cannot write the sweep");
+                    return ExitCode::from(1);
+                }
+                if chosen { ExitCode::SUCCESS } else { ExitCode::from(1) }
             }
             Err(e) => error(e),
         };

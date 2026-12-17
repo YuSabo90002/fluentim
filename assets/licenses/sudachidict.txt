@@ -1,5 +1,4 @@
-SudachiDict (https://github.com/WorksApplications/SudachiDict), lexicon
-sources version 20261015.
+SudachiDict (https://github.com/WorksApplications/SudachiDict)
 
 SudachiDict by Works Applications Co., Ltd. is licensed under the Apache
 License, Version 2.0.
@@ -8,9 +7,11 @@ License, Version 2.0.
 
 This project includes UniDic and a part of NEologd.
 
-Changes: Sweet IME selects nouns and interjections from the lexicon sources,
-converts their readings to hiragana, maps their parts of speech to Mozc's,
-gives them new costs, and compiles them into its system dictionary.
+fluentim ships Mitsume's lexicon (share/fluentim/mitsume-v1-nano/lexicon.dict,
+see mitsume-v1-nano.txt), which the authors of mitsume-v1-nano built from
+Mozc's open source dictionary (dictionary-oss.txt) and SudachiDict's lexicon
+sources. fluentim installs that lexicon unmodified and builds no dictionary of
+its own. SudachiDict's notice follows.
 
 LEGAL NOTICE INFORMATION
 ========================

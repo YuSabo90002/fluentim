@@ -10,8 +10,19 @@
       # and its qemu evaluation are gone).
       systems = [ "x86_64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      # The pinned Mitsume engine and mitsume-v1-nano bundle (evaluation only).
-      mitsumeFor = pkgs: import ./nix/mitsume.nix { inherit (pkgs) lib fetchgit fetchurl runCommand; };
+      # The pinned Mitsume engine (with its ggml) and mitsume-v1-nano bundle,
+      # built into and installed with .#fluentim (charter correction
+      # 2026-12-16) and used by .#eval.
+      mitsumeFor = pkgs: import ./nix/mitsume.nix {
+          inherit (pkgs)
+            lib
+            fetchgit
+            fetchurl
+            runCommand
+            rustPlatform
+            cmake
+            ;
+        };
     in
     {
       packages = forAllSystems (
@@ -25,8 +36,14 @@
           default = fluentim;
           eval-data = pkgs.callPackage ./nix/eval-data.nix { };
           # The Mitsume bundle: config.json, vocab.json, lexicon.dict and
-          # model.safetensors at the pinned revision (FLUENTIM_TEST_MITSUME).
+          # model.safetensors at the pinned revision (FLUENTIM_TEST_MITSUME;
+          # .#fluentim installs the same four files with english.dat under
+          # share/fluentim/mitsume-v1-nano, FLUENTIM_TEST_MITSUME_IME).
           mitsume-v1-nano = mitsume.bundle;
+          # english.dat from the SCOWL list with the one fixed count
+          # `englishCount` (nix/mitsume.nix); not used by the IME (C9).
+          # Rebuild check: nix build .#mitsume-english-dat --rebuild
+          mitsume-english-dat = mitsume.englishDat;
           eval = pkgs.callPackage ./nix/eval.nix {
             evalData = eval-data;
             inherit fluentim rev mitsume;
@@ -87,10 +104,11 @@
           SWEET_TEST_DBUS_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
           FCITX_ADDON_DIRS = "${pkgs.fcitx5}/lib/fcitx5";
           XDG_DATA_DIRS = "${pkgs.fcitx5}/share:/usr/local/share:/usr/share";
-          # The same ggml kernels as .#eval (nix/eval.nix): AVX2, FMA and F16C,
-          # not the build host's -march=native.
+          # The same ggml kernels as .#fluentim and .#eval (nix/mitsume.nix
+          # `ggmlBuild.cflags`): AVX2, FMA and F16C, not the build host's
+          # -march=native.
           NIX_ENFORCE_NO_NATIVE = "1";
-          NIX_CFLAGS_COMPILE = "-mavx -mavx2 -mfma -mf16c";
+          NIX_CFLAGS_COMPILE = mitsume.ggmlBuild.cflags;
           shellHook = ''
             if root="$(git rev-parse --show-toplevel 2>/dev/null)" && [ -f "$root/.cargo/config.toml" ]; then
               mkdir -p "$root/target"

@@ -9,7 +9,5 @@ name = "fluentim_rule"
 path = "src/lib.rs"
 
 [dependencies]
-sweet-engine = { path = "../engine" }
-fluentim-runtime = { path = "../runtime" }
 anyhow.workspace = true
 serde = { version = "1", features = ["derive"] }

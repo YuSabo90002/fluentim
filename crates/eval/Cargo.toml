@@ -19,11 +19,12 @@ serde_json = "1"
 regex.workspace = true
 libc = "0.2"
 fluentim-input = { path = "../input" }
+# Only the judge seam (`Judge`, `Request`, `Response`, hold checks); the zenz
+# `Engine` and the own runtime are no longer used (M008 T011).
 fluentim-rule = { path = "../rule" }
-fluentim-runtime = { path = "../runtime" }
 sweet-fcitx5 = { path = "../fcitx5" }
-# Mitsume (evaluation only; never in the IME, the C ABI or .#fluentim). Pinned
-# to the commit in nix/mitsume.nix; the devShell and the Nix build read the
-# sources from the Nix store (.cargo/config.toml, nix/eval.nix).
-mitsume-ggml = { git = "https://github.com/sizumita/mitsume-engine", rev = "2eb502377e1b4fcb04fdd3fa20f801dca2b86772" }
-mitsume-core = { git = "https://github.com/sizumita/mitsume-engine", rev = "2eb502377e1b4fcb04fdd3fa20f801dca2b86772" }
+# Mitsume: the runtime wrapper and judge of fluentim-mitsume, which pins
+# mitsume-engine to the commit in nix/mitsume.nix (sources from the Nix store,
+# .cargo/config.toml, nix/eval.nix). The IME embeds the same crate since the
+# charter correction of 2026-12-16 (sweet-fcitx5, .#fluentim).
+fluentim-mitsume = { path = "../mitsume" }

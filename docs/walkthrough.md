@@ -38,10 +38,10 @@ ls -R "$out"
 `ls -R` の出力で次を見ます。
 
 - 名前がすべて `fluentim` であること。対象は `lib/fcitx5/fluentim.so`、`share/fcitx5/addon/fluentim.conf`、`share/fcitx5/inputmethod/fluentim.conf`、`share/fluentim/` です。
-- `share/fluentim/zenz-v3.1-xsmall/model.safetensors` が Nix ストアの中にあること。
+- `share/fluentim/mitsume-v1-nano/` に `config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors`・`english.dat` があること。`system.dict` と `zenz-v3.1-*` がないこと（M008 で消しました）。
 - `bin/` がないこと。
 
-初回のビルドでは、固定出力の取得に通信が要ります。取得するのは Mozc OSS、SudachiDict、zenz のモデル、crate です。取得の後に `sweet-dictc` が `system.dict` を作ります。かかった時間は記録欄に書きます。
+初回のビルドでは、固定出力の取得に通信が要ります。取得するのは mitsume-engine（ggml を含む）、mitsume-v1-nano、Mozc OSS の使用許諾の表示、crate です。辞書は Mitsume の `lexicon.dict` をそのまま入れ、fluentim は辞書を作りません。かかった時間は記録欄に書きます。
 
 ### 2. 入れる
 
@@ -112,10 +112,10 @@ FCITX_ADDON_DIRS="$HOME/.nix-profile/lib/fcitx5:${FCITX_ADDON_DIRS:-}" XDG_DATA_
 ログに次の行が出ることを見ます。`<out>` は 1. の `$out` で、NixOS では system の closure の中の同じストアパスです。
 
 ```text
-fluentim: zenz model loaded from <out>/share/fluentim/zenz-v3.1-xsmall (runtime: own, kernel: avx2; system.dict: <out>/share/fluentim/system.dict)
+fluentim: mitsume-v1-nano loaded from <out>/share/fluentim/mitsume-v1-nano (threads: <数>; english.dat: yes)
 ```
 
-この行が出れば、モデルはリポジトリでなく、導入済みの addon の出力から読まれています。`runtime:` は採点に使っている実装（fluentim の自前のランタイム `own`。ほかの採点器は M005 で消したので、選べません）、`kernel:` は選ばれた計算の経路（`scalar`・`avx2`・`neon`）です。
+この行が出れば、Mitsume のモデルと辞書はリポジトリでなく、導入済みの addon の出力から読まれています。`threads:` は Mitsume を開いたスレッド数（`min(CPU 数, 8)`）、`english.dat:` は同梱の `english.dat` があったかです（IME は使いません）。変換は Mitsume だけで、zenz のモデルや `system.dict` の行は出ません。
 
 ### 5. fluentim を有効にする
 
@@ -163,7 +163,7 @@ fluentim はアプリと 4 つの経路でつながります。経路ごとに�
 3. **候補表示中**: 一文を最初から `kyouha,ekimaenohonnya` まで打ち、`Ctrl+J` を押します。
    - fcitx5 の候補窓が出て、下の欄（`setAuxDown`）に選んでいる候補の範囲の読み（ひらがな）、縦に候補が並ぶ。preedit では先頭の文節（選んでいる候補の表記）の区間だけが強調され、ほかの区間は下線だけ。カーソルは preedit の先頭。
    - 最初の `Ctrl+J` で、候補窓が先頭の文節（強調の区間）の下に出る。preedit の末尾（`Ctrl+J` の前のカーソルの位置）の下に残らない。
-   - `Ctrl+J`（と変換）で次の候補、上矢印で前の候補に移る。最後の候補で `Ctrl+J` を押すと最初に、最初の候補で上矢印を押すと最後に戻る。巡回すると、下の欄の範囲が変わる候補（区切りの違う候補）があることを見る。候補が 1 つだけのときは変わらない。
+   - `Ctrl+J`（と変換）で次の候補、上矢印で前の候補に移る。最後の候補で `Ctrl+J` を押すと最初に、最初の候補で上矢印を押すと最後に戻る。巡回しても下の欄の範囲は変わらない（既定の Mitsume の候補はどれも文節と同じ範囲）。区切りは次の 4. のとおり左右の矢印で変える。
    - 判定が戻る前に `Ctrl+J` を押したときは、範囲のひらがなだけの候補で出て、判定が戻ると候補が増える。
 4. **候補表示中の範囲と戻し**（3. の続き）:
    - 左矢印で先頭の文節を 1 文字縮め、右矢印で 1 文字伸ばす。そのたびに下の欄の範囲と候補が作り直され、選択が最初の候補に戻る。先頭の文節が読み 1 文字のときの左と、preedit の残り全部のときの右は、何も変えない。
@@ -343,15 +343,14 @@ hold = 1          # 右に 1 文節そろえば流す
 stable_k = 3      # 区切りが 3 回の判定を生き延びた文節だけを数える
 punct = attach
 comma = attach    # 「、」「，」の扱い（period にすると句点と同じに流す）
-zenz_model = xsmall
 ```
 
 ### key・値の範囲・既定値
 
 | key | 値の範囲 | 既定値 | 意味 |
 |-----|----------|--------|------|
-| `threshold_nats` | 有限で 0 以上の数 | `2.7` | 文節の確信度の閾値（nats） |
-| `strong_nats` | 有限で 0 以上の数 | `1.39` | 同音異義語の差がこれ以下なら強い同音異義語として保留する（nats） |
+| `threshold_nats` | 有限で 0 以上の数 | `1.0`（Mitsume の dev の格子探索が選んだ値） | 文節の確信度の閾値（nats） |
+| `strong_nats` | 有限で 0 以上の数 | `3.0`（同じ格子探索が選んだ値） | 同音異義語の差がこれ以下なら強い同音異義語として保留する（nats） |
 | `hold` | 1〜4 の整数 | `3`（測定で決めた値） | 文節を流すのに右に要る入力の文節の数 |
 | `homophones` | `true`・`false` | `true` | 保留条件: 同音異義語 |
 | `reselected` | `true`・`false` | `true` | 保留条件: 選び直された文節 |
@@ -360,9 +359,8 @@ zenz_model = xsmall
 | `punct` | `attach`・`count` | `attach` | 句読点（「、」「。」「，」「．」「？」「！」）の扱い。`attach` は前の文節に付けて一緒に流し、文節として数えない。`count` は今までどおり 1 つの文節として数える |
 | `comma` | `attach`・`period` | `attach` | 読点（「、」「，」）の扱い。`attach` は上の `punct` のとおり（`punct = attach` なら前の文節に付けて一緒に流し、数えない）。`period` は句点と同じに扱い、読点までをすべて決定済みにして、次の打鍵（文字か Space）で読点まで流す。`punct = count` と組み合わせたときも `comma = period` が優先する |
 | `stable_k` | 1 以上の整数 | `1`（測定で決めた値） | 区切りの安定 K。流す文節の右の文節のうち、区切りが K 回の判定（主ループに反映された判定）を生き延びたものだけを数える。`1` は数え方 `eng`（いちばん右の入力中を除いた右のエンジン文節の数） |
-| `zenz_model` | `xsmall`・`small` | `xsmall` | 判定に使う zenz v3.1 のモデル |
 
-`stable_k` と `hold` の既定値（`stable_k = 1`・`hold = 3`）は、測定で決めた値です。`right_context` は key ではありません（書くと知らない key になります）。
+`stable_k` と `hold` の既定値（`stable_k = 1`・`hold = 3`）は、測定で決めた値です。`right_context` は key ではありません（書くと知らない key になります）。前の版の `converter` と `zenz_model` は M008 で消しました。書いてあっても何も変えず、key ごとにログに 1 行出ます（例 `fluentim: config.txt:1: key "converter" はもう使われないので無視しました（変換は Mitsume だけです）`）。
 
 ### 再読込のきっかけとログ
 
@@ -372,7 +370,7 @@ zenz_model = xsmall
 - 読み直すたびに、fcitx5 のログ（`fcitx5 -rd` の端末）に、効いている値の 1 行が出ます。打った文字はログに出ません。
 
 ```text
-fluentim: config: threshold_nats = 2.7, strong_nats = 1.39, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, zenz_model = xsmall, log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
+fluentim: config: threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
 ```
 
 ### 書き間違えたとき
@@ -389,16 +387,6 @@ fluentim: config: threshold_nats = 2.7, strong_nats = 1.39, hold = 3, homophones
 
 preedit が空でないときに config.txt を書き換えて保存しても、いまの preedit は流れも消えもしません。次の打鍵で読み直し、その次に反映される判定から新しい値が効きます。読み直しの前に走っていた判定の結果は捨てられ、今の読みで判定し直します。
 
-### zenz の small の選び方
-
-`zenz_model = small` を書いて保存すると、次の打鍵で small の読み込みが始まります。
-
-- small は導入済みの出力の `share/fluentim/zenz-v3.1-small/` から読みます（`FLUENTIM_ZENZ` を設定しているときはそのパス）。
-- 読み込みは主ループの外で行います。読み込みの間も打鍵は止まらず、前のモデル（xsmall）で判定が続きます。
-- 読み込みが終わると、ログに `fluentim: zenz model small loaded from <out>/share/fluentim/zenz-v3.1-small (runtime: own, kernel: …)` の 1 行が出て、それ以後に反映される判定はすべて small のものになります。
-- small が見つからない・読めないときは、ログに `fluentim: zenz model small not found; keeping the current model` の 1 行が出て、前のモデルのまま動きます。
-- `zenz_model = xsmall` に戻すか行を消すと、同じように xsmall に戻ります。
-
 ### 作者が導入済みの fluentim で確かめる手順
 
 機械の確認（下の「機械で確かめる部分」）では、導入済みの fluentim での流れ方の違いは見えません。次を自分の機で見て、結果を「記録欄」の「config.txt」の書式で残します。上の「導入」で入れた fluentim を使い、`fcitx5 -rd` を端末で起動しておきます。
@@ -409,7 +397,7 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 4. `stable_k = 3` を書いて保存し、同じ一文で流れが遅くなる（区切りが 3 回の判定を生き延びるまで流れない）ことを見る。`punct = count` と `punct = attach` を切り替え、「今日は、」のあとで「、」が preedit に単独で残るか、前の文節と一緒に流れるかが変わることを見る。
 5. 文を打っている途中（preedit が空でない）で config.txt を書き換えて保存し、いまの preedit が流れも消えもしないこと、次の打鍵から新しい値で流れることを見る。
 6. `comma = period` を書いて保存し、一文の `kyouha,` まで打って、「今日は、」までが漢字かな交じり（決定済み）になり、次の文字（例 `e`）で「、」までが本文に流れることを見る。`comma = attach` に戻すと、次の文字で「、」までが流れないことを見る。`comma = both`（不正な値）を書くと、ログに 1 行出て `comma = attach` で動くことを見る。
-7. `zenz_model = small` を書いて保存し、打ち続けている間も入力が止まらず、ログに small を読み込んだ 1 行（パスが導入済みの出力の `share/fluentim/zenz-v3.1-small`）が出ることを見る。`foo = 1`（知らない key）と `hold = 9`（不正な値）を書き、ログにそれぞれ 1 行出て、IME が動き続けることを見る。
+7. 前の版の `converter = sweet` を書いて保存し、次の打鍵でログに `converter` を無視した 1 行が出て、何も読み込まず、入力が止まらないことを見る。`foo = 1`（知らない key）と `hold = 9`（不正な値）を書き、ログにそれぞれ 1 行出て、IME が動き続けることを見る。
 8. 見た結果（日付・アプリ名・書いた値・流れ方の違い・気づいた点）を記録欄の「config.txt」の書式で残す。
 
 終わったら config.txt を元に戻します（`mv ~/.config/fluentim/config.txt.bak ~/.config/fluentim/config.txt` など）。
@@ -427,7 +415,7 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 2. GNOME Text Editor で一文の打鍵列を打ち、`Ctrl+J` を押します。
 3. fcitx5 の候補窓が出ることを見ます。見えるはずのものは次のとおりです。
    - 候補窓の下の欄（`setAuxDown`）に、選んでいる候補の範囲の読み（ひらがな、印なし）が出る。
-   - 候補が縦に並ぶ。同じ範囲の別表記と、範囲の違う候補（区切りの違う候補）が並ぶ。`Ctrl+J`（と変換キー）で次の候補、上矢印で前の候補に移ると、範囲の違う候補を選んだときに下の欄の読みが変わる。
+   - 候補が縦に並ぶ。同じ範囲の別表記が並ぶ。`Ctrl+J`（と変換キー）で次の候補、上矢印で前の候補に移っても、下の欄の読み（範囲）は変わらない。区切りは 4. の左右の矢印で変える。
    - 選んでいる候補の行に、fcitx5 の classicui が強調（反転や色の帯など、テーマに依る）をつける。この強調がここで言う「印」です。fluentim は選んでいる位置（`setGlobalCursorIndex`、`crates/fcitx5/cpp/engine.cpp`）を渡すだけで、強調は classicui が描きます。`Ctrl+J`・上矢印で巡回すると、強調が選んでいる候補の行へ移ることを見ます。候補に番号のラベルは出ない（数字は文字として打たれます）。
    - preedit では、先頭の文節（選んでいる候補の表記）だけが強調され、ほかの区間は下線だけ。
    - 最初の `Ctrl+J` で、候補窓が先頭の文節（強調の区間）の下に出る。
@@ -444,7 +432,7 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 日本語の中に英単語を混ぜて打ったときの判別を、text-input-v3 の GNOME Text Editor と、IM モジュールの mousepad の 2 つで作者が手で見て確かめます（XIM の経路での英日の判別の確認は範囲外です）。
 
 - **前提**: 「導入」の 4. のとおり、`fcitx5 -rd` を端末で動かし、入力メソッドを `fluentim` にしておきます。`nix profile` で入れたときは、`FCITX_ADDON_DIRS` に `$HOME/.nix-profile/lib/fcitx5` を含めて fcitx5 を起動します（付けないと `fluentim` が読まれません）。config.txt は消しておくか、既定値だけにします。
-- **判別のきまり**: ローマ字の変換の後に英字が残る綴り（`test`・`GitHub`・`is` など）は英語、英単語の表にあってローマ字でも英字を残さず読める語（`made`・`kite`・`hello`）は「両方に読める語」、それ以外は日本語です。分類は打鍵の英字の並びで行い、大文字小文字は区別しません（大文字小文字は流す文字列を打鍵のとおりに戻すだけです）。英語の後の Space は半角の空白（U+0020）を付けて英単語ごとその場で流し、左の保留中の文節をすべて決定して先に流します。両方に読める語の後の Space は全角の空白として preedit に入り、語は保留中の文節のまま右の文脈を待ちます。
+- **判別のきまり**: ローマ字の変換の後に英字が残る綴り（`test`・`KeyBoard`・`is` など）は英語、英単語の表にあってローマ字でも英字を残さず読める語（`made`・`kite`・`hello`）は「両方に読める語」、それ以外は日本語です。分類は打鍵の英字の並びで行い、大文字小文字は区別しません（大文字小文字は流す文字列を打鍵のとおりに戻すだけです）。英語の後の Space は半角の空白（U+0020）を付けて英単語ごとその場で流し、左の保留中の文節をすべて決定して先に流します。両方に読める語の後の Space は全角の空白として preedit に入り、語は保留中の文節のまま右の文脈を待ちます。
 - **実物のモデルでの両方に読める語**: wave 1 の所見では、実物のモデルは両方に読める語をたいてい日本語（仮名や漢字）に決めます。英語の綴りにしたいときは、保留中に `Ctrl+J` で候補窓を出し、英語の綴りの候補を選びます（誤判別の直し方は候補窓です）。どちらに決まったかは合否にせず、記録欄に表記を書きます。
 - **確認に使う文**: 下の打鍵列だけを使います（作った中立の文です。ほかの私的な文は打ちません）。
 
@@ -452,7 +440,7 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 |------|--------|------------------|
 | 日本語の途中の英単語＋Space | `kyouhatest` の後に Space、続けて `wotukau` | Space を押した時点で「きょうは」（判定が戻っていれば「今日は」）が本文に流れ、続けて `test ` （後ろに半角の空白 1 つ）が本文に入り、preedit が空になる。その後の `wotukau` は新しい preedit になる |
 | 日本語の後で間を置いた英単語＋Space | `kyouha` を打って判定が戻るのを待ち、`test` の後に Space | 上と同じに、左の保留が先に流れ、`test ` が本文に入り、preedit が空になる |
-| 大文字を含む英単語 | `GitHub` の後に Space | 本文に打鍵のとおりの `GitHub ` が入る |
+| 大文字を含む英単語 | `KeyBoard` の後に Space | 本文に打鍵のとおりの `KeyBoard ` が入る |
 | 大文字で始まる日本語のローマ字 | `Kyouha` | 大文字で始まっても日本語として扱われ、preedit に「きょうは」（または「今日は」）が出る。英字のまま流れない |
 | 日本語の後の Space | `kyouha` の後に Space | preedit に全角の空白が入り、何も流れない |
 | 句点の直前の英単語 | `kyouhatest.` の後に `a` | `a` を打った時点で「きょうはtest。」（判定が戻っていれば「今日はtest。」）が本文に流れる（`test` の後に空白は付かない） |
@@ -484,7 +472,7 @@ Hyprland のネイティブ Wayland の GNOME Text Editor（GTK4）が、text-in
    ```
 
 3. **英単語＋Space**: 上の表の「日本語の途中の英単語＋Space」と「日本語の後で間を置いた英単語＋Space」を打ちます。Space を押した時点で左の保留がすべて決定して本文に流れ、続けて `test` と半角の空白が本文に入り、英単語の右の preedit に何も残らないことを見ます。判定が戻る前に Space を押したときは、左の読みがひらがなで流れ、打鍵は失われません。
-4. **大文字小文字**: 「大文字を含む英単語」で本文に `GitHub ` が入ること、「大文字で始まる日本語のローマ字」で日本語として扱われることを見ます。
+4. **大文字小文字**: 「大文字を含む英単語」で本文に `KeyBoard ` が入ること、「大文字で始まる日本語のローマ字」で日本語として扱われることを見ます。
 5. **Space・句点・Enter**: 「日本語の後の Space」で全角の空白が preedit に入ること、「句点の直前の英単語」と「Enter の直前の英単語」で英単語が空白なしで英語として流れること（Enter では改行も入る）を見ます。
 6. 両方に読める語の 2 つの場面と「保留中の Ctrl+J」も同じに打ち、見えたものを記録します（主な確認は次の小節の mousepad です）。
 7. 結果を記録欄の書式「### YYYY-MM-DD 英日の判別 <経路> <アプリ名>」（`<経路>` は `text-input-v3`、`<アプリ名>` は `GNOME Text Editor`）で残します。GNOME Text Editor が機にない、text-input-v3 で繋がらないときは、その旨と観察を書きます（黙って省きません。最終レビューで `NEEDS-USER` として裁定します）。
@@ -636,7 +624,7 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 
 `run-dbus-harness.sh` は、作った addon を私的な fcitx5 に読み込ませ、`ProcessKeyEvent` で打鍵を送ります。届いた `CommitString` と `UpdateFormattedPreedit` を見て、次を確かめます。
 
-- fcitx5 のログに `fluentim: zenz model loaded from $out/share/fluentim/zenz-v3.1-xsmall` がある。
+- fcitx5 のログに `fluentim: mitsume-v1-nano loaded from $out/share/fluentim/mitsume-v1-nano (threads: <数>; english.dat: yes)` がちょうど 1 行あり、zenz のモデルと `system.dict` の行がない。
 - preedit が空のときの Space・Return・BackSpace を食べない。
 - 短い文では何も流れない。preedit に「〔 〕」のほかの印の文字がなく、全区間に下線がつく。
 - `.` の後の打鍵で、「。」で終わる確定文字列が届き、新しい preedit が残る。
@@ -647,14 +635,14 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
   - `hold = 1` を書くと、同じ打鍵列で既定値より早く流れる。さらに `stable_k = 50` を書くと、`stable_k = 1` より流れが遅れる。
   - 知らない key と `hold = 9` で、ログに 1 行ずつ出て、IME が動き続ける。
   - preedit が空でないときに書き換えても、次の打鍵で preedit が流れず消えない。
-  - `zenz_model = small` で、ログに `$out/share/fluentim/zenz-v3.1-small` から small を読んだ 1 行が出て、読み込みの間の打鍵が失われない。
+  - 前の版の `converter = sweet` と zenz のモデルの key を書くと、ログに key ごとに 1 行ずつ（ほかの警告はなし）出て、効いている値の 1 行が既定値のままで、何も読み込まず、打鍵が失われず Enter でローマ字のない文字列が確定する（ラベル `removed keys:`）。
 - 候補窓の場面。候補窓は入力の文脈の `UpdateClientSideUI` の信号（候補・選んでいる位置・auxDown）で受けます。私的な fcitx5 は `classicui` を外して動かし、文脈は `CLIENT_SIDE_INPUT_PANEL` の能力を立てています。
   - preedit が空のとき、Ctrl+J・変換・Ctrl+K・Esc・左右上下の矢印・Home・End・Tab を食べず、何も確定しない。
   - 一文を打って Ctrl+J を押すと食べられ、`UpdateClientSideUI` が届き、候補が 1 つ以上・最初の候補を選んでいる・auxDown が空でない・HighLight の区間がちょうど 1 つで先頭・カーソルが 0。
   - もう一度 Ctrl+J を押すと、選んでいる位置が進む。
   - Esc で preedit が Ctrl+J の前と同じに戻り、候補が消える。
   - 候補表示中の Ctrl+K で確定文字列が届く。候補表示中の Enter で全部が確定して Return が食べられない。preedit があるときの左矢印で全部が確定して食べられない。
-  - 決めた文で候補を最後まで巡回すると、auxDown（範囲）が 2 通り以上になる（区切りの違う候補）。
+  - Mitsume では、Ctrl+J の後の左矢印で先頭の範囲が読み 1 文字縮み、右矢印で 1 文字伸びる（auxDown の読みが短く・長くなり、候補が作り直され、選択が最初の候補に戻る。ラベル `candidate range: Left`・`candidate range: Right`）。巡回で範囲が 2 通り以上になる確認は、sweet の経路とともに M008 で消しました。
 - 編集モードと強制確定の場面。合否はモデルの出力に依らない形（食べられたか・確定文字列が届いたか・カーソルの位置・ローマ字の区間）だけで見ます。
   - 「。」で終わる一文の後の BackSpace は食べられ、preedit の末尾だけが ASCII のローマ字になり（fcitx5 は同じ書式の隣り合う区間を 1 つにして送るので、区間でなく文字で見ます）、その前に英字も記号もなく、カーソルが末尾にある。何も確定しない。
   - 編集モードの左矢印は食べられ、カーソルが 1 打鍵分（1 バイト）前に動く。Esc は食べられ、BackSpace の前の preedit に戻り、何も確定しない。
@@ -672,7 +660,7 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 - 長い文の場面。`stable_k = 50` を書いて自動の流れを止め、句点まで延びる長い文を打つと、すべての打鍵が食べられ、打鍵のたびに preedit が出ていて、句点までに何も確定しない。preedit は「。」で終わり英字がなく、Return で届く確定文字列がその preedit と同じ（全部が出ていた）。
 - 英日の判別の場面。合否はモデルの出力に依らない形（確定文字列の末尾・半角の空白・preedit が空か残るか・英字が失われないか）だけで見ます。英字の大文字は Shift を付けて送ります。
   - `kyouha` を打って判定を待ってから `test`、と `kyouhatest` を一続きに打ったものの 2 通りで、Space の前は何も確定せず、Space は食べられ、確定文字列が `test ` で終わり、その前に英字のない左の読み（日本語）が流れていて、preedit が空。
-  - `GitHub` ＋Space で、確定文字列が `GitHub ` で終わり、preedit が空。
+  - `KeyBoard` ＋Space で、確定文字列が `KeyBoard ` で終わり、preedit が空。
   - `kyouhatest.` の後の `a` で、確定文字列が `test。` で終わる（空白なし）。`kyouhatest` の後の Enter は食べられず、確定文字列が `test` で終わり（空白なし）、preedit が空。
   - `made` ＋Space で、Space は食べられ、確定文字列は増えず、preedit は（「〔」「〕」を除いて）`made` か英字のない表記で始まり全角の空白で終わる。右の文脈 `ikimasu` と Enter で全部が流れ、確定文字列が `made ` で始まるか、英字がなく全角の空白を含む（打鍵の英字が英字か仮名で残る）。保留中の表記と流れた表記（英字か仮名か）は `finding:` に出ます。
   - `Made` で `Ctrl+J` を押すと、候補に打鍵のとおりの `Made` がある。
@@ -698,7 +686,7 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 | ログに `Could not locate library fluentim.so` が出る | `nix profile` で入れた fluentim を fcitx5 が見つけていません。`FCITX_ADDON_DIRS` に `$HOME/.nix-profile/lib/fcitx5` を含めて fcitx5 を起動します（「導入」の 4.）。 |
 | 端末から起動したアプリがすぐ消える | 末尾の `&` で後ろに回したアプリは、端末や一度きりのシェルが終わると殺されます。`setsid -f env … ` の形の起動の行を使います。 |
 | xterm で IM がまったく効かない | fcitx5 の既定（`UseOnTheSpot` がオフ）のまま `-xrm 'XTerm*preeditType: OnTheSpot'` を付けています。外して既定の over-the-spot で起動します（「XIM」の節）。 |
-| 打った英字がそのまま入る（ログに `fluentim: system.dict not found` か `fluentim: zenz model not found`） | 資産が見つかっていません。`$out/share/fluentim/` を確かめます。試しに別の場所の資産を使うときは、`FLUENTIM_DICT`（ファイル）と `FLUENTIM_ZENZ`（モデルのディレクトリ）で指定できます。 |
+| 打った英字がそのまま入る（ログに `fluentim: mitsume-v1-nano not found`） | Mitsume のモデルと辞書が見つかっていません。`$out/share/fluentim/mitsume-v1-nano/` を確かめます。試しに別の場所のものを使うときは、`FLUENTIM_MITSUME`（ディレクトリ）で指定できます。 |
 | X11 のアプリで英字が直接入る | XIM の経路が使えていません。`XMODIFIERS=@im=fcitx` を付けて起動したか、fcitx5 の `xim` addon が有効かを確かめます。GTK のアプリでは `GDK_BACKEND=x11` を忘れると、ネイティブ Wayland で動いてしまいます。 |
 | Hyprland で preedit が見えない | アプリが text-input-v3 を使っていません。`GTK_IM_MODULE`・`QT_IM_MODULE` を外して起動します。繋がった方式は「text-input-v3（GTK4・Qt 6・Firefox）」の `tiproto` で確かめます。 |
 | Chromium で日本語が入らない | Wayland の IME が有効になっていません。`--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=1` を付けて起動したかを `chrome://version` で確かめます。 |
@@ -719,7 +707,7 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 | 環境の版 | NixOS の版 / Hyprland の版 / fcitx5 の版（`fcitx5 --version`） |
 | アプリ | 例 GNOME Text Editor 47.x（Wayland）、xterm 39x（X11）（経路ごとの結果は下の経路ごとの書式に書く） |
 | 導入 | NixOS の設定 / nix profile、初回の nix build の時間 |
-| ログの行 | `fluentim: zenz model loaded from ...` の写し |
+| ログの行 | `fluentim: mitsume-v1-nano loaded from ...` の写し |
 | sweet-ime の設定とデータ | unchanged / 変わった（diff の写し） |
 | 気づいた点 | |
 ```
@@ -741,7 +729,7 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 | 2. 普段の入力（決定済みは囲みなし、保留中と未判定は確定時の表記で「〔 〕」の中、Enter で「〔 〕」を除いた表記が本文に入る、下線、「〔 〕」のほかの印も色もない） | ok / ng |
 | 2. で「保留の表示」に見えた preedit | 例 `〔構成を頼む〕`（見えたものの写し） |
 | 下線が描かれたか（区間ごとに切れて見えるか） | 描かれた / 描かれない（観察） |
-| 3. 候補表示中（候補窓に範囲と候補、先頭だけ強調、巡回と折り返し、区切りの違う候補） | ok / ng |
+| 3. 候補表示中（候補窓に範囲と候補、先頭だけ強調、巡回と折り返し、左右の矢印で区切りが変わる） | ok / ng |
 | 最初の Ctrl+J で候補窓が先頭の文節の下に出たか（ちらつきは所見） | ok / ng / 対象外（観察） |
 | 先頭の強調が描かれたか | 描かれた / 描かれない（観察） |
 | 4. 範囲の伸縮と端、Esc の戻し、文字・数字・Space で選んでいる候補が本文に流れ打った文字が preedit の末尾に入る、候補表示中から入った編集モードの Esc で候補表示中に戻る | ok / ng |
@@ -771,7 +759,7 @@ config.txt の確認（「config.txt」の「作者が導入済みの fluentim �
 | `punct = count` / `punct = attach`（「今日は、」の「、」の残り方） | |
 | `comma = period` / `comma = attach` / `comma = both`（次の文字で「、」まで流れるか、ログの行の写し） | |
 | 打っている途中の書き換え（preedit が流れず消えないか） | ok / ng |
-| `zenz_model = small`（ログの行の写し、入力が止まらないか） | |
+| 前の版の `converter = sweet`（無視した 1 行の写し、入力が止まらないか） | |
 | `foo = 1`・`hold = 9`（ログの行の写し、IME が動き続けるか） | |
 | 気づいた点 | |
 ```
@@ -788,7 +776,7 @@ config.txt の確認（「config.txt」の「作者が導入済みの fluentim �
 | 選んでいる候補の行に classicui の強調が付き、巡回で移るか | ok / ng |
 | 最初の Ctrl+J で候補窓が先頭の文節の下に出たか | ok / ng |
 | 範囲の欄（`setAuxDown` に範囲の読みが出たか、左右で作り直されたか） | ok / ng |
-| 区切りの違う候補の例の有無（巡回で範囲の欄が変わる候補があったか） | あり / なし |
+| 左右の矢印で区切りを変えた例の有無（範囲の欄が縮む・伸びたか） | あり / なし |
 | 番号のラベルが出ないこと・クリックで選ぶだけで流れないこと | ok / ng |
 | fluentim 独自の窓が出ないこと・check-privacy の窓の 2 行 | ok / ng |
 | 気づいた点 | |
@@ -808,7 +796,7 @@ config.txt の確認（「config.txt」の「作者が導入済みの fluentim �
 | 繋がった方式 | text-input-v3: `tiproto` の出力 / IM モジュール: 本文の中に描かれたか |
 | 日本語の途中の英単語＋Space（左が先に流れ、`test ` が入り、preedit が空） | ok / ng |
 | 日本語の後で間を置いた英単語＋Space | ok / ng |
-| 大文字を含む英単語（`GitHub ` が入る） | ok / ng |
+| 大文字を含む英単語（`KeyBoard ` が入る） | ok / ng |
 | 大文字で始まる日本語のローマ字（`Kyouha` が日本語） | ok / ng |
 | 日本語の後の Space（全角の空白が preedit に入る） | ok / ng |
 | 句点の直前の英単語・Enter の直前の英単語（空白なし） | ok / ng |
@@ -818,7 +806,7 @@ config.txt の確認（「config.txt」の「作者が導入済みの fluentim �
 | 右の文脈が英語のときに流れた表記 | 英字 / 仮名（流れた文字列の写し） |
 | 流れた後に書き換わらない | ok / ng |
 | 保留中の Ctrl+J（英語の綴りと仮名の候補が並ぶ） | ok / ng |
-| 本文に入った英字の部分 | 英字の部分だけの写し（例 `test `・`GitHub `） |
+| 本文に入った英字の部分 | 英字の部分だけの写し（例 `test `・`KeyBoard `） |
 | 打鍵の英字が失われない | ok / ng |
 | 気づいた点 | |
 ```

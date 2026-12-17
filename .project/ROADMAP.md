@@ -52,7 +52,10 @@
      - Re-slice at the M007 boundary (2026-12-16, owner tolerance rulings at define:
        "誤確定率だけ 0.1 ポイントまで許す — 捨てた表の影響でわずかに動いても通す",
        "続けて測り、5% まで許す — 測定のぶれで落ちないようにする"): only M007
-       success criterion 2 changes (wrong-commit +0.10 pt, back-to-back p95 +5%). -->
+       success criterion 2 changes (wrong-commit +0.10 pt, back-to-back p95 +5%).
+     - 2026-12-16 (CHARTER.md correction 2026-12-16, "そのまま組み込む"): M008 embeds
+       the pinned mitsume-engine (with ggml) in the IME; scope, SC7, risks and open
+       questions updated, the NEEDS-USER question removed; no port is planned. -->
 
 ## Milestones
 
@@ -190,7 +193,7 @@ Depends on: [M005]
 Surfaces: evaluation command, fcitx5 IME
 Status: shipped
 Archive: .project/archive/007-own-composer-english
-Integrated: null
+Integrated: 10d82a9cda5ae7de221c53fe7f2387d917b6439d
 
 Scope: in
 - An own romaji composer reproducing the default table's behaviour, with kana conversion helpers used by the input crate (still needed with Mitsume, which may consume kana)
@@ -226,12 +229,12 @@ Open questions
 Goal: Mitsume becomes the default converter in the IME and the evaluation, replacing the sweet-engine dictionary, lattice/converter and zenz reranking, switched in only when the evaluation shows it not worse, with `english.dat` rebuilt from fluentim's SCOWL list, Mitsume's licence notices installed and the conversion-context judgment carried over at no lower quality.
 Depends on: [M006, M007]
 Surfaces: evaluation command, fcitx5 IME, installed package
-Status: pending
-Archive: null
+Status: shipped
+Archive: .project/archive/008-mitsume-conversion
 Integrated: null
 
 Scope: in
-- Running the pinned Mitsume (engine, weights and its Mozc OSS + SudachiDict lexicon) as the IME's converter by the path the owner rules on after M006 (embedded pinned mitsume-engine under a recorded charter correction, or a port to fluentim's own runtime), selectable beside the old converter until the evaluation passes, then made default
+- Running the pinned Mitsume (engine, weights and its Mozc OSS + SudachiDict lexicon) as the IME's converter by the embedded pinned mitsume-engine (mitsume-core, mitsume-ggml and ggml at the pinned revision) per the 2026-12-16 charter correction, selectable beside the old converter until the evaluation passes, then made default
 - `fluentim-rule` and the addon's dictionary probe stop using `sweet_engine::{Conversion, Converter, Dictionary}`; `sweet-dictc` and the Nix dictc step deleted once Mitsume is default
 - Number, width, spelling and katakana handling taken from Mitsume or explicitly dropped, with the measured effect of each sweet-engine lattice extra reported (charter Full scope "Input pieces")
 - The conversion-context judgment carried over onto the Mitsume path at no lower quality (by Mitsume's own left-context conditioning or by keeping the zenz scorer for it, per the RESEARCH question)
@@ -254,17 +257,16 @@ Success criteria
 4. The installed package carries the Mitsume, Mozc, SudachiDict, Unicode and (when shipped) ggml notices and an `english.dat` whose documented rebuild command from the SCOWL list reproduces it byte for byte; the provenance, Nix output and privacy checks pass.
 5. No fluentim crate imports sweet-engine's converter or dictionary types, no `sweet-dictc` crate or Nix dictc step remains, and no fluentim crate reads any of the sweet-authored tables or the two `eval/*.tsv` files.
 6. The re-fitted margin thresholds and their sweep are committed, and the documented sweep command reproduces the chosen values exactly.
-7. The IME's run-time path follows the recorded owner ruling on how Mitsume runs: either no external inference library is linked, or only the pinned mitsume-engine permitted by a recorded charter correction.
+7. The IME's run-time path links no external inference library other than the pinned mitsume-engine (with its ggml) permitted by the 2026-12-16 charter correction.
 
 Risks
 - A negative or mixed M006 result (Mitsume worse than zenz-v3.1-xsmall on the replay or latency) invalidates this milestone and requires a re-slice before its planning
-- Embedding mitsume-engine needs a further charter ruling on the external-inference-library veto and an amendment of charter SC5; porting it to the own runtime is a large, latency-sensitive job (LESSONS.md: plan quantisation and re-fit with the numeric change)
+- Embedding mitsume-engine brings its ggml/C++ build into the Nix IME package and the fcitx5 addon; M006 found two Mitsume engines converting concurrently in one process not repeatable while the IME's model switch runs two engines at once, and showed determinism only at 1 thread
 - Mitsume may lack left-context conditioning equal to today's conversion-context judgment, keeping the zenz scorer (and its CC BY-SA notice) in the IME
 - Mitsume's segmentation changes the cut-off rival sets; uncaught, this raises wrong commits before the re-fit
 - Hidden sweet-engine lattice heuristics and dropped tables may carry more everyday accuracy than the public corpora exercise
 
 Open questions
-- [NEEDS-USER] How does Mitsume run in the IME — embed the pinned mitsume-engine (requires a further charter ruling on the external-inference-library veto) or port its engine to fluentim's own runtime (keeps the veto)? Decided after M006's measurement.
 - [RESEARCH] Does Mitsume carry left-context conditioning equivalent to the conversion-context judgment, or must fluentim keep zenz for it?
 
 ### M009 — frontend-licence-flip

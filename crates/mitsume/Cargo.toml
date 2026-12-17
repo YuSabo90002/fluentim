@@ -1,0 +1,25 @@
+[package]
+name = "fluentim-mitsume"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "fluentim_mitsume"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow.workspace = true
+fluentim-rule = { path = "../rule" }
+# Reads the pruner's `max_tokens` from the bundle's config.json (the length bound).
+serde_json = "1"
+# The pinned Mitsume engine (the commit in nix/mitsume.nix). The devShell and
+# the Nix builds read the sources from the Nix store (.cargo/config.toml,
+# nix/eval.nix), never from the network.
+mitsume-ggml = { git = "https://github.com/sizumita/mitsume-engine", rev = "2eb502377e1b4fcb04fdd3fa20f801dca2b86772" }
+mitsume-core = { git = "https://github.com/sizumita/mitsume-engine", rev = "2eb502377e1b4fcb04fdd3fa20f801dca2b86772" }
+
+[dev-dependencies]
+# Only in tests/ime.rs: the readings and spellings the IME's input machine sends.
+fluentim-input = { path = "../input" }

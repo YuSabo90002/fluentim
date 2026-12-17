@@ -5,7 +5,8 @@
 #   1. The only root commit is the import of sweet-ime v0.8.6 (no parent, the
 #      Source/Commit/Version lines in its message, the upstream tree).
 #   2. LICENSE keeps the upstream MIT copyright notice and text.
-#   3. README.md names every source and license.
+#   3. README.md names every source and license (including Mitsume, ggml and
+#      the Unicode License of Mitsume's signs table).
 #   4. No dictionary or model file is tracked.
 set -u
 
@@ -50,7 +51,11 @@ fi
 
 # 3. README.md.
 if [ -f README.md ]; then
-  for word in sweet-ime MIT Mozc SudachiDict Apache-2.0 zenz "CC BY-SA 4.0" "$UPSTREAM_COMMIT"; do
+  # Mitsume (Apache-2.0) with its ggml (MIT) and Unicode-licensed table is
+  # built into the IME (charter correction 2026-12-16).
+  # zenz (CC BY-SA 4.0) left the package in M008 T012.
+  for word in sweet-ime MIT Mozc SudachiDict Apache-2.0 "$UPSTREAM_COMMIT" \
+    Mitsume ggml Unicode; do
     grep -qF -- "$word" README.md || bad "README.md does not mention '$word'"
   done
 else

@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use anyhow::bail;
 
-use super::{FixedSpan, SpanCandidate};
+use crate::judge::{FixedSpan, SpanCandidate};
 
 /// One whole-reading candidate: its segments, the word readings of each segment
 /// (used for the unknown-word check), and its rank for the tie rule (lower first).

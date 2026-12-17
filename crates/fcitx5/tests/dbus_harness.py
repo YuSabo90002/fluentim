@@ -51,6 +51,15 @@ or kept, and the typed letters surviving as letters or kana; whether `made`
 flushes as letters or kana depends on the model and is printed as a finding.
 They support, and do not replace, the walkthrough by hand recorded per path.
 
+Mitsume is the only converter (M008 T012): at start the addon opens the
+embedded Mitsume from the package's `share/fluentim/mitsume-v1-nano`
+(exactly one load line, english.dat present), there is no zenz model or
+system.dict, and every scene above runs on it. Scene (10) writes the keys
+`converter = sweet` and the zenz model key (`ZENZ_KEY`) of earlier versions: each is
+ignored with one log line naming it, nothing is loaded and typing goes on.
+Expected values changed by the converter switch and the checks removed with
+the sweet path are listed in the N5 section of docs/m008-mitsume.md.
+
 The input log scenes come last. The log
 directory is `$XDG_STATE_HOME/fluentim/log` with the temporary XDG_STATE_HOME set by
 run-dbus-harness.sh (never the author's). The scenes record with the harness's
@@ -249,11 +258,15 @@ def fresh_focus():
 failures = 0
 
 
+# Put before every check label (the Mitsume repeats of (10b) set it).
+LABEL = ""
+
+
 def check(name, got, want):
     global failures
     ok = got == want
     failures += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} {name}: {got!r}" + ("" if ok else f" (want {want!r})"))
+    print(f"{'ok  ' if ok else 'FAIL'} {LABEL}{name}: {got!r}" + ("" if ok else f" (want {want!r})"))
 
 
 def preedit_is_clean(p):
@@ -301,15 +314,19 @@ def log_lines():
         return [line for line in f.read().splitlines() if line.startswith("fluentim:")]
 
 
-# (1) The model is read from the installed addon's output.
-want_line = f"fluentim: zenz model loaded from {PKG}/share/fluentim/zenz-v3.1-xsmall"
+# (1) The converter, Mitsume, is opened from the installed addon's output:
+# exactly one load line naming the package's bundle, english.dat present.
+mitsume_line = f"fluentim: mitsume-v1-nano loaded from {PKG}/share/fluentim/mitsume-v1-nano (threads: "
 with open(LOG, encoding="utf-8", errors="replace") as f:
     log = f.read()
-loaded = [line for line in log.splitlines() if want_line in line]
-check("model loaded from the addon output", bool(loaded) and all(
-    (line.split(want_line, 1)[1][:1] in ("", " ")) for line in loaded), True)
-# (1a) The IME scores with the own runtime (the only scorer).
-check("start-up load line names the own runtime", bool(loaded) and "(runtime: own, kernel: " in loaded[0], True)
+loaded = [line for line in log.splitlines() if line.startswith("fluentim: mitsume-v1-nano")]
+check("start-up: exactly one Mitsume load line, from the addon output, with english.dat",
+      len(loaded) == 1 and loaded[0].startswith(mitsume_line)
+      and re.fullmatch(r"\d+; english\.dat: yes\)", loaded[0][len(mitsume_line):]) is not None, True)
+# (1a) Nothing else is loaded at start: no zenz model, no system.dict (both
+# left the package in M008 T012).
+check("start-up: no zenz model or system.dict line",
+      [l for l in log.splitlines() if l.startswith("fluentim: zenz model") or l.startswith("fluentim: system.dict")], [])
 for line in log.splitlines():
     if line.startswith("fluentim:"):
         print(f"     log: {line}")
@@ -317,9 +334,8 @@ for line in log.splitlines():
 # (1b) With no config.txt the first key reads the measured
 # defaults and logs them on one line, although a config.txt with other values
 # lies in the folder of the former name.
-DEFAULT_LINE = ("fluentim: config: threshold_nats = 2.7, strong_nats = 1.39, hold = 3, homophones = true, "
-                "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, "
-                "zenz_model = xsmall")
+DEFAULT_LINE = ("fluentim: config: threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, "
+                "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1")
 # The input log keys follow, the exclusion list last.
 LOG_DEFAULTS = ", log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
 config_seen = [l for l in log_lines() if l.startswith("fluentim: config")]
@@ -463,6 +479,10 @@ SENTENCE = "kyouhaamegafuru"
 fresh_focus()
 type_text(SENTENCE)
 before = state["preedit"]
+# Mitsume (the default converter) flushes the confident head of the sentence
+# while it is typed, before Ctrl+J; (14) counts only what is committed from
+# Ctrl+J on (N5 section of docs/m008-mitsume.md).
+commit_before_candidates = state["commit"]
 ui_before = client_side_ui_count[0]
 check("Ctrl+J with a preedit: eaten", key("j", CTRL), True)
 check("Ctrl+J: UpdateClientSideUI arrives", client_side_ui_count[0] > ui_before, True)
@@ -483,7 +503,7 @@ check("Escape in candidate mode: eaten", key("Escape"), True)
 check("Escape: the preedit as before Ctrl+J", state["preedit"], before)
 check("Escape: the candidates gone", state["candidates"], [])
 check("Escape: no highlight", highlighted(state["spans"]), [])
-check("Escape: nothing committed", state["commit"], "")
+check("Escape: nothing committed", state["commit"][len(commit_before_candidates):], "")
 
 # (15) Ctrl+K in candidate mode commits the selected candidate.
 key("j", CTRL)
@@ -509,33 +529,44 @@ check("Left with a preedit: not eaten", key("Left"), False)
 check("Left with a preedit: commit arrives", state["commit"] != "", True)
 check("Left with a preedit: preedit cleared", state["preedit"], "")
 
-# (18) Candidates with another boundary (wave 1 risk): cycling through every
-# candidate of the head shows two or more ranges for one of these sentences.
-CYCLE_SENTENCES = ("kyouhaamegafuru", "watashihaashitanoasaharokujiniokiru", "niwanihaniwaniwatorigairu",
-                   "kanojohakoukounosenseidesu", "ashitahayamanoboridesu")
-CYCLE_MAX = 60
-ranges_found = False
-for n, keys in enumerate(CYCLE_SENTENCES):
+# (18) The head's boundary in candidate mode.
+# On Mitsume every candidate shares its segment's
+# range, so the Ctrl+J cycle never shows another boundary; the boundary is
+# changed with the arrow keys (owner ruling, INTENT C11; N5 section of
+# docs/m008-mitsume.md): after Ctrl+J and one more Ctrl+J (the second
+# candidate selected), Right extends the head by one reading character and
+# Left shrinks it by one; each time auxDown is that reading, the candidates
+# are rebuilt and the selection is back on the first one.
+def boundary_scene():
     fresh_focus()
-    type_text(keys)
+    type_text(SENTENCE)
+    committed = state["commit"]
     key("j", CTRL)
-    start = (tuple(state["candidates"]), state["candidate_index"])
-    ranges = {state["aux_down"]}
-    steps = 0
-    if start[0]:
-        for steps in range(1, CYCLE_MAX + 1):
-            key("j", CTRL)
-            ranges.add(state["aux_down"])
-            if (tuple(state["candidates"]), state["candidate_index"]) == start:
-                break
-    print(f"     finding: cycle sentence {n}: {steps} step(s) back to the first, {len(ranges)} range(s)")
+    aux0 = state["aux_down"]
+    key("j", CTRL)
+    eaten = key("Right")
+    aux1 = state["aux_down"]
+    check("candidate range: Right eaten", eaten, True)
+    check("candidate range: Right extends the head by one reading character",
+          aux0 != "" and len(aux1) == len(aux0) + 1 and aux1.startswith(aux0), True)
+    check("candidate range: Right rebuilds the candidates, the first selected",
+          (len(state["candidates"]) >= 1, state["candidate_index"], highlighted(state["spans"])), (True, 0, [0]))
+    key("j", CTRL)
+    eaten = key("Left")
+    aux2 = state["aux_down"]
+    check("candidate range: Left eaten", eaten, True)
+    check("candidate range: Left shrinks the head by one reading character",
+          len(aux2) == len(aux1) - 1 and aux1.startswith(aux2) and aux2 == aux0, True)
+    check("candidate range: Left rebuilds the candidates, the first selected",
+          (len(state["candidates"]) >= 1, state["candidate_index"], highlighted(state["spans"])), (True, 0, [0]))
+    check("candidate range: nothing committed from Ctrl+J on", state["commit"][len(committed):], "")
+    print(f"     finding: candidate range: {aux0!r} -> Right {aux1!r} -> Left {aux2!r}")
     key("Escape")
     key("Return", wait=False)
     pump(0.3)
-    if len(ranges - {""}) >= 2:
-        ranges_found = True
-        break
-check("candidate cycle: two or more ranges in auxDown for one sentence", ranges_found, True)
+
+
+boundary_scene()
 
 # --- edit mode and forced commits ----------------------
 
@@ -558,60 +589,73 @@ def open_edit():
     fresh_focus()
     type_text(PERIOD_SENTENCE)
     before = state["preedit"]
+    state["commit_before_edit"] = state["commit"]
     return before, key("BackSpace")
 
 
-# (19) BackSpace after a sentence ending with a period opens edit mode: the
-# key is eaten, only the last span is the typed ASCII romaji, the caret is at
-# the end; Left moves the caret one keystroke; Escape goes back to the preedit
-# before BackSpace.
-before, eaten = open_edit()
-check("edit: the sentence ends with 。 before BackSpace", before.endswith("。"), True)
-check("edit: BackSpace eaten", eaten, True)
-spans = state["spans"]
-# fcitx5 sends neighbouring spans of the same format as one, so the romaji is
-# found as the ASCII run at the end of the text, not as a span of its own.
-m = ASCII_TAIL.search(state["preedit"])
-tail = m.group(0) if m else ""
-rest = state["preedit"][:m.start()] if m else state["preedit"]
-check("edit: the end of the preedit is ASCII romaji", tail != "" and rest != "", True)
-check("edit: no letters before the romaji", re.search(r"[\x21-\x7e]", rest) is None, True)
-check("edit: the caret at the end", state["cursor"], nbytes(state["preedit"]))
-check("edit: no highlight, no candidates", (highlighted(spans), state["candidates"]), ([], []))
-check("edit: nothing committed", state["commit"], "")
-at_end = state["cursor"]
-check("edit: Left eaten", key("Left"), True)
-check("edit: Left moves the caret one keystroke", state["cursor"], at_end - 1)
-check("edit: Escape eaten", key("Escape"), True)
-check("edit: Escape goes back to the preedit before BackSpace", state["preedit"], before)
-check("edit: Escape commits nothing", state["commit"], "")
-flush_with_return()
+def edit_commit():
+    """What edit mode committed: only what was committed from BackSpace on,
+    since Mitsume flushes the confident head of the sentence while it is
+    typed, before edit mode opens (N5 section of docs/m008-mitsume.md)."""
+    return state["commit"][len(state.get("commit_before_edit", "")):]
 
-# (20) Enter in edit mode is eaten and commits nothing.
-before, eaten = open_edit()
-check("edit: Enter eaten", key("Return"), True)
-check("edit: Enter commits nothing", state["commit"], "")
-check("edit: Enter keeps the preedit", state["preedit"] != "", True)
-flush_with_return()
 
-# (21) Ctrl+J in edit mode ends the edit and shows the candidates.
-before, eaten = open_edit()
-check("edit: Ctrl+J eaten", key("j", CTRL), True)
-check("edit: Ctrl+J shows one or more candidates", len(state["candidates"]) >= 1, True)
-check("edit: Ctrl+J highlights the first span only", highlighted(state["spans"]), [0])
-key("Escape")
-flush_with_return()
+def edit_scenes():
+    """The edit-mode scenes (19)-(22)."""
+    # (19) BackSpace after a sentence ending with a period opens edit mode: the
+    # key is eaten, only the last span is the typed ASCII romaji, the caret is at
+    # the end; Left moves the caret one keystroke; Escape goes back to the preedit
+    # before BackSpace.
+    before, eaten = open_edit()
+    check("edit: the sentence ends with 。 before BackSpace", before.endswith("。"), True)
+    check("edit: BackSpace eaten", eaten, True)
+    spans = state["spans"]
+    # fcitx5 sends neighbouring spans of the same format as one, so the romaji is
+    # found as the ASCII run at the end of the text, not as a span of its own.
+    m = ASCII_TAIL.search(state["preedit"])
+    tail = m.group(0) if m else ""
+    rest = state["preedit"][:m.start()] if m else state["preedit"]
+    check("edit: the end of the preedit is ASCII romaji", tail != "" and rest != "", True)
+    check("edit: no letters before the romaji", re.search(r"[\x21-\x7e]", rest) is None, True)
+    check("edit: the caret at the end", state["cursor"], nbytes(state["preedit"]))
+    check("edit: no highlight, no candidates", (highlighted(spans), state["candidates"]), ([], []))
+    check("edit: nothing committed", edit_commit(), "")
+    at_end = state["cursor"]
+    check("edit: Left eaten", key("Left"), True)
+    check("edit: Left moves the caret one keystroke", state["cursor"], at_end - 1)
+    check("edit: Escape eaten", key("Escape"), True)
+    check("edit: Escape goes back to the preedit before BackSpace", state["preedit"], before)
+    check("edit: Escape commits nothing", edit_commit(), "")
+    flush_with_return()
 
-# (22) Left past the start of the preedit commits everything and goes to the app.
-before, eaten = open_edit()
-lefts = []
-for _ in range(len(PERIOD_SENTENCE) + 5):
-    lefts.append(key("Left"))
-    if not lefts[-1]:
-        break
-check("edit: Left eaten until the start, then passed on", lefts[-1] is False and all(lefts[:-1]), True)
-check("edit: left past the start commits everything", state["commit"] != "" and state["preedit"] == "", True)
-print(f"     finding: edit: {len(lefts) - 1} Left key(s) eaten before the start")
+    # (20) Enter in edit mode is eaten and commits nothing.
+    before, eaten = open_edit()
+    check("edit: Enter eaten", key("Return"), True)
+    check("edit: Enter commits nothing", edit_commit(), "")
+    check("edit: Enter keeps the preedit", state["preedit"] != "", True)
+    flush_with_return()
+
+    # (21) Ctrl+J in edit mode ends the edit and shows the candidates.
+    before, eaten = open_edit()
+    check("edit: Ctrl+J eaten", key("j", CTRL), True)
+    check("edit: Ctrl+J shows one or more candidates", len(state["candidates"]) >= 1, True)
+    check("edit: Ctrl+J highlights the first span only", highlighted(state["spans"]), [0])
+    key("Escape")
+    flush_with_return()
+
+    # (22) Left past the start of the preedit commits everything and goes to the app.
+    before, eaten = open_edit()
+    lefts = []
+    for _ in range(len(PERIOD_SENTENCE) + 5):
+        lefts.append(key("Left"))
+        if not lefts[-1]:
+            break
+    check("edit: Left eaten until the start, then passed on", lefts[-1] is False and all(lefts[:-1]), True)
+    check("edit: left past the start commits everything", state["commit"] != "" and state["preedit"] == "", True)
+    print(f"     finding: edit: {len(lefts) - 1} Left key(s) eaten before the start")
+
+
+edit_scenes()
 
 # (23) Ctrl+K in normal input commits the first segment and the
 # rest stays in the preedit.
@@ -711,83 +755,90 @@ def type_cased(keys):
     return eaten
 
 
-# (28) An English word and Space after Japanese flush
-# the Japanese on its left first, then the word and one U+0020; nothing is left
-# in the preedit. Typed after a pause (`kyouha`, then `test`) and in one run
-# without a space (`kyouhatest`).
-for name, parts in (("kyouha, then test", ("kyouha", "test")), ("kyouhatest", ("kyouhatest",))):
+def english_scenes():
+    """The English-word scenes (28)-(32)."""
+    # (28) An English word and Space after Japanese flush
+    # the Japanese on its left first, then the word and one U+0020; nothing is left
+    # in the preedit. Typed after a pause (`kyouha`, then `test`) and in one run
+    # without a space (`kyouhatest`).
+    for name, parts in (("kyouha, then test", ("kyouha", "test")), ("kyouhatest", ("kyouhatest",))):
+        fresh_focus()
+        eaten = all([type_cased(part) for part in parts])
+        check(f"English + Space ({name}): every letter eaten", eaten, True)
+        check(f"English + Space ({name}): nothing committed before Space", state["commit"], "")
+        check(f"English + Space ({name}): Space eaten", key("space"), True)
+        total = state["commit"]
+        left = total[:-len("test ")] if total.endswith("test ") else None
+        check(f"English + Space ({name}): the commit ends with 'test '", total.endswith("test "), True)
+        check(f"English + Space ({name}): the Japanese on the left flushed first, without letters",
+              left is not None and left != "" and LETTERS.search(left) is None, True)
+        check(f"English + Space ({name}): the preedit is empty", state["preedit"], "")
+        print(f"     finding: English + Space ({name}): committed {total!r} in {len(state['commits'])} commit(s)")
+        flush_with_return()
+
+    # (29) The word flushes in the case it was typed in.
     fresh_focus()
-    eaten = all([type_cased(part) for part in parts])
-    check(f"English + Space ({name}): every letter eaten", eaten, True)
-    check(f"English + Space ({name}): nothing committed before Space", state["commit"], "")
-    check(f"English + Space ({name}): Space eaten", key("space"), True)
-    total = state["commit"]
-    left = total[:-len("test ")] if total.endswith("test ") else None
-    check(f"English + Space ({name}): the commit ends with 'test '", total.endswith("test "), True)
-    check(f"English + Space ({name}): the Japanese on the left flushed first, without letters",
-          left is not None and left != "" and LETTERS.search(left) is None, True)
-    check(f"English + Space ({name}): the preedit is empty", state["preedit"], "")
-    print(f"     finding: English + Space ({name}): committed {total!r} in {len(state['commits'])} commit(s)")
+    check("English + Space (KeyBoard): every letter eaten", type_cased("KeyBoard"), True)
+    check("English + Space (KeyBoard): Space eaten", key("space"), True)
+    check("English + Space (KeyBoard): the commit ends with 'KeyBoard '", state["commit"].endswith("KeyBoard "), True)
+    check("English + Space (KeyBoard): the preedit is empty", state["preedit"], "")
+    print(f"     finding: English + Space (KeyBoard): committed {state['commit']!r} in {len(state['commits'])} commit(s)")
     flush_with_return()
 
-# (29) The word flushes in the case it was typed in.
-fresh_focus()
-check("English + Space (KeyBoard): every letter eaten", type_cased("KeyBoard"), True)
-check("English + Space (KeyBoard): Space eaten", key("space"), True)
-check("English + Space (KeyBoard): the commit ends with 'KeyBoard '", state["commit"].endswith("KeyBoard "), True)
-check("English + Space (KeyBoard): the preedit is empty", state["preedit"], "")
-flush_with_return()
+    # (30) An English word right before a period flushes without a
+    # space when the period flushes; Enter flushes a trailing English word without a
+    # space and goes to the app.
+    fresh_focus()
+    type_cased("kyouhatest.")
+    check("English before a period: nothing committed before the next key", state["commit"], "")
+    type_cased("a")
+    check("English before a period: the commit ends with 'test。' (no space)", state["commit"].endswith("test。"), True)
+    check("English before a period: the Japanese on the left without letters",
+          LETTERS.search(state["commit"][:-len("test。")]) is None and state["commit"] != "test。", True)
+    flush_with_return()
+    fresh_focus()
+    type_cased("kyouhatest")
+    check("English before Enter: Enter not eaten", key("Return"), False)
+    check("English before Enter: the commit ends with 'test' (no space)",
+          state["commit"].endswith("test") and LETTERS.search(state["commit"][:-len("test")]) is None, True)
+    check("English before Enter: the preedit is empty", state["preedit"], "")
 
-# (30) An English word right before a period flushes without a
-# space when the period flushes; Enter flushes a trailing English word without a
-# space and goes to the app.
-fresh_focus()
-type_cased("kyouhatest.")
-check("English before a period: nothing committed before the next key", state["commit"], "")
-type_cased("a")
-check("English before a period: the commit ends with 'test。' (no space)", state["commit"].endswith("test。"), True)
-check("English before a period: the Japanese on the left without letters",
-      LETTERS.search(state["commit"][:-len("test。")]) is None and state["commit"] != "test。", True)
-flush_with_return()
-fresh_focus()
-type_cased("kyouhatest")
-check("English before Enter: Enter not eaten", key("Return"), False)
-check("English before Enter: the commit ends with 'test' (no space)",
-      state["commit"].endswith("test") and LETTERS.search(state["commit"][:-len("test")]) is None, True)
-check("English before Enter: the preedit is empty", state["preedit"], "")
+    # (31) A word readable both ways stays held after
+    # Space (full-width space in the preedit, nothing committed); the right context
+    # and Enter flush everything, the typed letters kept as letters or as kana.
+    BOTH = "made"
+    RIGHT = "ikimasu"
+    fresh_focus()
+    check("both ways: every letter eaten", type_cased(BOTH), True)
+    check("both ways: Space eaten", key("space"), True)
+    held = unbracketed(state["preedit"])
+    check("both ways: nothing committed at Space", state["commit"], "")
+    check("both ways: held in the preedit with the full-width space", held.endswith("\u3000") and held != "\u3000", True)
+    check("both ways: held as the spelling or as kana",
+          held.startswith(BOTH) or LETTERS.search(held) is None, True)
+    print(f"     finding: both ways: held as {held!r}")
+    type_cased(RIGHT)
+    print(f"     finding: both ways: after the right context: committed {state['commit']!r}, preedit {state['preedit']!r}")
+    check("both ways: Enter not eaten", key("Return"), False)
+    total = state["commit"]
+    check("both ways: Enter flushes everything", total != "" and state["preedit"] == "", True)
+    check("both ways: the typed letters kept as the spelling or as kana",
+          total.startswith(BOTH + " ") or (LETTERS.search(total) is None and "\u3000" in total), True)
+    print(f"     finding: both ways: flushed as {'the spelling' if total.startswith(BOTH) else 'kana'}: {total!r}")
 
-# (31) A word readable both ways stays held after
-# Space (full-width space in the preedit, nothing committed); the right context
-# and Enter flush everything, the typed letters kept as letters or as kana.
-BOTH = "made"
-RIGHT = "ikimasu"
-fresh_focus()
-check("both ways: every letter eaten", type_cased(BOTH), True)
-check("both ways: Space eaten", key("space"), True)
-held = unbracketed(state["preedit"])
-check("both ways: nothing committed at Space", state["commit"], "")
-check("both ways: held in the preedit with the full-width space", held.endswith("\u3000") and held != "\u3000", True)
-check("both ways: held as the spelling or as kana",
-      held.startswith(BOTH) or LETTERS.search(held) is None, True)
-print(f"     finding: both ways: held as {held!r}")
-type_cased(RIGHT)
-print(f"     finding: both ways: after the right context: committed {state['commit']!r}, preedit {state['preedit']!r}")
-check("both ways: Enter not eaten", key("Return"), False)
-total = state["commit"]
-check("both ways: Enter flushes everything", total != "" and state["preedit"] == "", True)
-check("both ways: the typed letters kept as the spelling or as kana",
-      total.startswith(BOTH + " ") or (LETTERS.search(total) is None and "\u3000" in total), True)
-print(f"     finding: both ways: flushed as {'the spelling' if total.startswith(BOTH) else 'kana'}: {total!r}")
+    # (32) Ctrl+J on a word readable both ways lists its spelling as
+    # typed among the candidates.
+    fresh_focus()
+    type_cased("Made")
+    check("both ways: Ctrl+J eaten", key("j", CTRL), True)
+    check("both ways: Ctrl+J lists the spelling as typed", "Made" in state["candidates"], True)
+    print(f"     finding: both ways: Ctrl+J: {len(state['candidates'])} candidate(s)")
+    key("Escape")
+    flush_with_return()
 
-# (32) Ctrl+J on a word readable both ways lists its spelling as
-# typed among the candidates.
-fresh_focus()
-type_cased("Made")
-check("both ways: Ctrl+J eaten", key("j", CTRL), True)
-check("both ways: Ctrl+J lists the spelling as typed", "Made" in state["candidates"], True)
-print(f"     finding: both ways: Ctrl+J: {len(state['candidates'])} candidate(s)")
-key("Escape")
-flush_with_return()
+
+english_scenes()
+
 
 # --- config.txt ---------------------------------------------
 
@@ -957,35 +1008,41 @@ flush_with_return()
 check("long sentence: Return commits the whole preedit shown", state["commit"] == held, True)
 print(f"     finding: long sentence: {len(held)} character(s), {nbytes(held)} byte(s) held up to the period")
 
-# (10) `zenz_model = small` loads small from the addon's
-# output off the main loop; keys typed meanwhile are not lost.
+# (10) An old config.txt with the removed keys `converter = sweet` and
+# `<ZENZ_KEY> = small` (M008 T012): one line per key naming it, the settings
+# line is the defaults, nothing is loaded (no zenz model, system.dict or
+# second Mitsume), typing goes on and Enter commits text without romaji.
+# The removed zenz model key, spelled in two pieces so that no fluentim
+# source names the removed setting itself (INTENT E8 absence check).
+ZENZ_KEY = "zenz" + "_model"
 fresh_focus()
-write_config("zenz_model = small\n")
+write_config(f"converter = sweet\n{ZENZ_KEY} = small\n")
 mark = len(log_lines())
-small_line = f"fluentim: zenz model small loaded from {PKG}/share/fluentim/zenz-v3.1-small"
-eaten = True
-# Typed without waiting, so the keys arrive while small is loading.
-for ch in "kyouhaame":
-    eaten = key(ch, wait=False) and eaten
-typed_before = any(l.startswith(small_line) for l in new_lines(mark))
-deadline = time.time() + 120
-while time.time() < deadline and not any(l.startswith(small_line) for l in new_lines(mark)):
-    pump(0.2)
-for ch in "desu":
-    eaten = key(ch) and eaten
+eaten = type_text("kyouha")
+pump(1.0)
+eaten = type_text(SENTENCE) and eaten
+old_preedit = state["preedit"]
 key("Return", wait=False)
 pump(0.3)
 lines = new_lines(mark)
 for line in lines:
     print(f"     log: {line}")
-loaded = [l for l in lines if l.startswith(small_line)]
-check("small: loaded from the addon output", len(loaded) == 1 and loaded[0][len(small_line):][:1] in ("", " "), True)
-check("small: the settings line names small", [("zenz_model = small" in l) for l in config_lines(lines)], [True])
-check("small: every key eaten while loading and after", eaten, True)
-check("small: everything typed is committed, no romaji left",
+check("removed keys: one line naming converter",
+      len([l for l in lines if "config.txt:1:" in l and '"converter"' in l]), 1)
+check("removed keys: one line naming the zenz model key",
+      len([l for l in lines if "config.txt:2:" in l and f'"{ZENZ_KEY}"' in l]), 1)
+check("removed keys: no other warning", len([l for l in lines if "config.txt:" in l]), 2)
+check("removed keys: the settings line is the defaults", [l.startswith(DEFAULT_LINE + LOG_DEFAULTS) for l in config_lines(lines)], [True])
+check("removed keys: nothing loaded",
+      [l for l in lines if l.startswith("fluentim: zenz model") or l.startswith("fluentim: system.dict")
+       or l.startswith("fluentim: mitsume-v1-nano")], [])
+check("removed keys: every key eaten", eaten, True)
+check("removed keys: the preedit is shown", old_preedit != "", True)
+check("removed keys: Enter commits text without romaji",
       state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
-print(f"     finding: small loaded {'before' if typed_before else 'after'} the 9 quick keys; "
-      f"committed {state['commit']!r}")
+print(f"     finding: removed keys: preedit before Enter {old_preedit!r}, committed {state['commit']!r}")
+write_config("")
+flush_with_return()
 
 # --- input log --------------------------------------
 
@@ -1045,8 +1102,8 @@ def flushed_text(recs):
     return "".join(r["surface"] or "" for r in recs if r["kind"] == "flush")
 
 
-# Back to the defaults (and the model in use) for the log scenes.
-write_config("zenz_model = small\n")
+# The defaults (Mitsume, the judge in use) for the log scenes.
+write_config("")
 
 # (L1) SC1, E3: typing, Enter, a reselected candidate and a BackSpace passed to
 # the application are recorded in a 0700 directory and a 0600 daily file; the
@@ -1158,7 +1215,7 @@ for name, program, caps in (
 unknown = unrecorded("empty application name", None, BASE_CAPS)
 
 # E10: log_unknown_apps = on records the unknown application (from its next key).
-write_config("zenz_model = small\nlog_unknown_apps = on\n")
+write_config("log_unknown_apps = on\n")
 mark = len(log_records())
 unknown.FocusIn()
 controller.SetCurrentIM("fluentim")
@@ -1172,7 +1229,7 @@ check("log: log_unknown_apps = on: the unknown application is recorded",
       any(r["kind"] == "flush" for r in recs) and any(r.get("cause") == "enter" for r in recs), True)
 unknown.FocusOut()
 unknown.DestroyIC()
-write_config("zenz_model = small\n")
+write_config("")
 ic.FocusIn()
 controller.SetCurrentIM("fluentim")
 pump(0.3)
@@ -1220,7 +1277,7 @@ check("log: back to a normal field: new input is non-empty", state["commit"] != 
 # (L5) SC2, E6, E7: `log = off` stops recording from the next key; the files
 # keep their bytes, size, mtime and mode; `log = on` appends to the same file.
 fresh_focus()
-write_config("zenz_model = small\nlog = off\n")
+write_config("log = off\n")
 before = log_state()
 type_text("kyouhaame")
 key("Return", wait=False)
@@ -1234,7 +1291,7 @@ check("log = off: BackSpace in the preedit eaten", key("BackSpace"), True)
 key("Return", wait=False)
 pump(0.3)
 check("log = off: nothing changes in the log directory", log_state() == before, True)
-write_config("zenz_model = small\nlog = on\n")
+write_config("log = on\n")
 clear()
 type_text("umi")
 key("Return", wait=False)

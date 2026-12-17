@@ -4,9 +4,11 @@
 //! latest request is kept, the judge runs under `catch_unwind`, and the result
 //! goes to a completion callback on the worker thread (which stores it and
 //! wakes the frontend). The judge is any [`fluentim_rule::Judge`]; the addon
-//! uses one [`fluentim_rule::Engine`] for every input context in the process.
+//! uses one Mitsume judge ([`fluentim_mitsume::ImeJudge`]) for every input
+//! context in the process.
 //!
-//! The judge can be replaced (the zenz model choice):
+//! The judge can be replaced ([`JudgeWorker::replace`]; the addon no longer
+//! does since the converter choice was removed in M008 T012):
 //! [`JudgeWorker::replace`] returns at once and loads the new judge on a
 //! separate loader thread, so neither the caller (the fcitx5 main loop) nor
 //! the judgments wait for it. Until the load finishes the current judge keeps

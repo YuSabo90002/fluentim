@@ -9,4 +9,4 @@ build	quote	1.0.47	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --vers
 build	serde	1.0.229	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --version を起動するだけで、実行時のバイナリには入らない
 build	serde_core	1.0.229	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --version を起動するだけで、実行時のバイナリには入らない
 build	zmij	1.0.23	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --version を起動するだけで、実行時のバイナリには入らない
-build	mitsume-ggml	0.1.0	build.rs	exec_cmd	3	ビルド時に build.rs が cmake（構成とビルドの 2 回）と ninja --version を起動して同梱の ggml と橋渡しの C++ を静的ライブラリにするだけ。mitsume-ggml は評価のクレート（fluentim-eval）だけが依存し、fcitx5 addon・C ABI・.#fluentim には入らない（scripts/check-ime-free.sh）
+build	mitsume-ggml	0.1.0	build.rs	exec_cmd	3	ビルド時に build.rs が cmake（構成とビルドの 2 回）と ninja --version を起動して同梱の ggml と橋渡しの C++ を静的ライブラリにするだけ。この 3 か所はビルド時だけで、実行時には動かない。mitsume-ggml は 2026-12-16 の憲章の訂正で fcitx5 addon（.#fluentim）に静的に組み込まれる（固定版のほかに推論ライブラリがないことは scripts/check-inference-libs.sh が確かめる）

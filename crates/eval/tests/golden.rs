@@ -1,127 +1,20 @@
-//! The `== golden ==` hash encoding on hand-built score-log entries, and the
-//! `--compare` runtime rule (only a header with `runtime: own` reruns; every
-//! other report was recorded with the deleted sweet-zenz scorer).
+//! The `--compare` runtime rule and the removed zenz path (M008 T011): only a
+//! `runtime: mitsume` report reruns; a zenz report (`runtime: own`, its
+//! `args:` without `--engine` or with `--engine zenz`) is a read-only record
+//! refused with one error, and every other report was recorded with the
+//! deleted sweet-zenz scorer. The zenz-only options are usage errors. (The
+//! `== golden ==` score-log hash tests were deleted with the zenz path: the
+//! section is printed only by zenz runs.)
 
 use fluentim_eval::cli::Options;
-use fluentim_eval::golden::{self, Fnv1a};
 use fluentim_eval::compare;
-use fluentim_rule::ScoreCall;
-use fluentim_runtime::{Activations, Family, KernelChoice, Scored};
-
-fn kisha() -> ScoreCall {
-    ScoreCall {
-        family: Family::Context,
-        prompt: "\u{EE00}キシャ\u{EE01}".to_string(),
-        candidates: vec!["記者".to_string(), "汽車".to_string()],
-        scored: Scored::Scores(vec![-1.5, -2.25]),
-    }
-}
-
-fn too_long() -> ScoreCall {
-    ScoreCall {
-        family: Family::Homophone,
-        prompt: "ab".to_string(),
-        candidates: vec!["c".to_string()],
-        scored: Scored::TooLong { tokens: 1025 },
-    }
-}
-
-/// FNV-1a 64 of `bytes`, written out independently of the crate.
-fn reference(bytes: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for &b in bytes {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3);
-    }
-    h
-}
-
-#[test]
-fn an_empty_log_hashes_to_the_offset_basis() {
-    assert_eq!(golden::score_dump_hash(&[]).hex(), "cbf29ce484222325");
-}
-
-#[test]
-fn scores_hash_to_the_hand_computed_value() {
-    // 0x00, u32 LE prompt length 14 and its bytes, u32 LE 2 candidates, each
-    // length-prefixed, then -1.5 (0xbfc00000) and -2.25 (0xc0100000) as u32 LE.
-    // Computed by hand (Python struct + FNV-1a) to 0xa730861c78a2ac39.
-    assert_eq!(golden::score_dump_hash(&[kisha()]).0, 0xa730861c78a2ac39);
-    let mut bytes = vec![0u8];
-    let p = "\u{EE00}キシャ\u{EE01}".as_bytes();
-    bytes.extend_from_slice(&(p.len() as u32).to_le_bytes());
-    bytes.extend_from_slice(p);
-    bytes.extend_from_slice(&2u32.to_le_bytes());
-    for c in ["記者", "汽車"] {
-        bytes.extend_from_slice(&(c.len() as u32).to_le_bytes());
-        bytes.extend_from_slice(c.as_bytes());
-    }
-    bytes.extend_from_slice(&(-1.5f32).to_bits().to_le_bytes());
-    bytes.extend_from_slice(&(-2.25f32).to_bits().to_le_bytes());
-    assert_eq!(reference(&bytes), 0xa730861c78a2ac39);
-}
-
-#[test]
-fn too_long_is_encoded_as_the_marker_and_the_token_count() {
-    let bytes: [u8; 24] = [
-        0x01, // Homophone
-        0x02, 0x00, 0x00, 0x00, b'a', b'b', // prompt
-        0x01, 0x00, 0x00, 0x00, // one candidate
-        0x01, 0x00, 0x00, 0x00, b'c', // "c"
-        0xff, 0xff, 0xff, 0xff, // TooLong marker
-        0x01, 0x04, 0x00, 0x00, // 1025 tokens
-    ];
-    assert_eq!(reference(&bytes), 0x08038e99ff6cba9b);
-    assert_eq!(golden::score_dump_hash(&[too_long()]).0, 0x08038e99ff6cba9b);
-    assert_eq!(golden::score_dump_hash(&[too_long()]).hex(), "08038e99ff6cba9b");
-    // Not the same as the scores it might have had.
-    let mut scored = too_long();
-    scored.scored = Scored::Scores(vec![f32::from_bits(0xFFFF_FFFF)]);
-    assert_ne!(golden::score_dump_hash(&[scored]), golden::score_dump_hash(&[too_long()]));
-}
-
-#[test]
-fn the_hash_depends_on_the_call_order_and_on_every_bit() {
-    let ab = golden::score_dump_hash(&[kisha(), too_long()]);
-    let ba = golden::score_dump_hash(&[too_long(), kisha()]);
-    assert_eq!(ab.0, 0x96ada2255ccb3e47);
-    assert_eq!(ba.0, 0xb2017c86975ffe87);
-    let mut one_ulp = kisha();
-    one_ulp.scored = Scored::Scores(vec![f32::from_bits((-1.5f32).to_bits() + 1), -2.25]);
-    assert_ne!(golden::score_dump_hash(&[one_ulp]), golden::score_dump_hash(&[kisha()]));
-    let mut family = kisha();
-    family.family = Family::Homophone;
-    assert_ne!(golden::score_dump_hash(&[family]), golden::score_dump_hash(&[kisha()]));
-}
-
-#[test]
-fn the_cold_prefill_hash_encodes_the_rescored_results() {
-    let calls = [kisha(), too_long()];
-    let same: Vec<Scored> = calls.iter().map(|c| c.scored.clone()).collect();
-    assert_eq!(golden::rescored_hash(&calls, &same), golden::score_dump_hash(&calls));
-    let s = golden::section(&calls, &same);
-    assert_eq!(
-        s.lines,
-        [
-            "score calls: 2",
-            "too-long calls: 1",
-            "score-dump hash: 96ada2255ccb3e47",
-            "cold-prefill hash: 96ada2255ccb3e47",
-        ]
-    );
-    let mut differ = same.clone();
-    differ[0] = Scored::Scores(vec![-1.5, -2.0]);
-    let s = golden::section(&calls, &differ);
-    assert_ne!(s.lines[2]["score-dump hash: ".len()..], s.lines[3]["cold-prefill hash: ".len()..]);
-    assert_eq!(Fnv1a::default().hex(), "cbf29ce484222325");
-}
 
 fn report(header_extra: &str, args: &str) -> String {
     format!("== header ==\ntool: fluentim-eval\nemulation: none\n{header_extra}model: zenz-v3.1-xsmall\nargs: {args}\n== data ==\nx: 1\n")
 }
 
 #[test]
-fn compare_reruns_own_reports_and_refuses_old_scorer_records() {
+fn compare_refuses_zenz_reports_and_old_scorer_records() {
     let current = Options::default();
     // Every M004 baseline (no runtime line) and every sweet-zenz record is refused.
     let m004 = report("", "--model xsmall --subset reduced --seed 20261211 --threads 8 --latency-passes 0");
@@ -129,76 +22,59 @@ fn compare_reruns_own_reports_and_refuses_old_scorer_records() {
     for r in [&m004, &sz, &report("runtime: other\n", "--model xsmall")] {
         let e = compare::rerun_options(r, &current).unwrap_err();
         assert!(format!("{e:#}").contains("deleted sweet-zenz scorer"), "{e:#}");
+        assert!(format!("{e:#}").contains("read-only record"), "{e:#}");
         assert!(compare::ensure_own(r).is_err());
     }
-    let own = report(
-        "runtime: own\n",
+    // Own-runtime (zenz) reports: a read-only record, whatever their args.
+    for args in [
         "--model xsmall --subset reduced --seed 20261211 --threads 1 --latency-passes 0 --kernel scalar",
-    );
-    assert!(compare::ensure_own(&own).is_ok());
-    let o = compare::rerun_options(&own, &current).unwrap();
-    assert_eq!((o.kernel, o.threads), (KernelChoice::Scalar, 1));
-    // An own report made before int8 activations (no --activations) reruns with f32.
-    assert_eq!(o.activations, Activations::F32);
-    assert!(o.canonical_args().ends_with(" --kernel scalar --activations f32"));
-    for (recorded, want) in [("int8", Activations::Int8), ("f32", Activations::F32)] {
-        let r = report(
-            "runtime: own\n",
-            &format!("--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 3 --kernel auto --activations {recorded}"),
-        );
-        let o = compare::rerun_options(&r, &current).unwrap();
-        assert_eq!((o.activations, o.latency_passes), (want, 0));
+        "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39 --typing-split dev",
+        "--engine zenz --model xsmall --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39",
+    ] {
+        let own = report("runtime: own\n", args);
+        assert!(compare::ensure_own(&own).is_ok());
+        let e = format!("{:#}", compare::rerun_options(&own, &current).unwrap_err());
+        assert_eq!(e, compare::ZENZ_REMOVED);
+        assert!(e.contains("removed in M008") && e.contains("read-only record") && !e.contains('\n'), "{e}");
     }
 }
 
 #[test]
-fn kernel_option_parses_and_runtime_is_unknown() {
+fn zenz_options_are_usage_errors() {
     use fluentim_eval::cli::{Command, parse};
     let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let Command::Run(o) = parse(args(&["--kernel=scalar", "--threads", "1"])).unwrap() else { panic!() };
-    assert_eq!(o.kernel, KernelChoice::Scalar);
-    assert_eq!(
-        o.canonical_args(),
-        "--model xsmall --subset full --seed 20261211 --threads 1 --latency-passes 3 --kernel scalar --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
-    );
-    // Defaults, at the IME's recorded re-calibration thresholds.
-    let Command::Run(o) = parse(args(&[])).unwrap() else { panic!() };
-    assert_eq!(o.kernel, KernelChoice::Auto);
-    assert!(o.canonical_args().ends_with(" --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"));
-    assert!(parse(args(&["--kernel", "avx2"])).is_err());
+    // `--engine zenz` was removed in M008 T011.
+    let e = parse(args(&["--engine", "zenz"])).unwrap_err();
+    assert_eq!(e.0, fluentim_eval::cli::ZENZ_REMOVED);
+    assert!(parse(args(&["--engine=zenz", "--subset", "reduced"])).is_err());
+    assert!(parse(args(&["--engine", "other"])).is_err());
+    // So were the options that fed only zenz or its dictionary.
+    for bad in [
+        &["--model", "xsmall"][..],
+        &["--kernel", "scalar"],
+        &["--kernel=auto"],
+        &["--activations", "f32"],
+        &["--assets", "/x"],
+        &["--engine", "mitsume", "--model", "small"],
+        &["--versus", "a", "--report", "b", "--assets", "/x"],
+        &["--against", "a", "--latency-against", "b", "--report", "c", "--assets", "/x"],
+    ] {
+        let e = parse(args(bad)).unwrap_err();
+        assert!(e.0.starts_with("unknown argument: "), "{bad:?}: {e}");
+    }
     // The scorer selection is deleted with sweet-zenz.
     for bad in [&["--runtime", "own"][..], &["--runtime=sweet-zenz"]] {
         let e = parse(args(bad)).unwrap_err();
         assert!(e.0.starts_with("unknown argument: "), "{bad:?}: {e}");
     }
-    assert!(!fluentim_eval::cli::USAGE.contains("--runtime"));
-}
-
-#[test]
-fn activations_option_parses_and_ends_args() {
-    use fluentim_eval::cli::{Command, parse};
-    let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let run = |v: &[&str]| match parse(args(v)) {
-        Ok(Command::Run(o)) => o,
-        other => panic!("{v:?}: {other:?}"),
-    };
-    // Default int8; both spellings; last one wins.
-    assert_eq!(run(&[]).activations, Activations::Int8);
-    assert_eq!(run(&["--activations", "f32"]).activations, Activations::F32);
-    assert_eq!(run(&["--activations=f32", "--activations", "int8"]).activations, Activations::Int8);
-    // The own runtime gets the mode.
-    let o = run(&["--activations", "f32", "--threads", "3", "--kernel", "scalar"]);
-    let ro = o.runtime_options();
-    assert_eq!((ro.threads, ro.kernel, ro.activations), (3, KernelChoice::Scalar, Activations::F32));
-    // `args:` ends with --activations right after --kernel.
-    assert_eq!(
-        run(&["--subset", "smoke", "--latency-passes", "0"]).canonical_args(),
-        "--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
-    );
-    assert!(run(&["--activations", "f32"]).canonical_args().ends_with(" --kernel auto --activations f32 --threshold-nats 2.7 --strong-nats 1.39"));
-    assert!(parse(args(&["--activations", "int4"])).is_err());
-    assert!(parse(args(&["--activations"])).is_err());
-    assert!(fluentim_eval::cli::USAGE.contains("[--activations int8|f32]"));
+    let usage = fluentim_eval::cli::USAGE;
+    for gone in ["--runtime", "--engine zenz", "--model", "--kernel", "--activations", "--assets"] {
+        assert!(!usage.contains(gone), "{gone}");
+    }
+    assert!(usage.contains("[--engine mitsume]"));
+    // Written args always name the engine.
+    let Command::Run(o) = parse(args(&[])).unwrap() else { panic!() };
+    assert!(o.canonical_args().starts_with("--engine mitsume --adapter ime "));
 }
 
 #[test]
@@ -239,55 +115,6 @@ fn threshold_and_split_options_parse_and_bad_values_are_usage_errors() {
     for w in ["[--threshold-nats <x>]", "[--strong-nats <y>]", "[--typing-split test|dev]"] {
         assert!(usage.contains(w), "{w}");
     }
-}
-
-#[test]
-fn args_carry_thresholds_only_when_not_the_recorded_ones_and_the_split_only_for_dev() {
-    use fluentim_eval::cli::{Command, parse};
-    let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let canon = |v: &[&str]| match parse(args(v)) {
-        Ok(Command::Run(o)) => o.canonical_args(),
-        other => panic!("{v:?}: {other:?}"),
-    };
-    let own = ["--latency-passes", "0"];
-    let with = |extra: &[&'static str]| -> Vec<&'static str> { own.iter().chain(extra).copied().collect() };
-    // 3.0 / 1.39 and the test split: nothing appended.
-    assert_eq!(
-        canon(&with(&["--threshold-nats", "3", "--strong-nats", "1.39", "--typing-split", "test"])),
-        "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8"
-    );
-    // Either threshold differing: both, `{:?}` of the f64, after --activations.
-    assert_eq!(
-        canon(&with(&["--threshold-nats", "3.2"])),
-        "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 3.2 --strong-nats 1.39"
-    );
-    assert!(canon(&with(&["--strong-nats", "1"])).ends_with(" --activations int8 --threshold-nats 2.7 --strong-nats 1.0"));
-    // Then the dev split.
-    assert!(canon(&with(&["--strong-nats", "0.99", "--typing-split", "dev"]))
-        .ends_with(" --activations int8 --threshold-nats 2.7 --strong-nats 0.99 --typing-split dev"));
-    assert!(canon(&with(&["--typing-split", "dev"]))
-        .ends_with(" --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39 --typing-split dev"));
-}
-
-#[test]
-fn compare_without_recorded_thresholds_reruns_at_3_0_1_39_on_the_test_split() {
-    use fluentim_eval::cli::TypingSplit;
-    // Whatever the current options say.
-    let current = Options { threshold_nats: 2.0, strong_nats: 0.5, typing_split: TypingSplit::Dev, ..Options::default() };
-    {
-        let r = report("runtime: own\n", "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 3 --kernel auto");
-        let o = compare::rerun_options(&r, &current).unwrap();
-        assert_eq!((o.threshold_nats, o.strong_nats, o.typing_split), (3.0, 1.39, TypingSplit::Test));
-        assert!(!o.canonical_args().contains("--threshold-nats") && !o.canonical_args().contains("--typing-split"));
-    }
-    // Recorded ones are used.
-    let r = report(
-        "runtime: own\n",
-        "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 3.2 --strong-nats 1.19 --typing-split dev",
-    );
-    let o = compare::rerun_options(&r, &Options::default()).unwrap();
-    assert_eq!((o.threshold_nats, o.strong_nats, o.typing_split), (3.2, 1.19, TypingSplit::Dev));
-    assert!(o.canonical_args().ends_with(" --activations int8 --threshold-nats 3.2 --strong-nats 1.19 --typing-split dev"));
 }
 
 #[test]

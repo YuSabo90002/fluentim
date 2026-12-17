@@ -18,12 +18,13 @@ fluentim は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソ
 
 - `fluentim` の名前で Nix flake から fcitx5 addon として入れられる（addon 名・入力メソッド名とも `fluentim`）。
 - 変換キーも確定キーも押さずに日本語を入れられる暗黙確定。エンジンが確かだと判断した左の文節から自動で流れ、句点の後の次の打鍵で句点までが流れる。preedit は全区間に下線がつき、どの部分も今すべて流したときに確定する表記で出る（判定済みの文節は判定の 1 番目の表記、まだ判定されていない読みはひらがな）。決定の条件を満たさない保留中の文節と、まだ判定されていない読みは「〔 〕」で囲み、続いているものは 1 組の「〔 〕」にまとめる。決定済みで右の文脈を待っている文節と、句点までの部分は囲まずに出し、打ちかけのローマ字は「〕」の後ろに出す。候補表示中と編集モードでも、選んでいる候補と編集中のローマ字の外側を同じきまりで出す（「〔 〕」がそれらをまたぐことはない）。「〔 〕」は表示だけで、本文にも確定ログ（左の文脈）にも入力ログにも入らない。色も独自の窓も使わず、「〔 〕」のほかの印の文字も使わない。この表示を切り替える設定はない。
-- 候補表示中: `Ctrl+J`（変換キーも同じ）で先頭の文節の候補を fcitx5 の候補窓に出す。候補窓の下の欄に範囲の読みが出て、同じ範囲の別表記と区切りの違う候補が並ぶ。preedit では先頭の文節だけが強調される。`Ctrl+J`・変換で次、上矢印で前の候補（両端で折り返す）、左右で範囲を縮める・伸ばす、`Ctrl+K`・下矢印で承認して流し次の文節へ、文字・数字・Space で選んでいる候補を本文に流して打った文字（Space は全角の空白）を preedit の末尾に入れる、`Enter` で全部流す、`Esc` で `Ctrl+J` の前に戻す。候補表示中の `BackSpace` で選んでいる候補の範囲を編集モードに入れ、その編集モードの `Esc` で候補表示中（選んでいた候補のまま）に戻す。fluentim 独自の窓は作らない。
+- 候補表示中: `Ctrl+J`（変換キーも同じ）で先頭の文節の候補を fcitx5 の候補窓に出す。候補窓の下の欄に範囲の読みが出て、その範囲の候補（同じ範囲の別表記）が並ぶ。区切りは左右の矢印で変える（巡回では範囲は変わらない。既定の Mitsume の候補はどれも文節と同じ範囲）。preedit では先頭の文節だけが強調される。`Ctrl+J`・変換で次、上矢印で前の候補（両端で折り返す）、左右で範囲を縮める・伸ばす、`Ctrl+K`・下矢印で承認して流し次の文節へ、文字・数字・Space で選んでいる候補を本文に流して打った文字（Space は全角の空白）を preedit の末尾に入れる、`Enter` で全部流す、`Esc` で `Ctrl+J` の前に戻す。候補表示中の `BackSpace` で選んでいる候補の範囲を編集モードに入れ、その編集モードの `Esc` で候補表示中（選んでいた候補のまま）に戻す。fluentim 独自の窓は作らない。
 - 編集モード: 決定済みの文節で終わるとき（句点の後など）の `BackSpace` で、末尾の文節だけを打ったローマ字に戻して直す。左右でカーソルと隣の文節へ移り、文字はカーソルの位置に入る。`Enter` で普段の入力に戻り、`Esc` で `BackSpace` の前に戻し（候補表示中から入ったときは候補表示中に戻る）、`Ctrl+J` で候補を出す。
 - 強制確定: 普段の入力中の `Ctrl+K` で先頭の文節をその場で流す。preedit があるときの矢印・`Home`・`End`・`Tab`・`Esc`・クリック・フォーカス移動で全部流してからアプリに渡し、確定ログ（左の文脈）を消す。preedit が空のときは、これらのキーはすべてアプリにそのまま渡る。
-- 英日の判別: ローマ字として読み切れない英単語（`test`・`GitHub`・`is` など）の直後の Space で、その左の保留中の文節を句点と同じに決定して流し、続けて英単語を打鍵のとおりの大文字小文字で、後ろに半角の空白（U+0020）を付けて流す。日本語に空白なしで続けた英単語（`kyouhatest`）は、前の読める部分（きょうは）を日本語のまま残し、末尾の英単語だけを一つの文節にする。句点・`Enter` の直前の英単語は空白を付けずに英語のまま流す。大文字で始まることは判別に使わない（大文字小文字は流す文字列を打鍵のとおりに戻すだけ）。英語とも日本語とも読める語（`made`・`kite`・`hello`）は英語の綴りも判定の候補に入れて保留中の文節として残し、右の文脈で英語か日本語かが決まる（後ろの Space は全角で preedit に入れ、英語の綴りに決まったときだけ半角にして流す）。英語の文節の `Ctrl+J` では、候補窓に英語の綴り（打鍵のとおりの大文字小文字）と仮名の候補が並ぶ。半角/全角は IME のオン/オフの切り替えのままで、英日を反転するキーはない。打ち間違いの補正と、判別の直し方の学習はしない。流した英単語と空白は確定ログ（左の文脈）に入る。
+- 英日の判別: ローマ字として読み切れない英単語（`test`・`KeyBoard`・`is` など）の直後の Space で、その左の保留中の文節を句点と同じに決定して流し、続けて英単語を打鍵のとおりの大文字小文字で、後ろに半角の空白（U+0020）を付けて流す。日本語に空白なしで続けた英単語（`kyouhatest`）は、前の読める部分（きょうは）を日本語のまま残し、末尾の英単語だけを一つの文節にする。句点・`Enter` の直前の英単語は空白を付けずに英語のまま流す。大文字で始まることは判別に使わない（大文字小文字は流す文字列を打鍵のとおりに戻すだけ）。英語とも日本語とも読める語（`made`・`kite`・`hello`）は英語の綴りも判定の候補に入れて保留中の文節として残し、右の文脈で英語か日本語かが決まる（後ろの Space は全角で preedit に入れ、英語の綴りに決まったときだけ半角にして流す）。英語の文節の `Ctrl+J` では、候補窓に英語の綴り（打鍵のとおりの大文字小文字）と仮名の候補が並ぶ。半角/全角は IME のオン/オフの切り替えのままで、英日を反転するキーはない。打ち間違いの補正と、判別の直し方の学習はしない。流した英単語と空白は確定ログ（左の文脈）に入る。
 - 入力ログ: 流した文節・区切り・選び直し・編集モードの出入り・素通りの BackSpace の回数を、手元の `~/.local/state/fluentim/log/` にだけ日ごとの JSON Lines で残す。パスワード欄・秘匿欄・端末・除外リストのアプリ・XIM・アプリ名が分からない場面では記録しない。config.txt の `log = off` で止まる（下の「入力ログ」）。
 - config.txt の設定（下の「設定」）。読点の扱いを `comma = attach|period` で選べる（既定 `attach`）。
+- 組み込みの Mitsume: 2026-12-16 の憲章の訂正（固定版の mitsume-engine を ggml ごと「そのまま組み込む」）により、固定した mitsume-engine（mitsume-core と mitsume-ggml、その ggml）を fcitx5 addon に静的に組み込み、mitsume-v1-nano を一緒に入れている。変換器は Mitsume だけ（M008 で、評価が前の既定より悪くないことを確かめてから既定にし、`eval/baseline/m008-default-check.txt`、その後で前の sweet-engine の辞書・格子・zenz の経路と `sweet-dictc`・`system.dict`・zenz のモデルを消した）。固定版のほかの推論ライブラリは入れない（`scripts/check-inference-libs.sh`）。
 - 対象の経路: Wayland の text-input-v3（GTK4・Qt 6・Firefox）と text-input-v1（Chromium）、XWayland の上の IM モジュールと XIM。経路ごとの確認の手順は[確認手順書](docs/walkthrough.md)にある。
 
 持たないもの:
@@ -41,10 +42,14 @@ nix build .#default        # = .#fluentim
 出力には次が入ります。
 
 - `lib/fcitx5/fluentim.so`、`share/fcitx5/addon/fluentim.conf`、`share/fcitx5/inputmethod/fluentim.conf`
-- `share/fluentim/system.dict`（ビルド時に Mozc OSS 辞書と SudachiDict から生成）
-- `share/fluentim/zenz-v3.1-xsmall/`（zenz のモデル。Nix の固定出力で取得）
-- `share/fluentim/zenz-v3.1-small/`（zenz の small のモデル。xsmall と同じく Nix の固定出力で取得。導入の大きさは 173M 増えます（`nix build .#fluentim` の出力の `share/fluentim/zenz-v3.1-small` を `du -sh` で測った値）。既定は xsmall です）
-- `share/fluentim/licenses/`
+- `share/fluentim/mitsume-v1-nano/`（Mitsume のモデルと辞書。`config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors` を Nix の固定出力で取得して変更せずに入れ、`english.dat` は下の「english.dat」のとおり Nix のビルドで作ります）
+- `share/fluentim/licenses/`（使用許諾の表示 `mitsume-engine.txt`・`mitsume-v1-nano.txt`・`mitsume-single-kanji.txt`・`mitsume-signs.txt`・`ggml.txt`・`dictionary-oss.txt`・`sudachidict.txt`・`english-words.txt`・`sweet-ime.txt`）
+
+辞書は Mitsume の `lexicon.dict` だけです。fluentim は辞書を作りません（`system.dict` と、それを作っていた `sweet-dictc` は M008 で消しました）。zenz のモデルも入れていません。
+
+CPU の条件: `fluentim.so` に組み込んだ ggml は、ビルドする機械によらず AVX2・FMA・F16C の命令で作ります（`nix/mitsume.nix` の `ggmlBuild.cflags`）。そのため、AVX2・FMA・F16C のある x86_64 の CPU が要ります。
+
+固定版のほかに推論ライブラリが入っていないことは、devShell の中で `bash scripts/check-inference-libs.sh "$(nix build .#fluentim --no-link --print-out-paths)"` で確かめられます（`Cargo.lock` と `.#fluentim` の閉包に candle・onnxruntime・llama・tract がなく、ggml は固定版の mitsume-ggml が作ったものが `fluentim.so` に静的に入っているだけであること）。
 
 NixOS では flake の input にして、fcitx5 の addon に `packages.<system>.fluentim`（または `overlays.default` の `fluentim`）を足し、fcitx5 を再起動して入力メソッド `fluentim` を有効にします。
 
@@ -52,7 +57,7 @@ NixOS では flake の input にして、fcitx5 の addon に `packages.<system>
 
 ## 設定（config.txt）
 
-設定は `$XDG_CONFIG_HOME/fluentim/config.txt`（既定 `~/.config/fluentim/config.txt`）に `key = value` の形で書きます（`#` から行末は注釈）。key は `threshold_nats`・`strong_nats`・`hold`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`comma`・`stable_k`・`zenz_model`・`log`・`log_xim`・`log_unknown_apps`・`log_english`・`log_exclude` です（入力ログの 5 つの key は下の「入力ログ」）。保存の後の次の打鍵で読み直すので、fcitx5 の再起動は要りません。書かない key は測定で決めた既定値（`stable_k = 1`・`hold = 3`、ほかは閾値 2.7・strong 1.39（自前のランタイムで測り直して記録した再較正の値）・保留条件すべて有効・`punct = attach`・`comma = attach`・`zenz_model = xsmall`）で動きます。`comma` は読点（「、」「，」）の扱いで、`attach` は `punct` のとおり（今までの扱い）、`period` は句点と同じに読点までを決定して次の打鍵で流します（`punct = count` と組み合わせても `period` が優先します）。知らない key と不正な値は、fcitx5 のログに 1 行ずつ出て、その key だけ既定値になります。値の範囲・ログの見え方・zenz の small の選び方は、[確認手順書の「config.txt」の節](docs/walkthrough.md#configtxt)にあります。fluentim は config.txt を読むだけで、書きません。
+設定は `$XDG_CONFIG_HOME/fluentim/config.txt`（既定 `~/.config/fluentim/config.txt`）に `key = value` の形で書きます（`#` から行末は注釈）。key は `threshold_nats`・`strong_nats`・`hold`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`comma`・`stable_k`・`log`・`log_xim`・`log_unknown_apps`・`log_english`・`log_exclude` です（入力ログの 5 つの key は下の「入力ログ」）。保存の後の次の打鍵で読み直すので、fcitx5 の再起動は要りません。書かない key は測定で決めた既定値（`stable_k = 1`・`hold = 3`、ほかは閾値 1.0・strong 3.0（Mitsume で dev の分割の格子探索 `eval/baseline/m008-mitsume-dev-sweep.txt` が選んだ値）・保留条件すべて有効・`punct = attach`・`comma = attach`）で動きます。変換は組み込みの Mitsume と mitsume-v1-nano だけで、選ぶ設定はありません。前の版の `converter` と `zenz_model` は書いてあっても何も変えず、key ごとに fcitx5 のログに 1 行（`config.txt:<行>: key "<key>" はもう使われないので無視しました（変換は Mitsume だけです）`）出ます。fcitx5 が addon を読み込むときに Mitsume をスレッド数 `min(CPU 数, 8)` で開き（開くだけで、変換はしません）、fcitx5 のログに `fluentim: mitsume-v1-nano loaded from <ディレクトリ> (threads: <数>; english.dat: yes|no)`（見つからなければ `fluentim: mitsume-v1-nano not found` で、キーはそのままアプリに渡ります）が 1 行出ます。Mitsume には入力の履歴もユーザー辞書も渡さず、打った内容を変換のために保存しません。`comma` は読点（「、」「，」）の扱いで、`attach` は `punct` のとおり（今までの扱い）、`period` は句点と同じに読点までを決定して次の打鍵で流します（`punct = count` と組み合わせても `period` が優先します）。知らない key と不正な値は、fcitx5 のログに 1 行ずつ出て、その key だけ既定値になります。値の範囲・ログの見え方は、[確認手順書の「config.txt」の節](docs/walkthrough.md#configtxt)にあります。fluentim は config.txt を読むだけで、書きません。
 
 導入の詳しい手順（NixOS の設定例・`nix profile install`・fcitx5 での有効化）と、経路ごと（text-input-v3・text-input-v1・IM モジュール・XIM）のアプリでの確認の手順は、[確認手順書（docs/walkthrough.md）](docs/walkthrough.md)にあります。
 
@@ -176,23 +181,35 @@ fluentim 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流
 - 作者: Kevin Atkinson（Copyright 2000-2026）
 - ライセンス: SCOWL の許諾条件（著作権表示と許諾文を残せば、使用・複製・変更・配布・販売を許す）。`share/fluentim/licenses/english-words.txt` として出力に入れています。
 
+### Mitsume（mitsume-engine と mitsume-v1-nano）
+
+2026-12-16 の憲章の訂正で、固定版の mitsume-engine（ggml を含む）を IME に組み込んでいます（それまでは評価だけで使っていました）。
+
+- エンジン: <https://github.com/sizumita/mitsume-engine>、rev `2eb502377e1b4fcb04fdd3fa20f801dca2b86772`（mitsume-core と mitsume-ggml。`fluentim.so` に静的に組み込み）。ライセンス: Apache-2.0。`share/fluentim/licenses/mitsume-engine.txt` に入れています。
+- モデル: <https://huggingface.co/sizumita/mitsume-v1-nano>、rev `439969321d08f1a198bb0ce77cb933d98b35bd3f`。ライセンス: Apache-2.0。4 つのファイルを変更せずに `share/fluentim/mitsume-v1-nano/` に入れています。出典と扱いを `share/fluentim/licenses/mitsume-v1-nano.txt` に書いています。
+- エンジンに入っている単漢字の表（Mozc の `single_kanji.tsv` から）: BSD-3-Clause（Google Inc.）。`share/fluentim/licenses/mitsume-single-kanji.txt` に入れています。
+- エンジンに入っている記号の表（Unicode のデータから）: Unicode License v3。`share/fluentim/licenses/mitsume-signs.txt` に入れています。
+- ggml: <https://github.com/ggml-org/ggml>（mitsume-engine の `third_party/ggml`、`4b326040f9303c302abf1ab9703261be2286b167`）。ライセンス: MIT（The ggml authors）。`share/fluentim/licenses/ggml.txt` に入れています。
+
+### english.dat（Mitsume の英語ファイル）
+
+- 作り方: 固定した mitsume-engine の `mitsume-english` で、Nix のビルドの中で作ります。入力は上の英単語の表の注釈と空行を除いた全語で、どの語にも同じ固定の頻度 `englishCount`（`nix/mitsume.nix`、今は 50）を付けます。辞書は固定した mitsume-v1-nano の `lexicon.dict` です。リポジトリには入れていません。
+- IME では使いません。入力中の英語は、今までどおり fluentim の SCOWL による判別で決めます（所有者の判断 C9）。パッケージに同梱するだけです。そのため頻度の値は評価で選んでおらず、IME の動きに影響しません。
+- 作り直しと照合: `nix build .#mitsume-english-dat --rebuild` で作り直し、前の出力とバイト単位で同じことを Nix が確かめます。導入したファイルとは `cmp "$(nix build .#mitsume-english-dat --no-link --print-out-paths)/english.dat" <fluentim の出力>/share/fluentim/mitsume-v1-nano/english.dat` で照合します。
+
 ### Mozc OSS 辞書
 
-- 取得元: <https://github.com/google/mozc> の `src/data/dictionary_oss`、rev `1527a4cd1217cec4611cd4bc8d46f8c66ea79e6a`
-- ライセンス: 同じディレクトリの `README.txt` に従います。語彙の大部分は IPAdic（mecab-ipadic-2.7.0-20070801、NAIST の許諾条件、ICOT Free Software の条件を含む）に由来し、沖縄辞書（Public Domain）を含みます。`README.txt` を `share/fluentim/licenses/dictionary-oss.txt` として出力に入れています。
+- Mitsume の辞書（`lexicon.dict`）は、mitsume-v1-nano の作者が Mozc OSS 辞書（`src/data/dictionary_oss`）と SudachiDict から作ったものです。fluentim は変更せずに入れ、辞書を作りません。
+- ライセンス: Mozc の `src/data/dictionary_oss/README.txt` に従います。語彙の大部分は IPAdic（mecab-ipadic-2.7.0-20070801、NAIST の許諾条件、ICOT Free Software の条件を含む）に由来し、沖縄辞書（Public Domain）を含みます。<https://github.com/google/mozc> rev `1527a4cd1217cec4611cd4bc8d46f8c66ea79e6a` の `README.txt` を、Mitsume の辞書についての説明を先頭に付けて `share/fluentim/licenses/dictionary-oss.txt` として出力に入れています。
 
 ### SudachiDict
 
-- 取得元: <https://github.com/WorksApplications/SudachiDict>（raw 版 `20261015`、small・core・notcore の語彙）
-- ライセンス: Apache-2.0（Works Applications Co., Ltd.）。`share/fluentim/licenses/sudachidict.txt` に入れています。
+- 取得元: <https://github.com/WorksApplications/SudachiDict>（Mitsume の辞書の材料。上の Mozc OSS 辞書と同じく、fluentim は辞書を作りません）
+- ライセンス: Apache-2.0（Works Applications Co., Ltd.）。Mitsume の辞書についての説明を先頭に付けて `share/fluentim/licenses/sudachidict.txt` に入れています。
 
-### zenz
+### zenz（入れていません）
 
-- モデル: <https://huggingface.co/Miwa-Keita/zenz-v3.1-xsmall>、rev `a728931c8b4867a53ca33d1ff3fe7360b0f15cd5`
-- 作者: Miwa Keita
-- ライセンス: CC BY-SA 4.0。モデルは変更せずに入れています。`share/fluentim/licenses/zenz.txt` に入れています。
-- small のモデル: <https://huggingface.co/Miwa-Keita/zenz-v3.1-small>、rev `344612e331bf3ba752a9bfef6633c93c6b933ebb`
-- small の作者・ライセンス: xsmall と同じ（Miwa Keita、CC BY-SA 4.0）。モデルは変更せずに入れています。`share/fluentim/licenses/zenz-small.txt` に入れています。
+前の既定の変換で使っていた zenz のモデル（zenz-v3.1-xsmall・small、Miwa Keita、CC BY-SA 4.0）は、M008 でパッケージから外しました。`eval/baseline/` の zenz の報告は、読むだけの記録として残しています。
 
 ### 評価データ
 
