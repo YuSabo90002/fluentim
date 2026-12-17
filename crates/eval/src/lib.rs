@@ -377,7 +377,8 @@ pub fn ime_section(calls: u64, english_dat: &str, quality_threads: usize, hash: 
 /// `o`'s `InputConfig`: the quality sections (`== typing ==` ending with
 /// `length-bound holds:`), `--slices` and `--ablation` ([`extra_sections`]),
 /// then [`ime_section`] with the quality passes' convert calls and result
-/// hash and `english_dat`.
+/// hash and `english_dat`, followed under `--judgment marginal` by
+/// [`marginal_lines`] (the statistic is always computed, printed only then).
 pub fn ime_body(
     o: &Options,
     judge: &mut fluentim_mitsume::ImeJudge,
@@ -388,9 +389,35 @@ pub fn ime_body(
     let (mut sections, verdicts) = quality_pass(judge, cfg, corpora, true, conversion::AJIMEE_CAVEAT_MITSUME)?;
     let calls = judge.take_calls();
     let hash = judge.hasher();
+    let marginal = judge.take_marginal_counts();
     sections.extend(extra_sections(o, judge, corpora, &verdicts)?);
-    sections.push(ime_section(calls, english_dat, o.quality_threads, hash));
+    let mut section = ime_section(calls, english_dat, o.quality_threads, hash);
+    if o.judgment == fluentim_rule::Judgment::Marginal {
+        for l in marginal_lines(&marginal) {
+            section.line(l);
+        }
+    }
+    sections.push(section);
     Ok(sections)
+}
+
+/// The two `== mitsume ==` lines of a `--judgment marginal` run, after
+/// `result hash:`, from the quality passes' counts
+/// ([`fluentim_mitsume::ImeJudge::take_marginal_counts`]):
+/// `marginal source: fused <conversions - attn_fallback>/<conversions>, attn
+/// fallback <attn_fallback>/<conversions>` and `marginal unmatched:
+/// <unmatched>/<segments>`.
+pub fn marginal_lines(c: &fluentim_mitsume::MarginalCounts) -> [String; 2] {
+    [
+        format!(
+            "marginal source: fused {}/{}, attn fallback {}/{}",
+            c.conversions - c.attn_fallback,
+            c.conversions,
+            c.attn_fallback,
+            c.conversions
+        ),
+        format!("marginal unmatched: {}/{}", c.unmatched, c.segments),
+    ]
 }
 
 /// [`run_mitsume`] with `--adapter ime`: the quality passes judged by a

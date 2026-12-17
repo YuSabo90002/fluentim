@@ -64,6 +64,7 @@ impl Judge for TableJudge {
                     unknown: false,
                     candidates: vec![SpanCandidate { start, end, surface }],
                     unconstrained_differs: None,
+                    marginal: 0.0,
                 }
             })
             .collect();

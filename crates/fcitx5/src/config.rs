@@ -36,7 +36,7 @@
 use std::num::NonZeroU32;
 
 use fluentim_input::{Comma, InputConfig, Punct, parse_comma};
-use fluentim_rule::{Conditions, RuleConfig, check_hold, check_nats, parse_punct, parse_stable_k};
+use fluentim_rule::{Conditions, Judgment, RuleConfig, check_hold, check_nats, parse_punct, parse_stable_k};
 
 /// The measured `stable_k` default (counting `eng`).
 pub const DEFAULT_STABLE_K: NonZeroU32 = NonZeroU32::MIN;
@@ -222,6 +222,10 @@ impl Default for Settings {
                     // Not a key of config.txt; the value the rule has always used.
                     right_context: 3,
                     conditions: Conditions { homophones: true, reselected: true, disagreement: true, unknown_word: true },
+                    // Not keys of config.txt yet (T003): the margin judgment.
+                    judgment: Judgment::Margin,
+                    rho: RuleConfig::default().rho,
+                    marginal_with_gap: false,
                 },
                 punct: Punct::Attach,
                 comma: Comma::Attach,

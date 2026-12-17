@@ -24,6 +24,7 @@ fn seg(start: usize, reading: &str) -> SegmentView {
         unknown: false,
         candidates: Vec::new(),
         unconstrained_differs: None,
+        marginal: 0.0,
     }
 }
 

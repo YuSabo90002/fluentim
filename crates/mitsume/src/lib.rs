@@ -18,7 +18,7 @@
 pub mod ime;
 pub mod judge;
 
-pub use ime::ImeJudge;
+pub use ime::{ImeJudge, MarginalCounts, MarginalSource};
 
 use std::path::Path;
 
@@ -125,6 +125,11 @@ pub struct DagEdge {
     pub marginal: f32,
     /// `PrunedDag.attn_marginals` (sharp CRF marginal).
     pub attn_marginal: f32,
+    /// `Conversion::fused_marginals` (exact post-LM forward-backward edge
+    /// marginal) at this edge's index; `None` when the engine returned no
+    /// fused marginals for the conversion. Not part of the `result hash`
+    /// ([`judge::hash_call`]).
+    pub fused_marginal: Option<f32>,
 }
 
 /// A loaded Mitsume runtime (CPU, fixed thread count).
@@ -255,6 +260,7 @@ fn dag_edges(conv: &Conversion) -> Vec<DagEdge> {
     let Some(dag) = conv.pruned_dag() else {
         return Vec::new();
     };
+    let fused = conv.fused_marginals();
     dag.edges
         .iter()
         .enumerate()
@@ -266,6 +272,7 @@ fn dag_edges(conv: &Conversion) -> Vec<DagEdge> {
                 surface: surface.to_string(),
                 marginal: dag.marginals.get(i).copied().unwrap_or(f32::NAN),
                 attn_marginal: dag.attn_marginals.get(i).copied().unwrap_or(f32::NAN),
+                fused_marginal: fused.map(|f| f.get(i).copied().unwrap_or(f32::NAN)),
             }
         })
         .collect()

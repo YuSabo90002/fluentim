@@ -58,6 +58,7 @@ impl SlowMock {
                 unknown: false,
                 candidates: Vec::new(),
                 unconstrained_differs: None,
+                marginal: 0.0,
             });
             at += len;
         }

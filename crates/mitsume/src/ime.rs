@@ -48,6 +48,19 @@
 //! segmentation (one segment per piece, decided spans and spellings as
 //! above) with `length_bound == true`, and nothing is converted.
 //!
+//! Marginal statistic (M010, `SegmentView.marginal`, read only under the
+//! marginal judgment): a stretch segment gets the statistic of its matched
+//! pruned-DAG edge ([`judge::match_statistic`]): the fused marginal under
+//! [`MarginalSource::Fused`] (the default), or `attn_marginal` when that
+//! conversion has no fused marginals (counted as an attn fallback) and always
+//! under [`MarginalSource::Attn`]; a segment without a matching edge gets 0.0
+//! and is counted as unmatched. A decided span gets 1.0, a trailing spelling
+//! 0.0 (the forced hold), a non-trailing spelling 1.0 (SCOWL decides its
+//! surface, so no DAG edge can match it), a hiragana stretch without a
+//! Mitsume candidate 0.0, and every segment of a length-bound response 0.0.
+//! The statistic is not hashed, and it changes no margin, homophone gap,
+//! conversion or hash; [`ImeJudge::take_marginal_counts`] reports the counts.
+//!
 //! The only conversion entry point is [`Mitsume::convert`] (the pinned
 //! engine's public reading conversion). `english.dat` is never read or
 //! consulted here (INTENT E7, C9); no input history, user lexicon or other
@@ -76,14 +89,42 @@ pub const CARRY_UNKNOWN_WORD: bool = false;
 /// Tokens the pruner adds around a reading: `<bos>`, `<sep>`, `<eos>`.
 const SPECIAL_TOKENS: usize = 3;
 
+/// Where a stretch segment's marginal statistic comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MarginalSource {
+    /// The engine's post-LM fused marginals; `attn_marginal` for a
+    /// conversion without them (counted in [`MarginalCounts::attn_fallback`]).
+    #[default]
+    Fused,
+    /// `attn_marginal` always.
+    Attn,
+}
+
+/// The marginal statistic's counts since the last
+/// [`ImeJudge::take_marginal_counts`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MarginalCounts {
+    /// Stretch conversions.
+    pub conversions: u64,
+    /// Of those, conversions without fused marginals.
+    pub attn_fallback: u64,
+    /// Stretch segments given a matched-or-unmatched statistic.
+    pub segments: u64,
+    /// Of those, segments without a matching DAG edge (statistic 0.0).
+    pub unmatched: u64,
+}
+
 /// Mitsume for the IME: fixed spans, English spellings, length bound, a call
-/// counter and the running `result hash`.
+/// counter, the running `result hash` and the marginal statistic's source and
+/// counts.
 pub struct ImeJudge {
     engine: Mitsume,
     /// Longest stretch (in chars) the pruner admits.
     max_chars: usize,
     calls: u64,
     hash: Fnv1a,
+    source: MarginalSource,
+    counts: MarginalCounts,
 }
 
 /// One piece of a request's reading (byte range of the whole reading).
@@ -117,7 +158,25 @@ impl ImeJudge {
     pub fn open(bundle: &Path, threads: usize) -> anyhow::Result<ImeJudge> {
         let engine = Mitsume::open(bundle, threads)?;
         let max_chars = pruner_max_tokens(bundle)? - SPECIAL_TOKENS;
-        Ok(ImeJudge { engine, max_chars, calls: 0, hash: Fnv1a::default() })
+        Ok(ImeJudge {
+            engine,
+            max_chars,
+            calls: 0,
+            hash: Fnv1a::default(),
+            source: MarginalSource::default(),
+            counts: MarginalCounts::default(),
+        })
+    }
+
+    /// Selects where the marginal statistic comes from (default
+    /// [`MarginalSource::Fused`]). Changes no conversion and no hash.
+    pub fn set_marginal_source(&mut self, source: MarginalSource) {
+        self.source = source;
+    }
+
+    /// The marginal statistic's counts since the last take; resets them.
+    pub fn take_marginal_counts(&mut self) -> MarginalCounts {
+        std::mem::take(&mut self.counts)
     }
 
     /// Conversions since the last take.
@@ -199,7 +258,7 @@ impl ImeJudge {
         for p in pieces {
             match p {
                 Piece::Decided(d) => {
-                    segments.push(fixed_view(reading, d, f64::INFINITY, vec![d.clone()]));
+                    segments.push(fixed_view(reading, d, f64::INFINITY, 1.0, vec![d.clone()]));
                     context.push_str(&d.surface);
                 }
                 Piece::Spelling(sp) => {
@@ -210,7 +269,8 @@ impl ImeJudge {
                     // typed) is always held until Space, punctuation or
                     // Enter flushes it (owner ruling 2026-12-16); an earlier
                     // one keeps the gap of its kana candidates.
-                    let margin = if sp.end == reading.len() {
+                    let trailing = sp.end == reading.len();
+                    let margin = if trailing {
                         0.0
                     } else {
                         match c.candidates.as_slice() {
@@ -218,21 +278,32 @@ impl ImeJudge {
                             _ => f64::INFINITY,
                         }
                     };
+                    // The marginal statistic: a trailing spelling is held
+                    // (0.0); an earlier one is decided by SCOWL (1.0).
+                    let marginal = if trailing { 0.0 } else { 1.0 };
                     let mut candidates = vec![sp.clone()];
                     for (t, _) in &c.candidates {
                         if !candidates.iter().any(|x| x.surface == *t) {
                             candidates.push(SpanCandidate { start: sp.start, end: sp.end, surface: t.clone() });
                         }
                     }
-                    segments.push(fixed_view(reading, sp, margin, candidates));
+                    segments.push(fixed_view(reading, sp, margin, marginal, candidates));
                     context.push_str(&sp.surface);
                 }
                 Piece::Stretch(start, end) => {
                     let stretch = &reading[*start..*end];
                     let c = self.convert(&context, stretch)?;
                     surviving += c.candidates.len();
-                    let views = stretch_views(stretch, *start, &c)
+                    let (views, statistic) = stretch_views(stretch, *start, &c, self.source)
                         .with_context(|| format!("Mitsume conversion of {stretch:?}"))?;
+                    self.counts.conversions += 1;
+                    if !judge::has_fused(&c.dag) {
+                        self.counts.attn_fallback += 1;
+                    }
+                    if let Some(st) = statistic {
+                        self.counts.segments += st.values.len() as u64;
+                        self.counts.unmatched += st.unmatched as u64;
+                    }
                     for v in &views {
                         context.push_str(&v.surface);
                     }
@@ -266,11 +337,18 @@ impl ImeJudge {
 
 /// The segment views of the conversion `c` of `stretch`, which starts at
 /// byte `offset` of the whole reading: one per Mitsume segment of candidate 0
-/// (gap margins), or the hiragana stretch when Mitsume gives no candidate.
-fn stretch_views(stretch: &str, offset: usize, c: &Converted) -> anyhow::Result<Vec<SegmentView>> {
+/// (gap margins, the marginal statistic from `source`), or the hiragana
+/// stretch (statistic 0.0) when Mitsume gives no candidate. Also returns the
+/// statistic's match, `None` for the hiragana stretch.
+fn stretch_views(
+    stretch: &str,
+    offset: usize,
+    c: &Converted,
+    source: MarginalSource,
+) -> anyhow::Result<(Vec<SegmentView>, Option<judge::Statistic>)> {
     if c.segments.is_empty() {
         let sp = SpanCandidate { start: offset, end: offset + stretch.len(), surface: stretch.to_string() };
-        return Ok(vec![SegmentView {
+        return Ok((vec![SegmentView {
             start: sp.start,
             end: sp.end,
             reading: stretch.to_string(),
@@ -281,10 +359,13 @@ fn stretch_views(stretch: &str, offset: usize, c: &Converted) -> anyhow::Result<
             unknown: false,
             candidates: vec![sp],
             unconstrained_differs: None,
-        }]);
+            marginal: 0.0,
+        }], None));
     }
     let (mut views, _) = judge::segment_views_by(stretch, c, MitsumeConfidence::Gap)?;
-    for (v, seg) in views.iter_mut().zip(&c.segments) {
+    let statistic = judge::match_statistic(&c.segments, &c.dag, source == MarginalSource::Attn);
+    for ((v, seg), &m) in views.iter_mut().zip(&c.segments).zip(&statistic.values) {
+        v.marginal = m;
         v.start += offset;
         v.end += offset;
         for cand in &mut v.candidates {
@@ -296,11 +377,12 @@ fn stretch_views(stretch: &str, offset: usize, c: &Converted) -> anyhow::Result<
         v.homophone_gap = f64::INFINITY;
         v.unconstrained_differs = None;
     }
-    Ok(views)
+    Ok((views, Some(statistic)))
 }
 
-/// A segment that is exactly `sp` (a decided span or a spelling).
-fn fixed_view(reading: &str, sp: &SpanCandidate, margin: f64, candidates: Vec<SpanCandidate>) -> SegmentView {
+/// A segment that is exactly `sp` (a decided span or a spelling) with the
+/// marginal statistic `marginal`.
+fn fixed_view(reading: &str, sp: &SpanCandidate, margin: f64, marginal: f64, candidates: Vec<SpanCandidate>) -> SegmentView {
     SegmentView {
         start: sp.start,
         end: sp.end,
@@ -312,6 +394,7 @@ fn fixed_view(reading: &str, sp: &SpanCandidate, margin: f64, candidates: Vec<Sp
         unknown: false,
         candidates,
         unconstrained_differs: None,
+        marginal,
     }
 }
 
@@ -325,7 +408,7 @@ fn bound_response(reading: &str, pieces: &[Piece]) -> Response {
                 Piece::Decided(d) | Piece::Spelling(d) => d.clone(),
                 Piece::Stretch(s, e) => SpanCandidate { start: *s, end: *e, surface: reading[*s..*e].to_string() },
             };
-            fixed_view(reading, &sp, 0.0, vec![sp.clone()])
+            fixed_view(reading, &sp, 0.0, 0.0, vec![sp.clone()])
         })
         .collect();
     let draft = spans(&segments);
@@ -372,7 +455,7 @@ impl Judge for ImeJudge {
             return Ok(vec![SpanCandidate { start: 0, end: reading.len(), surface: reading.to_string() }]);
         }
         let c = self.convert("", reading)?;
-        Ok(spans(&stretch_views(reading, 0, &c)?))
+        Ok(spans(&stretch_views(reading, 0, &c, self.source)?.0))
     }
 
     fn judge_spelled(&mut self, req: &Request<'_>, spellings: &[SpanCandidate]) -> anyhow::Result<Response> {

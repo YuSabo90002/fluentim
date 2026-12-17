@@ -3,9 +3,9 @@ id: T001
 title: 既定の Mitsume の道（IME の判定器）で各区切りに fused_marginals の周辺確率（なければ attn_marginal）を result hash の外で持たせ、共有の規則に深さごとの ρ_d で hold なしに確定する marginal の判断を足し、評価で --judgment と --rho を選べるようにして、margin の判断の出力が M008 と同じことを確かめる
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: b87618d286250463109805c1a1e33901dc6340e0
 worktree: null
 task_branch: null
 files:
@@ -129,3 +129,27 @@ Heavy: yes
   check-privacy: 失敗
   ```
 - 2026-12-17 — orchestrator: Verify rejection (attempt 1, base 83ae674): the isolated Verify (`dispatch_driver.py finish`, evidence `.git/gsd-path/dispatch/gsd-path-M010/T001/manual-2026-12-17T144146+0000/verify.json`) failed at `CHECK_PRIVACY_SCOPE=generated bash scripts/check-privacy.sh`: `check-privacy: NG code: crates/ のソースの Command::new が許可と一致しません: crates/eval/tests/marginal_cli.rs: 実測 1 箇所、許可 0 箇所`. All cargo test sets before it passed. Rejected diff: 25 paths under crates/ (sha256 20817cae15f73c4a0fc26a93b8d1635e7c9f5135932d18400e7bcfcc20e389c2, saved at .git/gsd-path-orchestrator/m010-t001-attempt1.patch). One logged redispatch: the retry starts from the new clean base, may reapply that patch, and must test the exit codes without `std::process::Command` (no privacy allowance is added; INTENT.md Constraints).
+- 2026-12-17 — build_T001 (retry 1, base b87618d): reapplied the attempt-1 patch (`git apply`, sha256 20817cae…c2, clean). `crates/eval/tests/marginal_cli.rs` `usage_errors_exit_2` rewritten without a child process: each of the four argument sets must make `cli::parse` return `Err(cli::UsageError)` with the expected message (`main` maps every `UsageError` to exit 2 before any output, crates/eval/src/main.rs:40-45). No `Command::new` in any added or changed file under crates/ (grep). Targeted checks: `nix develop -c cargo test --locked -p fluentim-eval --test marginal_cli` 8/8 pass; `CHECK_PRIVACY_SCOPE=generated nix develop -c bash scripts/check-privacy.sh` "すべて ok", exit 0 (outside the devShell its cargo tree/metadata steps fail, as expected; the Verify runs it in the devShell). Full Verify not run (verify-once ruling). New files (need `git add -N`): `crates/mitsume/tests/marginal.rs`, `crates/rule/tests/marginal.rs`, `crates/input/tests/marginal.rs`, `crates/eval/tests/marginal_cli.rs`.
+- 2026-12-17 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 100/100
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t001-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・crates/engine/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: crates/paths/src にファイルやディレクトリを作る・書く・権限を変える API はない
+  check-privacy: ok code: crates/paths/src で環境変数を読むのは XDG_CONFIG_HOME・XDG_DATA_HOME・HOME だけ
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: すべて ok
+  ```

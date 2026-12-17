@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 
 pub use fluentim_mitsume::{
-    BUNDLE_FILES, Converted, DagEdge, IME_THREADS_MAX, ImeJudge, Mitsume, MitsumeSegment, THREADS_ENV, cpu_features,
-    ime_threads,
+    BUNDLE_FILES, Converted, DagEdge, IME_THREADS_MAX, ImeJudge, MarginalCounts, MarginalSource, Mitsume, MitsumeSegment,
+    THREADS_ENV, cpu_features, ime_threads,
 };
 
 /// The mitsume-v1-nano bundle baked into `.#eval`; `None` in other builds.

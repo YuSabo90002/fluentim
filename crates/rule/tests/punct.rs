@@ -20,6 +20,7 @@ fn seg_s(start: usize, reading: &str, surface: &str) -> SegmentView {
         unknown: false,
         candidates: Vec::new(),
         unconstrained_differs: None,
+        marginal: 0.0,
     }
 }
 

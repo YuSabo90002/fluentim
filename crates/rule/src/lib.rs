@@ -4,7 +4,9 @@
 //!   [`SegmentView`], [`Response`] and the [`Judge`] trait.
 //! - [`logic`] holds the pure helpers of the judgment.
 //! - [`rule`] is the decision-condition section and the left-to-right flush loop,
-//!   plus `PERIODS` and `COMMAS`. The number of decided-input segments to the right
+//!   plus `PERIODS` and `COMMAS`. [`Judgment`] selects the margin judgment
+//!   ([`hold_reasons`]) or the depth-aware marginal judgment
+//!   ([`marginal_hold_reasons`], thresholds `RuleConfig::rho`). The number of decided-input segments to the right
 //!   is counted by the caller and passed in.
 //!
 //! Further modules (the existing names and the [`RuleConfig`] defaults do not
@@ -38,7 +40,8 @@ pub mod values;
 
 pub use judge::{FixedSpan, Judge, Request, Response, SegmentView, SpanCandidate};
 pub use rule::{
-    COMMAS, Conditions, Counting, HoldReason, PERIODS, RuleConfig, flush_count, hold_reasons, is_period, right_counts,
+    COMMAS, Conditions, Counting, HoldReason, Judgment, PERIODS, RHO_BUCKETS, RuleConfig, depth_bucket, flush_count,
+    hold_reasons, is_period, marginal_hold_reasons, right_counts,
 };
 pub use punct::{Attached, PUNCT, Punct, attach_punct, is_punct, parse_punct};
 pub use stable::{Bound, bound, carry_survival, stable_counts};
