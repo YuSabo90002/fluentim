@@ -155,17 +155,20 @@ fn compare_reruns_own_reports_and_refuses_old_scorer_records() {
 fn kernel_option_parses_and_runtime_is_unknown() {
     use fluentim_eval::cli::{Command, parse};
     let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let Command::Run(o) = parse(args(&["--kernel=scalar", "--threads", "1"])).unwrap() else { panic!() };
+    // Zenz is no longer the default engine (M008 T010): `--engine zenz`, and
+    // its `args:` starts with it.
+    let Command::Run(o) = parse(args(&["--engine", "zenz", "--kernel=scalar", "--threads", "1"])).unwrap() else { panic!() };
     assert_eq!(o.kernel, KernelChoice::Scalar);
     assert_eq!(
         o.canonical_args(),
-        "--model xsmall --subset full --seed 20261211 --threads 1 --latency-passes 3 --kernel scalar --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
+        "--engine zenz --model xsmall --subset full --seed 20261211 --threads 1 --latency-passes 3 --kernel scalar --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
     );
-    // Defaults, at the IME's recorded re-calibration thresholds.
-    let Command::Run(o) = parse(args(&[])).unwrap() else { panic!() };
+    // Defaults, at the IME's recorded re-calibration thresholds (`converter =
+    // sweet`).
+    let Command::Run(o) = parse(args(&["--engine", "zenz"])).unwrap() else { panic!() };
     assert_eq!(o.kernel, KernelChoice::Auto);
     assert!(o.canonical_args().ends_with(" --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"));
-    assert!(parse(args(&["--kernel", "avx2"])).is_err());
+    assert!(parse(args(&["--engine", "zenz", "--kernel", "avx2"])).is_err());
     // The scorer selection is deleted with sweet-zenz.
     for bad in [&["--runtime", "own"][..], &["--runtime=sweet-zenz"]] {
         let e = parse(args(bad)).unwrap_err();
@@ -182,22 +185,27 @@ fn activations_option_parses_and_ends_args() {
         Ok(Command::Run(o)) => o,
         other => panic!("{v:?}: {other:?}"),
     };
-    // Default int8; both spellings; last one wins.
-    assert_eq!(run(&[]).activations, Activations::Int8);
-    assert_eq!(run(&["--activations", "f32"]).activations, Activations::F32);
-    assert_eq!(run(&["--activations=f32", "--activations", "int8"]).activations, Activations::Int8);
+    // Default int8; both spellings; last one wins (zenz only: `--engine
+    // zenz`, no longer the default engine since M008 T010).
+    assert_eq!(run(&["--engine", "zenz"]).activations, Activations::Int8);
+    assert_eq!(run(&["--engine", "zenz", "--activations", "f32"]).activations, Activations::F32);
+    assert_eq!(run(&["--engine", "zenz", "--activations=f32", "--activations", "int8"]).activations, Activations::Int8);
     // The own runtime gets the mode.
-    let o = run(&["--activations", "f32", "--threads", "3", "--kernel", "scalar"]);
+    let o = run(&["--engine", "zenz", "--activations", "f32", "--threads", "3", "--kernel", "scalar"]);
     let ro = o.runtime_options();
     assert_eq!((ro.threads, ro.kernel, ro.activations), (3, KernelChoice::Scalar, Activations::F32));
     // `args:` ends with --activations right after --kernel.
     assert_eq!(
-        run(&["--subset", "smoke", "--latency-passes", "0"]).canonical_args(),
-        "--model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
+        run(&["--engine", "zenz", "--subset", "smoke", "--latency-passes", "0"]).canonical_args(),
+        "--engine zenz --model xsmall --subset smoke --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"
     );
-    assert!(run(&["--activations", "f32"]).canonical_args().ends_with(" --kernel auto --activations f32 --threshold-nats 2.7 --strong-nats 1.39"));
-    assert!(parse(args(&["--activations", "int4"])).is_err());
-    assert!(parse(args(&["--activations"])).is_err());
+    assert!(
+        run(&["--engine", "zenz", "--activations", "f32"])
+            .canonical_args()
+            .ends_with(" --kernel auto --activations f32 --threshold-nats 2.7 --strong-nats 1.39")
+    );
+    assert!(parse(args(&["--engine", "zenz", "--activations", "int4"])).is_err());
+    assert!(parse(args(&["--engine", "zenz", "--activations"])).is_err());
     assert!(fluentim_eval::cli::USAGE.contains("[--activations int8|f32]"));
 }
 
@@ -249,17 +257,18 @@ fn args_carry_thresholds_only_when_not_the_recorded_ones_and_the_split_only_for_
         Ok(Command::Run(o)) => o.canonical_args(),
         other => panic!("{v:?}: {other:?}"),
     };
-    let own = ["--latency-passes", "0"];
+    // Zenz runs: `--engine zenz` (not the default since M008 T010).
+    let own = ["--engine", "zenz", "--latency-passes", "0"];
     let with = |extra: &[&'static str]| -> Vec<&'static str> { own.iter().chain(extra).copied().collect() };
     // 3.0 / 1.39 and the test split: nothing appended.
     assert_eq!(
         canon(&with(&["--threshold-nats", "3", "--strong-nats", "1.39", "--typing-split", "test"])),
-        "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8"
+        "--engine zenz --model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8"
     );
     // Either threshold differing: both, `{:?}` of the f64, after --activations.
     assert_eq!(
         canon(&with(&["--threshold-nats", "3.2"])),
-        "--model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 3.2 --strong-nats 1.39"
+        "--engine zenz --model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 3.2 --strong-nats 1.39"
     );
     assert!(canon(&with(&["--strong-nats", "1"])).ends_with(" --activations int8 --threshold-nats 2.7 --strong-nats 1.0"));
     // Then the dev split.

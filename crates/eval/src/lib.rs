@@ -301,7 +301,10 @@ pub fn extra_sections(
     Ok(out)
 }
 
-/// Runs the evaluation and returns the report text. The typing replay and
+/// Runs the evaluation and returns the report text: Mitsume ([`run_mitsume`],
+/// the default since M008 T010, with `--adapter ime` unless `--engine
+/// mitsume` is given without it) or, with `--engine zenz`, sweet-engine with
+/// zenz on the own runtime. The typing replay and
 /// the latency passes judge at `o`'s thresholds ([`Options::input_config`])
 /// on `o`'s UD GSD split. First restricts the
 /// process to `--threads` CPUs (before any engine loads); then the header,

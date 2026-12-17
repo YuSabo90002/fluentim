@@ -3,9 +3,9 @@ id: T010
 title: IME と評価の既定を Mitsume に切り替え、既定の縮小の報告を残し、変わった harness とテストを理由つきで記録する
 wave: 4
 deps: [T009, T013]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T010
+base: 2f9f73921029e7253aa39ff8bded25037759811b
 worktree: null
 task_branch: null
 files:
@@ -99,3 +99,175 @@ Heavy: yes
 - 2026-12-17 — orchestrator: investigation (read-only agent `investigate_t010_english`, disposable sidecar at a4f8895 with the preserved T010 patch; sidecar retired). Cause, confirmed by running: not the threshold and not start-up loading (SCOWL table is compiled into `crates/input/src/words.rs`; default Mitsume and `converter = mitsume` print the same settings line). At `kyouhates` `english_word` cuts SCOWL `hates` as a spelling; the Mitsume IME judge (`crates/mitsume/src/ime.rs:186-240`) converts the left `きょう` alone as a sentence end and decides it (preedit `橋〔hates〕t`); on the last `t`, `english_tail` (`crates/input/src/lib.rs:1964-1985`, re-scan at 1972-1978) re-scans from that decided boundary and `english_word("hatest")` (reading はてst, ≤2 kana, `SHORT_KANA` `crates/input/src/english.rs:47,64`) makes the whole `hatest` English → `今日hatest ` / `橋hatest `; (L7) chars 7 vs 5 same mechanism. Probe `kyouhatest`+Space: patched build default 1.0 fails 2/3, `converter = mitsume` 2/2, 2.0/1.39 2/2, 2.7/5.0/20.0 pass 9/9 (masks it); HEAD `converter = mitsume` 1.0/3.0 passes 3/3 only because `きょう` came out 今日 (undecided or decided with は). Verified fix candidate: `english_tail` must not start its word search at a decided boundary whose right neighbour is the pending English-spelling segment the judge cut for the word being typed; with it default 1.0 passes 4/4 and `cargo test -p fluentim-input` passes (C5 `kyouhais` → `今日はis ` kept); the alternative "prefer whole-run word" broke `english_space.rs:82` (C5). Unexplained: with empty left context Mitsume's output for `きょう` varied across builds/key histories (居/渠/虚, 今日/橋) — worth checking against E6. Pre-existing, unrelated: `kyouhais`+Space varies run to run on HEAD sweet and Mitsume. Scene (18): ran only on the sweet default at HEAD (10b repeats (19)-(22), (28)-(32) only); impossible on Mitsume (`crates/mitsume/src/judge.rs:225` candidates share the segment's range); origin f5b1d21 (2026-11-29, candidate window, "wave 1 risk"), README.md:21 and docs/walkthrough.md:166 text, state-machine test c9424a3; PLAN.md:103 lists (18) as converter-dependent → N5.
 - 2026-12-17 — orchestrator: owner rulings verbatim: (3) "入力側を直す (推奨) — english_tail が「打っている途中の綴りのために判定が入れた区切り」を探し始めに使わないようにする。調査で既定 1.0 で 4/4 成功、fluentim-input のテストも全部通ることを確認済み。ただ INTENT の E11 が「入力の内側はこの milestone で変えない」としているので、define で Corrections を足してから plan で修正タスクを足す。"; (4) "N5 に記録し文書も直す (推奨) — (18) は変換器の切り替えによる変化として docs/m008-mitsume.md の N5 に理由つきで記録し、Mitsume では (18) を「区切りは方向キーで変える」確認に置き換える。README と walkthrough の「巡回で区切りの違う候補」の文も直す。" Route: build recovery → define (Corrections for E11), then plan build-repair.
 - 2026-12-17 — planner (build repair after INTENT C11/C12): deps += T013 (composer fix of `english_tail`, prerequisite for harness (28)/(L7) on the default); files += `crates/eval/tests/{mitsume_judge,slices,sweep}.rs`, `docs/walkthrough.md`, `crates/fcitx5/cpp/engine.cpp`, `crates/fcitx5/src/ffi.rs`; scene (18) replaced on Mitsume by the arrow-key boundary check and recorded in N5 (owner ruling (4)); README/walkthrough boundary text fixed; first-attempt patch reusable; ACs and Verify updated.
+- 2026-12-17 — build_T010 (redispatch, base 2f9f739): preconditions hold (`verdict: pass`; `crates/input/tests/english_decided_boundary.rs` present). Applied the preserved patch (sha256 fe304b48…, without its `.project/` hunk), then: eval tests `mitsume_judge.rs` (default flipped to Mitsume/ime; `--engine mitsume` = M006 at `default_thresholds(Mitsume, M006)`; zenz-only opts with `--engine zenz`; `--quality-threads 8` without `--engine` now accepted), `slices.rs` and `sweep.rs` (`--engine zenz`); harness (18) on the default replaced by `boundary_scene()` (`candidate range: Right`/`Left`: head extended/shrunk by one reading character, candidates rebuilt, first selected, nothing committed from Ctrl+J on), old cycle check kept as `cycle_scene()` on the `sweet: ` repeat only; `engine.cpp` warning and `ffi.rs` `sweet_init` doc describe the Mitsume start-up; README.md:21 and docs/walkthrough.md (166, 430, 657, 744, 791) boundary text now says Left/Right; docs/m008-mitsume.md § N5 rows added for mitsume_judge/slices/sweep, (18) and (28)/(L7) (unchanged expectations).
+- 2026-12-17 — build_T010 checks: `.#fluentim` /nix/store/ilpla8n34n04h5da7hm0j0bvynbn2qd8-fluentim-0.1.0; `cargo test --locked -p sweet-fcitx5 -p fluentim-eval` with the three FLUENTIM_TEST_* vars: exit 0, no failures. D-Bus harness on it: ALL PASSED (incl. (14), (18) `candidate range:` 'は' → Right 'はあ' → Left 'は', (28) `kyouhatest` → '今日はtest ', (L7) chars 5, all `sweet: ` repeats). `eval/baseline/m008-mitsume-reduced.txt` = unedited stdout of `unshare -rn /nix/store/3yas15hq0pa8rb817glym9y674pnsqb7-fluentim-eval-0.1.0/bin/fluentim-eval --subset reduced --latency-passes 0` (args `--engine mitsume --adapter ime --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --threshold-nats 1.0 --strong-nats 3.0`); `--compare` of it, `own-x86_64-xsmall-reduced.txt`, `mitsume-v1-nano-x86_64-reduced.txt`: all `compare: identical`. Doc greps of the Verify pass.
+- 2026-12-17 — NEEDS-ORCHESTRATOR: intent-to-add eval/baseline/m008-mitsume-reduced.txt (new file; the dispatch_driver Verify not run yet, waiting for `git add -N`).
+- 2026-12-17 — orchestrator: Orchestrator answer: ran `git add -N eval/baseline/m008-mitsume-reduced.txt` (new declared file, intent-to-add).
+- 2026-12-17 — build_T010 Verify: `python3 /home/yuta/.claude/skills/gsd-path-build/scripts/dispatch_driver.py verify --repo /home/yuta/Documents/fluentim --task-id T010` → status pass, exit_code 0 (cargo tests, D-Bus harness ALL PASSED, three --compare identical, doc greps). Not evidence; landing reruns it.
+- 2026-12-17 — orchestrator Verify (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 81/100
+  fluentim-eval: Mozc row 82/100
+  fluentim-eval: Mozc row 83/100
+  fluentim-eval: Mozc row 84/100
+  fluentim-eval: Mozc row 85/100
+  fluentim-eval: Mozc row 86/100
+  fluentim-eval: Mozc row 87/100
+  fluentim-eval: Mozc row 88/100
+  fluentim-eval: Mozc row 89/100
+  fluentim-eval: Mozc row 90/100
+  fluentim-eval: Mozc row 91/100
+  fluentim-eval: Mozc row 92/100
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  ```
+- 2026-12-17 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 81/100
+  fluentim-eval: Mozc row 82/100
+  fluentim-eval: Mozc row 83/100
+  fluentim-eval: Mozc row 84/100
+  fluentim-eval: Mozc row 85/100
+  fluentim-eval: Mozc row 86/100
+  fluentim-eval: Mozc row 87/100
+  fluentim-eval: Mozc row 88/100
+  fluentim-eval: Mozc row 89/100
+  fluentim-eval: Mozc row 90/100
+  fluentim-eval: Mozc row 91/100
+  fluentim-eval: Mozc row 92/100
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  ```
+- 2026-12-17 — orchestrator regression Verify of T002 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t010-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t010-verify' is dirty
+  checking outputs of '/nix/store/s8ayrpq0jkphbnmdbfh8ysczmaqjjvh3-mitsume-english-dat-2eb5023.drv'...
+  ```
+- 2026-12-17 — orchestrator regression Verify of T003 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 93/100
+  fluentim-eval: Mozc row 94/100
+  fluentim-eval: Mozc row 95/100
+  fluentim-eval: Mozc row 96/100
+  fluentim-eval: Mozc row 97/100
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  fluentim-eval: re-scoring 2160 calls from a cold cache
+  
+  fluentim-eval: cold-prefill call 1/2160
+  fluentim-eval: cold-prefill call 257/2160
+  fluentim-eval: cold-prefill call 513/2160
+  fluentim-eval: cold-prefill call 769/2160
+  fluentim-eval: cold-prefill call 1025/2160
+  fluentim-eval: cold-prefill call 1281/2160
+  fluentim-eval: cold-prefill call 1537/2160
+  fluentim-eval: cold-prefill call 1793/2160
+  fluentim-eval: cold-prefill call 2049/2160
+  fluentim-eval: cold-prefill call 2160/2160
+  ```
+- 2026-12-17 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  
+  warning: function `bracket_candidate` is never used
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+  warning: `sweet-engine` (lib) generated 11 warnings
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+       Running unittests src/lib.rs (target/debug/deps/sweet_fcitx5-d4cd581e64ce7daf)
+       Running tests/config_txt.rs (target/debug/deps/config_txt-e6ffec3907138688)
+       Running tests/keysym.rs (target/debug/deps/keysym-f61b9a359983e9b4)
+       Running tests/log_gate.rs (target/debug/deps/log_gate-84b1ed32438344ba)
+       Running tests/log_recorder.rs (target/debug/deps/log_recorder-2984b855d7008a86)
+       Running tests/worker.rs (target/debug/deps/worker-cb16bfa0063a57cc)
+     Doc-tests sweet_fcitx5
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t010-verify' is dirty
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  
+  (process:3749582): GLib-GIRepository-WARNING **: 10:24:12.382: Failed to load shared library '/nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0' referenced by the typelib: /nix/store/pagq7gjgxqbi09g0091x2cxwq2kwxyx8-glibc-2.42-103/lib/libc.so.6: version `GLIBC_2.43' not found (required by /nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0)
+  ```
+- 2026-12-17 — orchestrator regression Verify of T006 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  
+  fluentim-eval: curves line 1/15
+  fluentim-eval: curves line 2/15
+  fluentim-eval: curves line 3/15
+  fluentim-eval: curves line 4/15
+  fluentim-eval: curves line 5/15
+  fluentim-eval: curves line 6/15
+  fluentim-eval: curves line 7/15
+  fluentim-eval: curves line 8/15
+  fluentim-eval: curves line 9/15
+  fluentim-eval: curves line 10/15
+  fluentim-eval: curves line 11/15
+  fluentim-eval: curves line 12/15
+  fluentim-eval: curves line 13/15
+  fluentim-eval: curves line 14/15
+  fluentim-eval: curves line 15/15
+  fluentim-eval: ablation: 691 inference calls, 2069 reused
+  ```
+- 2026-12-17 — orchestrator regression Verify of T007 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+     --> crates/engine/src/english.rs:188:15
+      |
+  188 | pub(crate) fn has_bundled_part(text: &str) -> bool {
+      |               ^^^^^^^^^^^^^^^^
+  
+  warning: function `display_romaji` is never used
+     --> crates/engine/src/romaji.rs:382:15
+      |
+  382 | pub(crate) fn display_romaji(reading: &str) -> String {
+      |               ^^^^^^^^^^^^^^
+  
+  warning: function `bracket_candidate` is never used
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+  warning: `sweet-engine` (lib) generated 11 warnings
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+       Running tests/ime.rs (target/debug/deps/ime-6491d3c06aa46024)
+  ```
+- 2026-12-17 — orchestrator regression Verify of T008 (sidecar gsd-path-verify/task-t010-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: curves line 270/284
+  fluentim-eval: curves line 271/284
+  fluentim-eval: curves line 272/284
+  fluentim-eval: curves line 273/284
+  fluentim-eval: curves line 274/284
+  fluentim-eval: curves line 275/284
+  fluentim-eval: curves line 276/284
+  fluentim-eval: curves line 277/284
+  fluentim-eval: curves line 278/284
+  fluentim-eval: curves line 279/284
+  fluentim-eval: curves line 280/284
+  fluentim-eval: curves line 281/284
+  fluentim-eval: curves line 282/284
+  fluentim-eval: curves line 283/284
+  fluentim-eval: curves line 284/284
+  fluentim-eval: sweep: 37965 inference calls, 2920007 reused
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t010-verify' is dirty
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  
+  (process:3887132): GLib-GIRepository-WARNING **: 10:54:54.207: Failed to load shared library '/nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0' referenced by the typelib: /nix/store/pagq7gjgxqbi09g0091x2cxwq2kwxyx8-glibc-2.42-103/lib/libc.so.6: version `GLIBC_2.43' not found (required by /nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0)
+  ```

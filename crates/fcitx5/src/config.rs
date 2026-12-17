@@ -13,19 +13,23 @@
 //! never contain typed text.
 //!
 //! The defaults of `stable_k` and `hold` are measured values (`stable_k = 1`,
-//! `hold = 3`, counting `eng`). The others are
-//! threshold 2.7, strong 1.39 (the own runtime's recorded re-calibration, the
-//! threshold suffix of `eval/baseline/own-x86_64-xsmall.txt`'s `args:`), all hold
-//! conditions on, `punct = attach`,
-//! `comma = attach`, `converter = sweet` and `zenz_model = xsmall`.
+//! `hold = 3`, counting `eng`). The others are `converter = mitsume` (M008
+//! T010, after `eval/baseline/m008-default-check.txt` ended `verdict: pass`),
+//! threshold [`MITSUME_THRESHOLD_NATS`] and strong [`MITSUME_STRONG_NATS`] (the
+//! committed dev sweep's choice), all hold conditions on, `punct = attach`,
+//! `comma = attach` and `zenz_model = xsmall`.
 //!
-//! `converter` chooses what converts: `sweet` (sweet-engine with zenz, the
-//! default) or `mitsume` (the embedded Mitsume engine with mitsume-v1-nano).
-//! With `converter = mitsume` and no valid `threshold_nats` line, the
-//! threshold in effect is [`MITSUME_THRESHOLD_NATS`] instead of 2.7, and with
-//! no valid `strong_nats` line the strong-homophone gap is
-//! [`MITSUME_STRONG_NATS`]. `fluentim_rule::RuleConfig::default()` is left as is;
-//! the defaults live in this layer.
+//! `converter` chooses what converts: `mitsume` (the embedded Mitsume engine
+//! with mitsume-v1-nano, the default) or `sweet` (sweet-engine with zenz, the
+//! previous default, kept until its path is removed). With `converter = sweet`
+//! and no valid `threshold_nats` line, the threshold in effect is the previous
+//! default [`SWEET_THRESHOLD_NATS`] (the own runtime's recorded
+//! re-calibration, the threshold suffix of
+//! `eval/baseline/own-x86_64-xsmall.txt`'s `args:`), and with no valid
+//! `strong_nats` line the strong-homophone gap is [`SWEET_STRONG_NATS`], so
+//! `converter = sweet` alone gives the previous default's behaviour.
+//! `fluentim_rule::RuleConfig::default()` is left as is; the defaults live in
+//! this layer.
 //!
 //! The input log keys are `log` (default `on`),
 //! `log_xim`, `log_unknown_apps`, `log_english` (default `off`) and `log_exclude`
@@ -58,13 +62,24 @@ pub const MITSUME_THRESHOLD_NATS: f64 = 1.0;
 /// `threshold_nats`, M008 T008).
 pub const MITSUME_STRONG_NATS: f64 = 3.0;
 
+/// The `threshold_nats` in effect with `converter = sweet` when `config.txt`
+/// does not set it: the previous default (before M008 T010), the own
+/// runtime's recorded re-calibration.
+pub const SWEET_THRESHOLD_NATS: f64 = 2.7;
+
+/// The `strong_nats` in effect with `converter = sweet` when `config.txt`
+/// does not set it: the previous default (before M008 T010).
+pub const SWEET_STRONG_NATS: f64 = 1.39;
+
 /// What converts the reading (`converter` in `config.txt`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Converter {
-    /// sweet-engine's dictionary and lattice, reranked by zenz (`zenz_model`).
-    #[default]
+    /// sweet-engine's dictionary and lattice, reranked by zenz (`zenz_model`):
+    /// the previous default, kept until its path is removed.
     Sweet,
-    /// The embedded Mitsume engine with the mitsume-v1-nano bundle.
+    /// The embedded Mitsume engine with the mitsume-v1-nano bundle: the
+    /// default.
+    #[default]
     Mitsume,
 }
 
@@ -201,8 +216,8 @@ impl Default for Settings {
         Settings {
             input: InputConfig {
                 rule: RuleConfig {
-                    threshold_nats: 2.7,
-                    strong_nats: 1.39,
+                    threshold_nats: MITSUME_THRESHOLD_NATS,
+                    strong_nats: MITSUME_STRONG_NATS,
                     hold: DEFAULT_HOLD,
                     // Not a key of config.txt; the value the rule has always used.
                     right_context: 3,
@@ -212,7 +227,7 @@ impl Default for Settings {
                 comma: Comma::Attach,
                 stable_k: DEFAULT_STABLE_K,
             },
-            converter: Converter::Sweet,
+            converter: Converter::Mitsume,
             zenz_model: ZenzModel::Xsmall,
             log: LogSettings::default(),
         }
@@ -373,24 +388,33 @@ fn show_key(key: &str) -> String {
     s
 }
 
-/// The default of `key` under `converter`: `threshold_nats` is
-/// [`MITSUME_THRESHOLD_NATS`] and `strong_nats` [`MITSUME_STRONG_NATS`] with
-/// Mitsume, every other default is [`Settings::default`]'s.
+/// The `threshold_nats` and `strong_nats` in effect under `converter` when
+/// `config.txt` does not set them.
+pub fn converter_thresholds(converter: Converter) -> (f64, f64) {
+    match converter {
+        Converter::Mitsume => (MITSUME_THRESHOLD_NATS, MITSUME_STRONG_NATS),
+        Converter::Sweet => (SWEET_THRESHOLD_NATS, SWEET_STRONG_NATS),
+    }
+}
+
+/// The default of `key` under `converter`: `threshold_nats` and
+/// `strong_nats` are [`converter_thresholds`], every other default is
+/// [`Settings::default`]'s.
 fn default_value(key: &str, converter: Converter) -> String {
-    if key == "threshold_nats" && converter == Converter::Mitsume {
-        return format!("{MITSUME_THRESHOLD_NATS:?}");
+    let (threshold, strong) = converter_thresholds(converter);
+    match key {
+        "threshold_nats" => format!("{threshold:?}"),
+        "strong_nats" => format!("{strong:?}"),
+        _ => Settings::default().value(key).unwrap_or_default(),
     }
-    if key == "strong_nats" && converter == Converter::Mitsume {
-        return format!("{MITSUME_STRONG_NATS:?}");
-    }
-    Settings::default().value(key).unwrap_or_default()
 }
 
 /// Parses the text of `config.txt`: the settings (defaults for keys not
 /// written or written with an invalid value) and one warning per skipped line
-/// or invalid value. With `converter = mitsume` and no valid `threshold_nats`
-/// line, `threshold_nats` is [`MITSUME_THRESHOLD_NATS`]; with no valid
-/// `strong_nats` line, `strong_nats` is [`MITSUME_STRONG_NATS`]. Never panics.
+/// or invalid value. With no valid `threshold_nats` or `strong_nats` line,
+/// the value is the converter's ([`converter_thresholds`]): the Mitsume
+/// values by default, the previous 2.7 / 1.39 with `converter = sweet`.
+/// Never panics.
 pub fn parse_config(text: &str) -> (Settings, Vec<String>) {
     let mut settings = Settings::default();
     // One entry per warning; an invalid value's default is named once the
@@ -433,11 +457,12 @@ pub fn parse_config(text: &str) -> (Settings, Vec<String>) {
             }
         }
     }
-    if settings.converter == Converter::Mitsume && !threshold_set {
-        settings.input.rule.threshold_nats = MITSUME_THRESHOLD_NATS;
+    let (threshold, strong) = converter_thresholds(settings.converter);
+    if !threshold_set {
+        settings.input.rule.threshold_nats = threshold;
     }
-    if settings.converter == Converter::Mitsume && !strong_set {
-        settings.input.rule.strong_nats = MITSUME_STRONG_NATS;
+    if !strong_set {
+        settings.input.rule.strong_nats = strong;
     }
     let converter = settings.converter;
     let warnings = warnings

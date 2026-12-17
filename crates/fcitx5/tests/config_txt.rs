@@ -15,18 +15,22 @@
 //! and `log_exclude` adds comma-separated names to the default exclusion list; the
 //! summary line shows the five keys and the whole list.
 //!
-//! `converter = sweet|mitsume` (default `sweet`) sits right before
-//! `zenz_model`; an invalid value falls back to `sweet` with one warning. With
-//! `converter = mitsume` and no valid `threshold_nats` line the threshold in
-//! effect is `MITSUME_THRESHOLD_NATS`, and with no valid `strong_nats` line
-//! the strong-homophone gap is `MITSUME_STRONG_NATS` (owner ruling
-//! 2026-12-16, the homophone hold carried onto Mitsume).
+//! `converter = sweet|mitsume` (default `mitsume` since M008 T010) sits right
+//! before `zenz_model`; an invalid value falls back to `mitsume` with one
+//! warning. With no valid `threshold_nats` line the threshold in effect is
+//! the converter's: `MITSUME_THRESHOLD_NATS` by default, the previous 2.7
+//! (`SWEET_THRESHOLD_NATS`) with `converter = sweet`; likewise `strong_nats`
+//! is `MITSUME_STRONG_NATS` (owner ruling 2026-12-16, the homophone hold
+//! carried onto Mitsume) or the previous 1.39 (`SWEET_STRONG_NATS`).
 
 use std::num::NonZeroU32;
 
 use fluentim_input::{Comma, InputConfig, Punct};
 use sweet_fcitx5::config::DEFAULT_LOG_EXCLUDE;
-use sweet_fcitx5::{Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, Settings, ZenzModel, parse_config};
+use sweet_fcitx5::{
+    Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, SWEET_STRONG_NATS, SWEET_THRESHOLD_NATS, Settings,
+    ZenzModel, parse_config,
+};
 
 /// The recorded measured defaults (counting `eng`).
 const RECORDED_DEFAULT: &str = "- 既定: `stable_k = 1`・`hold = 3`（数え方 eng）";
@@ -52,7 +56,7 @@ unknown_word = false
 punct = count
 comma = period
 stable_k = 4
-converter = mitsume
+converter = sweet
 zenz_model = small
 ";
 
@@ -69,7 +73,7 @@ fn all_set() -> Settings {
     s.input.punct = Punct::Count;
     s.input.comma = Comma::Period;
     s.input.stable_k = NonZeroU32::new(4).unwrap();
-    s.converter = Converter::Mitsume;
+    s.converter = Converter::Sweet;
     s.zenz_model = ZenzModel::Small;
     s
 }
@@ -80,13 +84,14 @@ fn e7_defaults_are_the_measured_values() {
     let d = Settings::default();
     assert_eq!(d.input.stable_k.get(), k);
     assert_eq!(d.input.rule.hold, h);
-    assert_eq!(d.input.rule.threshold_nats, 2.7);
-    assert_eq!(d.input.rule.strong_nats, 1.39);
+    // M008 T010: the Mitsume defaults (the dev sweep's choice).
+    assert_eq!(d.input.rule.threshold_nats, MITSUME_THRESHOLD_NATS);
+    assert_eq!(d.input.rule.strong_nats, MITSUME_STRONG_NATS);
     let c = d.input.rule.conditions;
     assert!(c.homophones && c.reselected && c.disagreement && c.unknown_word);
     assert_eq!(d.input.punct, Punct::Attach);
     assert_eq!(d.input.comma, Comma::Attach);
-    assert_eq!(d.converter, Converter::Sweet);
+    assert_eq!(d.converter, Converter::Mitsume);
     assert_eq!(d.zenz_model, ZenzModel::Xsmall);
     // The state machine's own default stays as T004 fixed it.
     assert_eq!(InputConfig::default().rule, fluentim_rule::RuleConfig::default());
@@ -169,11 +174,12 @@ fn e6_invalid_value_resets_only_that_key_with_one_warning() {
         assert_eq!(w.len(), 1, "{key} = {value}: {w:?}");
         assert!(w[0].contains("config.txt:13:") && w[0].contains(key), "{w:?}");
         assert!(!w[0].contains('\n'));
-        // ALL_SET has `converter = mitsume`: an invalid `threshold_nats` or
-        // `strong_nats` falls back to the Mitsume default.
+        // ALL_SET has `converter = sweet` (not the default since M008 T010):
+        // an invalid `threshold_nats` or `strong_nats` falls back to the sweet
+        // converter's default.
         let want = match key {
-            "threshold_nats" => format!("{MITSUME_THRESHOLD_NATS:?}"),
-            "strong_nats" => format!("{MITSUME_STRONG_NATS:?}"),
+            "threshold_nats" => format!("{SWEET_THRESHOLD_NATS:?}"),
+            "strong_nats" => format!("{SWEET_STRONG_NATS:?}"),
             _ => default.value(key).unwrap(),
         };
         assert_eq!(s.value(key).unwrap(), want, "{key} = {value}");
@@ -216,9 +222,9 @@ fn summary_names_every_key_and_value() {
 
 /// The line of the defaults in effect (the D-Bus check's `DEFAULT_LINE` without the
 /// `fluentim: config: ` prefix).
-const DEFAULT_SUMMARY: &str = "threshold_nats = 2.7, strong_nats = 1.39, hold = 3, homophones = true, \
+const DEFAULT_SUMMARY: &str = "threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, \
 reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, \
-converter = sweet, zenz_model = xsmall";
+converter = mitsume, zenz_model = xsmall";
 
 /// The input log keys of the default summary, after [`DEFAULT_SUMMARY`].
 fn default_log_summary() -> String {
@@ -434,10 +440,10 @@ fn converter_key_sits_right_before_zenz_model() {
     let keys = sweet_fcitx5::config::KEYS;
     let c = keys.iter().position(|k| *k == "converter").unwrap();
     assert_eq!(keys[c + 1], "zenz_model");
-    assert_eq!(Converter::default(), Converter::Sweet);
+    assert_eq!(Converter::default(), Converter::Mitsume);
     assert_eq!(Converter::Sweet.key(), "sweet");
     assert_eq!(Converter::Mitsume.key(), "mitsume");
-    assert!(Settings::default().summary().contains("stable_k = 1, converter = sweet, zenz_model = xsmall"));
+    assert!(Settings::default().summary().contains("stable_k = 1, converter = mitsume, zenz_model = xsmall"));
 }
 
 #[test]
@@ -457,16 +463,16 @@ fn converter_reads_sweet_and_mitsume() {
 }
 
 #[test]
-fn invalid_converter_falls_back_to_sweet_with_one_warning() {
+fn invalid_converter_falls_back_to_mitsume_with_one_warning() {
     for value in ["zenz", "MITSUME", "both", "", "sweet mitsume"] {
-        let text = format!("hold = 2\nconverter = mitsume\nconverter = {value}\nstable_k = 3\n");
+        let text = format!("hold = 2\nconverter = sweet\nconverter = {value}\nstable_k = 3\n");
         let (s, w) = parse_config(&text);
         assert_eq!(w.len(), 1, "{value}: {w:?}");
         assert!(w[0].contains("config.txt:3:") && w[0].contains("converter"), "{w:?}");
-        assert!(w[0].contains("既定値 sweet"), "names the default: {w:?}");
+        assert!(w[0].contains("既定値 mitsume"), "names the default: {w:?}");
         assert!(!w[0].contains('\n'));
-        assert_eq!(s.converter, Converter::Sweet, "{value}");
-        assert_eq!(s.input.rule.threshold_nats, 2.7, "sweet keeps its threshold");
+        assert_eq!(s.converter, Converter::Mitsume, "{value}");
+        assert_eq!(s.input.rule.threshold_nats, MITSUME_THRESHOLD_NATS, "the default converter's threshold");
         assert_eq!(s.input.rule.hold, 2);
         assert_eq!(s.input.stable_k.get(), 3);
     }
@@ -475,8 +481,9 @@ fn invalid_converter_falls_back_to_sweet_with_one_warning() {
 #[test]
 fn mitsume_without_threshold_line_uses_the_mitsume_threshold() {
     assert_eq!(sweet_fcitx5::config::MITSUME_THRESHOLD_NATS, MITSUME_THRESHOLD_NATS);
-    // No threshold line: the Mitsume default, in the rule and the summary.
-    for text in ["converter = mitsume\n", "hold = 2\nconverter = mitsume\n", "converter = mitsume\nzenz_model = small\n"] {
+    // No threshold line: the Mitsume default, in the rule and the summary
+    // (also with no converter line: Mitsume is the default converter).
+    for text in ["", "converter = mitsume\n", "hold = 2\nconverter = mitsume\n", "converter = mitsume\nzenz_model = small\n", "hold = 2\n"] {
         let (s, w) = parse_config(text);
         assert!(w.is_empty(), "{text:?}: {w:?}");
         assert_eq!(s.input.rule.threshold_nats, MITSUME_THRESHOLD_NATS, "{text:?}");
@@ -505,11 +512,18 @@ fn mitsume_without_threshold_line_uses_the_mitsume_threshold() {
     let (s, w) = parse_config("converter = mitsume\nthreshold_nats = 3.0\nthreshold_nats = no\n");
     assert_eq!(w.len(), 1, "{w:?}");
     assert_eq!(s.input.rule.threshold_nats, MITSUME_THRESHOLD_NATS);
-    // The sweet converter keeps 2.7 without a threshold line.
-    for text in ["", "converter = sweet\n", "converter = mitsume\nconverter = sweet\n"] {
-        let (s, _) = parse_config(text);
-        assert_eq!(s.input.rule.threshold_nats, 2.7, "{text:?}");
+    // The sweet converter (the previous default) keeps 2.7 without a
+    // threshold line; an invalid one names 2.7.
+    assert_eq!(SWEET_THRESHOLD_NATS, 2.7);
+    for text in ["converter = sweet\n", "converter = mitsume\nconverter = sweet\n", "hold = 2\nconverter = sweet\n"] {
+        let (s, w) = parse_config(text);
+        assert!(w.is_empty(), "{text:?}: {w:?}");
+        assert_eq!(s.input.rule.threshold_nats, SWEET_THRESHOLD_NATS, "{text:?}");
     }
+    let (s, w) = parse_config("threshold_nats = x\nconverter = sweet\n");
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].contains("既定値 2.7"), "{w:?}");
+    assert_eq!(s.input.rule.threshold_nats, SWEET_THRESHOLD_NATS);
     // Nothing else changes with the converter (`strong_nats` follows it too,
     // checked below).
     let (s, _) = parse_config("converter = mitsume\n");
@@ -549,11 +563,37 @@ fn mitsume_without_strong_line_uses_the_mitsume_strong_nats() {
     let (s, w) = parse_config("converter = mitsume\nstrong_nats = 3.0\nstrong_nats = no\n");
     assert_eq!(w.len(), 1, "{w:?}");
     assert_eq!(s.input.rule.strong_nats, MITSUME_STRONG_NATS);
-    // The sweet converter keeps its own default.
-    for text in ["", "converter = sweet\n", "converter = mitsume\nconverter = sweet\n"] {
+    // No converter line: the default converter, Mitsume.
+    assert_eq!(parse_config("").0.input.rule.strong_nats, MITSUME_STRONG_NATS);
+    // The sweet converter keeps its own (previous) default, 1.39; an invalid
+    // line names it.
+    assert_eq!(SWEET_STRONG_NATS, 1.39);
+    for text in ["converter = sweet\n", "converter = mitsume\nconverter = sweet\n"] {
         let (s, _) = parse_config(text);
-        assert_eq!(s.input.rule.strong_nats, Settings::default().input.rule.strong_nats, "{text:?}");
+        assert_eq!(s.input.rule.strong_nats, SWEET_STRONG_NATS, "{text:?}");
     }
+    let (s, w) = parse_config("converter = sweet\nstrong_nats = -1\n");
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].contains("既定値 1.39"), "{w:?}");
+    assert_eq!(s.input.rule.strong_nats, SWEET_STRONG_NATS);
+}
+
+/// M008 T010: `converter = sweet` alone gives the previous default (the
+/// summary of the IME's defaults before the flip), and only the converter,
+/// `threshold_nats` and `strong_nats` differ from the new defaults.
+#[test]
+fn converter_sweet_alone_gives_the_previous_defaults() {
+    const PREVIOUS: &str = "threshold_nats = 2.7, strong_nats = 1.39, hold = 3, homophones = true, \
+reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, \
+converter = sweet, zenz_model = xsmall";
+    let (s, w) = parse_config("converter = sweet\n");
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(s.summary(), format!("{PREVIOUS}, {}", default_log_summary()));
+    for key in sweet_fcitx5::config::KEYS.iter().filter(|k| !["converter", "threshold_nats", "strong_nats"].contains(*k)) {
+        assert_eq!(s.value(key), Settings::default().value(key), "{key}");
+    }
+    assert_eq!(sweet_fcitx5::converter_thresholds(Converter::Sweet), (SWEET_THRESHOLD_NATS, SWEET_STRONG_NATS));
+    assert_eq!(sweet_fcitx5::converter_thresholds(Converter::Mitsume), (MITSUME_THRESHOLD_NATS, MITSUME_STRONG_NATS));
 }
 
 /// SC6, E9, N8: the Mitsume defaults are the committed dev sweep's printed

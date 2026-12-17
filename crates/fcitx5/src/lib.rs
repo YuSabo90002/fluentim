@@ -12,21 +12,24 @@
 //! then calls `sweet_apply_live` on its main thread, which applies it with
 //! [`InputMachine::apply_judgment`] (a result for an older reading is dropped).
 //!
-//! The zenz model is xsmall at start; [`select_model`] switches it without
-//! blocking the main loop. Every model loads on fluentim's own runtime. A
-//! result judged by the model in use before a switch is dropped in
-//! `sweet_apply_live` and the reading is judged again, so every judgment
-//! applied after the switch is the new model's.
-//!
-//! `converter = mitsume` ([`select_converter`]) switches the same way to the
-//! embedded Mitsume engine (fluentim-mitsume, statically linked with its
-//! ggml): the bundle `mitsume-v1-nano` is looked up like the zenz models and
-//! opened at [`fluentim_mitsume::ime_threads`] threads without converting
-//! anything; the judge in use keeps judging until it is open. The worker
-//! swaps judges between two jobs, so two engines never judge at the same
-//! time. Mitsume converts only through its public reading conversion: no
-//! input history, user lexicon or other learning is fed, and nothing typed is
+//! The judge at start is the default converter's: the embedded Mitsume
+//! engine (fluentim-mitsume, statically linked with its ggml) with the bundle
+//! `mitsume-v1-nano`, looked up like the zenz models and opened at
+//! [`fluentim_mitsume::ime_threads`] threads without converting anything.
+//! Mitsume converts only through its public reading conversion: no input
+//! history, user lexicon or other learning is fed, and nothing typed is
 //! written for conversion.
+//!
+//! `converter = sweet` ([`select_converter`], the previous default, kept
+//! until its path is removed) switches without blocking the main loop to
+//! sweet-engine with the zenz model `zenz_model` (xsmall unless set), loaded
+//! on fluentim's own runtime with the system dictionary;
+//! [`select_model`] switches between the zenz models the same way. The judge
+//! in use keeps judging until the new one is loaded. The worker swaps judges
+//! between two jobs, so two engines never judge at the same time. A result
+//! judged by the judge in use before a switch is dropped in
+//! `sweet_apply_live` and the reading is judged again, so every judgment
+//! applied after the switch is the new judge's.
 //!
 //! Settings come from `config.txt` ([`config`]). Each context compares the
 //! file's mtime with the one it last read at the start of every key event
@@ -67,7 +70,10 @@ mod keysym;
 pub mod logging;
 pub mod worker;
 
-pub use config::{Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, Settings, parse_config};
+pub use config::{
+    Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, SWEET_STRONG_NATS, SWEET_THRESHOLD_NATS, Settings,
+    converter_thresholds, parse_config,
+};
 use logging::{ContextInfo, Recorder, Sink};
 pub use ffi::*;
 pub use keysym::{Input, translate};
@@ -87,8 +93,8 @@ pub const RESULT_MODE_CHANGED: u32 = 2;
 const SPAN_INPUT: u32 = 0;
 const SPAN_FOCUSED: u32 = 2;
 
-/// The zenz v3.1 model the judge uses. xsmall is the default; small is
-/// installed beside it and chosen through [`select_model`].
+/// The zenz v3.1 model the judge uses with `converter = sweet`. xsmall is the
+/// default; small is installed beside it and chosen through [`select_model`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ZenzModel {
     #[default]
@@ -217,8 +223,20 @@ fn runtime_note(engine: &Engine) -> String {
     format!("runtime: own, kernel: {}", engine.kernel().label())
 }
 
-/// The system dictionary the process loaded at start (reused for later models).
-static DICT: OnceLock<PathBuf> = OnceLock::new();
+/// The system dictionary: the first of [`dictionary_paths`] that opens,
+/// looked up once, the first time a zenz model loads (`None`: not found).
+/// Prints one line when it is not found.
+fn dictionary() -> Option<PathBuf> {
+    static DICT: OnceLock<Option<PathBuf>> = OnceLock::new();
+    DICT.get_or_init(|| {
+        let found = dictionary_paths().into_iter().find(|p| Dictionary::open(p).is_ok());
+        if found.is_none() {
+            eprintln!("fluentim: system.dict not found");
+        }
+        found
+    })
+    .clone()
+}
 
 /// Loads the engine with `model`; `None` when no candidate path loads.
 fn load_model(dict: &Path, model: ZenzModel) -> Option<(PathBuf, Engine)> {
@@ -229,56 +247,45 @@ fn load_model(dict: &Path, model: ZenzModel) -> Option<(PathBuf, Engine)> {
     })
 }
 
-/// Finds the assets and loads the engine with the default model. Prints one
-/// line about the result (paths only, never typed text).
-fn load_engine() -> Option<Engine> {
-    let Some(dict) = dictionary_paths().into_iter().find(|p| Dictionary::open(p).is_ok()) else {
-        eprintln!("fluentim: system.dict not found");
-        return None;
-    };
-    let Some((model, engine)) = load_model(&dict, ZenzModel::default()) else {
-        eprintln!("fluentim: zenz model not found");
-        return None;
-    };
-    eprintln!(
-        "fluentim: zenz model loaded from {} ({}; system.dict: {})",
-        show(&model),
-        runtime_note(&engine),
-        show(&dict)
-    );
-    let _ = DICT.set(dict);
-    Some(engine)
+/// Loads sweet-engine with the zenz model `model` and the system dictionary.
+/// Prints one line about the result (paths only, never typed text).
+fn load_sweet(model: ZenzModel) -> Option<Engine> {
+    let dict = dictionary()?;
+    match load_model(&dict, model) {
+        Some((path, engine)) => {
+            eprintln!(
+                "fluentim: zenz model {} loaded from {} ({}; system.dict: {})",
+                model.key(),
+                show(&path),
+                runtime_note(&engine),
+                show(&dict)
+            );
+            Some(engine)
+        }
+        None => {
+            eprintln!("fluentim: zenz model {} not found; keeping the current judge", model.key());
+            None
+        }
+    }
 }
 
-/// Asks the process's judge to use `model` from now on. Returns at once: the
-/// model loads off the main loop while the current one keeps judging, then
-/// replaces it. Judgments applied after the switch are all the new model's
-/// (older results are dropped and the reading judged again). When the model
-/// cannot be found or loaded, one line goes to the log and the current model
-/// stays. Nothing happens for the model in use, the one being loaded, or when
-/// there is no judge (missing assets).
+/// Asks the process's judge to be sweet-engine with `model` from now on.
+/// Returns at once: the model loads off the main loop while the current judge
+/// keeps judging, then replaces it. Judgments applied after the switch are
+/// all the new model's (older results are dropped and the reading judged
+/// again). When the model cannot be found or loaded, one line goes to the log
+/// and the current judge stays. Nothing happens for the model in use, the one
+/// being loaded, or when there is no judge (missing assets).
 pub fn select_model(model: ZenzModel) {
     let Some(w) = worker() else { return };
-    let Some(dict) = DICT.get().cloned() else { return };
-    w.replace(model.key(), move || {
-        match load_model(&dict, model) {
-            Some((path, engine)) => {
-                eprintln!("fluentim: zenz model {} loaded from {} ({})", model.key(), show(&path), runtime_note(&engine));
-                Some(engine)
-            }
-            None => {
-                eprintln!("fluentim: zenz model {} not found; keeping the current model", model.key());
-                None
-            }
-        }
-    });
+    w.replace(model.key(), move || load_sweet(model));
 }
 
-/// Asks the process's judge to convert with `converter` from now on: Mitsume,
-/// or the zenz model `zenz` for [`Converter::Sweet`]. Returns at once, like
-/// [`select_model`]; the judge in use keeps judging until the new one is
-/// loaded, and stays when it cannot be loaded. `zenz` is not used for
-/// Mitsume.
+/// Asks the process's judge to convert with `converter` from now on: Mitsume
+/// (the default), or the zenz model `zenz` for [`Converter::Sweet`]. Returns
+/// at once, like [`select_model`]; the judge in use keeps judging until the
+/// new one is loaded, and stays when it cannot be loaded. `zenz` is not used
+/// for Mitsume.
 pub fn select_converter(converter: Converter, zenz: ZenzModel) {
     match converter {
         Converter::Sweet => select_model(zenz),
@@ -293,12 +300,19 @@ fn show(p: &Path) -> String {
     p.display().to_string()
 }
 
-/// The judgment worker shared by every input context in the process; `None`
-/// when the assets are missing (keys then pass through).
+/// The judgment worker shared by every input context in the process, started
+/// with the default converter's judge ([`Settings::default`]: Mitsume);
+/// `None` when its assets are missing (keys then pass through).
 pub fn worker() -> Option<&'static JudgeWorker> {
     static WORKER: OnceLock<Option<JudgeWorker>> = OnceLock::new();
     WORKER
-        .get_or_init(|| load_engine().map(|e| JudgeWorker::with_key(ZenzModel::default().key(), e)))
+        .get_or_init(|| {
+            let d = Settings::default();
+            match d.converter {
+                Converter::Mitsume => load_mitsume().map(|j| JudgeWorker::with_key(MITSUME_KEY, j)),
+                Converter::Sweet => load_sweet(d.zenz_model).map(|e| JudgeWorker::with_key(d.zenz_model.key(), e)),
+            }
+        })
         .as_ref()
 }
 

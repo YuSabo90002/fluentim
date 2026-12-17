@@ -451,9 +451,10 @@ impl Judge for Timed {
 }
 
 /// E6 (INTENT, owner ruling "IME の設定で繰り返し同じ・同時実行しない"): across a
-/// `replace` from one judge to another (the converter switch, e.g. sweet to
-/// `mitsume`), no two `judge` calls overlap in time, and every result after
-/// the swap comes from the new judge.
+/// `replace` from one judge to another (the converter switch: from Mitsume,
+/// the judge at start since M008 T010, to `converter = sweet` with xsmall), no
+/// two `judge` calls overlap in time, and every result after the swap comes
+/// from the new judge.
 #[test]
 fn e6_judge_calls_never_overlap_across_a_replace() {
     let overlap = Arc::new(Overlap::default());
@@ -462,7 +463,7 @@ fn e6_judge_calls_never_overlap_across_a_replace() {
         inner.delay = Duration::from_millis(15);
         Timed { name, inner, overlap: Arc::clone(&overlap) }
     };
-    let w = Arc::new(JudgeWorker::with_key("xsmall", timed("old")));
+    let w = Arc::new(JudgeWorker::with_key("mitsume", timed("old")));
     let (tx, rx) = channel::<(&'static str, u64, String)>();
     let readings = ["きょう", "きょうは", "きょうはい", "きょうはいい", "きょうはいいて", "きょうはいいてん"];
 
@@ -490,7 +491,7 @@ fn e6_judge_calls_never_overlap_across_a_replace() {
     submit_one(readings[0]);
     let (release, gate) = channel::<()>();
     let new = timed("new");
-    assert!(w.replace("mitsume", move || {
+    assert!(w.replace("xsmall", move || {
         let _ = gate.recv_timeout(TIMEOUT);
         Some(new)
     }));
@@ -509,7 +510,7 @@ fn e6_judge_calls_never_overlap_across_a_replace() {
     // One more after the swap is certain.
     submit_one("きょうはいいてん");
     results.push(rx.recv_timeout(TIMEOUT).expect("judgment notified"));
-    assert_eq!(w.current(), "mitsume");
+    assert_eq!(w.current(), "xsmall");
 
     assert_eq!(overlap.most.load(Ordering::SeqCst), 1, "two judge calls ran at the same time");
     let calls = overlap.calls.lock().unwrap().clone();
@@ -536,8 +537,11 @@ fn zenz_model_names() {
     assert_eq!(ZenzModel::Small.dir_name(), "zenz-v3.1-small");
     assert_eq!(ZenzModel::Xsmall.key(), "xsmall");
     assert_eq!(ZenzModel::Small.key(), "small");
-    // The public entry point T007 calls on a config reload.
+    // The public entry points a config reload calls.
     let _: fn(ZenzModel) = sweet_fcitx5::select_model;
+    let _: fn(sweet_fcitx5::Converter, ZenzModel) = sweet_fcitx5::select_converter;
+    // The judge at start is the default converter's (M008 T010): Mitsume.
+    assert_eq!(sweet_fcitx5::Settings::default().converter, sweet_fcitx5::Converter::Mitsume);
 }
 
 /// Finding only (not part of Verify): with `FLUENTIM_TEST_PKG=<nix out>`, loads

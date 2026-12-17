@@ -15,6 +15,12 @@ fn parse(args: &[&str]) -> Result<Options, cli::UsageError> {
     }
 }
 
+/// A zenz run's options (`--engine zenz`: zenz is no longer the default
+/// engine since M008 T010; the cases below were written for it).
+fn zenz() -> Options {
+    parse(&["--engine", "zenz"]).unwrap()
+}
+
 #[test]
 fn hold_parses_one_to_four_and_rejects_the_rest() {
     for h in 1..=4usize {
@@ -44,25 +50,28 @@ fn hold_defaults_to_the_ime_hold() {
 
 #[test]
 fn args_gain_the_hold_suffix_only_when_not_three() {
-    let base = Options::default().canonical_args();
+    let base = zenz().canonical_args();
     assert!(!base.contains("--hold"));
     assert!(base.ends_with(" --activations int8 --threshold-nats 2.7 --strong-nats 1.39"), "{base}");
-    assert_eq!(Options { hold: 3, ..Options::default() }.canonical_args(), base);
+    assert_eq!(Options { hold: 3, ..zenz() }.canonical_args(), base);
     for h in [1usize, 2, 4] {
-        let a = Options { hold: h, ..Options::default() }.canonical_args();
+        let a = Options { hold: h, ..zenz() }.canonical_args();
         assert_eq!(a, format!("{base} --hold {h}"));
     }
     // Thresholds 3.0 / 1.39 (no threshold part): after --activations.
-    let a = Options { hold: 1, threshold_nats: 3.0, strong_nats: 1.39, ..Options::default() }.canonical_args();
+    let a = Options { hold: 1, threshold_nats: 3.0, strong_nats: 1.39, ..zenz() }.canonical_args();
     assert!(a.ends_with(" --kernel auto --activations int8 --hold 1"), "{a}");
     // Before --typing-split dev.
-    let a = Options { hold: 2, typing_split: TypingSplit::Dev, ..Options::default() }.canonical_args();
+    let a = Options { hold: 2, typing_split: TypingSplit::Dev, ..zenz() }.canonical_args();
     assert!(a.ends_with(" --threshold-nats 2.7 --strong-nats 1.39 --hold 2 --typing-split dev"), "{a}");
-    // The canonical args parse back to the same options.
+    // The canonical args parse back to the same options (zenz and the
+    // default, Mitsume with `--adapter ime`).
     for h in 1..=4usize {
-        let o = Options { hold: h, subset: Subset::Reduced, latency_passes: 0, ..Options::default() };
-        let args = o.canonical_args();
-        assert_eq!(parse(&args.split_whitespace().collect::<Vec<_>>()).unwrap(), o);
+        for start in [zenz(), Options::default()] {
+            let o = Options { hold: h, subset: Subset::Reduced, latency_passes: 0, ..start };
+            let args = o.canonical_args();
+            assert_eq!(parse(&args.split_whitespace().collect::<Vec<_>>()).unwrap(), o);
+        }
     }
 }
 
@@ -76,14 +85,16 @@ fn compare_reruns_a_report_without_hold_at_three() {
     let old = "--model xsmall --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39";
     let o = compare::rerun_options(&report(old), &current).unwrap();
     assert_eq!(o.hold, 3);
-    assert_eq!(o.canonical_args(), old);
+    // A recorded args without --engine reruns as zenz; the rerun's own args
+    // name it (M008 T010).
+    assert_eq!(o.canonical_args(), format!("--engine zenz {old}"));
     // Even when the current command line asked for another hold.
     let o = compare::rerun_options(&report(old), &Options { hold: 1, ..Options::default() }).unwrap();
     assert_eq!(o.hold, 3);
     // A recorded --hold is kept.
     let o = compare::rerun_options(&report(&format!("{old} --hold 1")), &current).unwrap();
     assert_eq!(o.hold, 1);
-    assert_eq!(o.canonical_args(), format!("{old} --hold 1"));
+    assert_eq!(o.canonical_args(), format!("--engine zenz {old} --hold 1"));
     // The committed M005 reports have no --hold and rerun unchanged.
     let reduced = "--model xsmall --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --kernel auto";
     let o = compare::rerun_options(&report(reduced), &current).unwrap();
@@ -95,10 +106,18 @@ fn compare_reruns_a_report_without_hold_at_three() {
 fn input_config_carries_the_hold() {
     let ime = sweet_fcitx5::Settings::default().input;
     for h in 1..=4usize {
-        let cfg = Options { hold: h, ..Options::default() }.input_config();
+        // A zenz run: the IME's `converter = sweet` thresholds.
+        let cfg = Options { hold: h, ..zenz() }.input_config();
         assert_eq!(cfg.rule.hold, h);
         assert_eq!(cfg.rule.threshold_nats, 2.7);
         assert_eq!(cfg.rule.strong_nats, 1.39);
+        let mut expect = ime;
+        expect.rule.hold = h;
+        expect.rule.threshold_nats = 2.7;
+        expect.rule.strong_nats = 1.39;
+        assert_eq!(format!("{cfg:?}"), format!("{expect:?}"));
+        // The default run: the IME's defaults with the hold.
+        let cfg = Options { hold: h, ..Options::default() }.input_config();
         let mut expect = ime;
         expect.rule.hold = h;
         assert_eq!(format!("{cfg:?}"), format!("{expect:?}"));

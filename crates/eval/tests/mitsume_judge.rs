@@ -2,7 +2,7 @@
 //! a Mitsume report, with `--quality-threads`. The Mitsume judge's own tests
 //! moved to fluentim-mitsume's `tests/judge.rs` (M008 T001).
 
-use fluentim_eval::cli::{self, Command, EngineChoice, Options, TypingSplit};
+use fluentim_eval::cli::{self, Adapter, Command, EngineChoice, Options, TypingSplit};
 use fluentim_eval::compare;
 
 fn parse(v: &[&str]) -> Result<Command, cli::UsageError> {
@@ -18,11 +18,15 @@ fn run(v: &[&str]) -> Options {
 
 #[test]
 fn mitsume_command_line_and_args() {
-    assert_eq!(run(&[]).engine, EngineChoice::Zenz);
-    assert!(!run(&[]).canonical_args().contains("--engine"));
+    // M008 T010: no `--engine` is `--engine mitsume --adapter ime`, and its
+    // args name both.
+    assert_eq!((run(&[]).engine, run(&[]).adapter), (EngineChoice::Mitsume, Adapter::Ime));
+    assert!(run(&[]).canonical_args().starts_with("--engine mitsume --adapter ime "));
+    // `--engine mitsume` without `--adapter`: the M006 adapter, at the IME's
+    // `converter = sweet` threshold (the IME default before M008 T010).
     let o = run(&["--engine", "mitsume", "--subset", "reduced", "--latency-passes", "0"]);
-    assert_eq!(o.engine, EngineChoice::Mitsume);
-    assert_eq!(o.threshold_nats, cli::ime_thresholds().0);
+    assert_eq!((o.engine, o.adapter), (EngineChoice::Mitsume, Adapter::M006));
+    assert_eq!(o.threshold_nats, cli::default_thresholds(EngineChoice::Mitsume, Adapter::M006).0);
     assert_eq!(
         o.canonical_args(),
         "--engine mitsume --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --threshold-nats 2.7"
@@ -41,7 +45,7 @@ fn mitsume_command_line_and_args() {
     for (opt, v) in [("--kernel", "scalar"), ("--activations", "f32"), ("--model", "small"), ("--strong-nats", "1.0")] {
         assert!(parse(&["--engine", "mitsume", opt, v]).is_err(), "{opt} accepted with --engine mitsume");
         assert!(parse(&[opt, v, "--engine", "mitsume"]).is_err(), "{opt} accepted before --engine mitsume");
-        assert!(parse(&[opt, v]).is_ok());
+        assert!(parse(&["--engine", "zenz", opt, v]).is_ok());
     }
     assert!(cli::USAGE.contains("[--engine zenz|mitsume]") && cli::USAGE.contains("[--mitsume-assets <dir>]"));
 }
@@ -74,9 +78,10 @@ fn quality_threads_is_mitsume_only_and_in_args_unless_one() {
         "--engine mitsume --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --threshold-nats 2.7 --quality-threads 8"
     );
     assert_eq!(run(&["--engine", "mitsume", "--quality-threads=1"]).canonical_args(), run(&["--engine", "mitsume"]).canonical_args());
-    // Usage errors: with zenz (explicit or default), 0, not a number.
+    // Usage errors: with zenz, 0, not a number. Without `--engine` (Mitsume
+    // since M008 T010) it is accepted.
     assert!(parse(&["--engine", "zenz", "--quality-threads", "8"]).is_err());
-    assert!(parse(&["--quality-threads", "8"]).is_err());
+    assert!(parse(&["--quality-threads", "8"]).is_ok());
     assert!(parse(&["--engine", "mitsume", "--quality-threads", "0"]).is_err());
     assert!(parse(&["--engine", "mitsume", "--quality-threads", "x"]).is_err());
     assert!(cli::USAGE.contains("[--quality-threads <n>]"));

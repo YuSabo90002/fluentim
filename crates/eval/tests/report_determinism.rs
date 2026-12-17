@@ -71,13 +71,23 @@ fn corpora() -> Corpora {
     }
 }
 
+/// A zenz run's options (`--engine zenz`; zenz is no longer the default
+/// engine since M008 T010, and this fixture report is a zenz report).
+fn zenz() -> Options {
+    match fluentim_eval::cli::parse(["--engine".to_string(), "zenz".to_string()]) {
+        Ok(fluentim_eval::cli::Command::Run(o)) => o,
+        other => panic!("{other:?}"),
+    }
+}
+
 fn report() -> String {
-    let o = Options { subset: Subset::Smoke, latency_passes: 1, ..Options::default() };
+    let o = Options { subset: Subset::Smoke, latency_passes: 1, ..zenz() };
     let mut data = Section::new("data");
     data.line("fixture lines: 3");
     let mut sections = vec![header_section(&o), data];
     let mut judge = Varied(TableJudge::new(&[('き', "木"), ('て', "天")]));
-    let cfg = sweet_fcitx5::Settings::default().input;
+    // The IME's `converter = sweet` settings (its defaults before M008 T010).
+    let cfg = o.input_config();
     sections.extend(quality_sections(&mut judge, cfg, &corpora()).unwrap());
     let mut fresh = Varied(TableJudge::new(&[('き', "木")]));
     let pass = latency::pass(&mut fresh, cfg, &corpora().lines).unwrap();
@@ -152,7 +162,7 @@ fn compare_ignores_the_header_and_latency_and_reports_a_changed_line() {
     let d = compare::diff(&a, &body_changed);
     assert_eq!(d.len(), 2);
     assert!(d[0].starts_with("-hold rate: ") && d[1].starts_with("+hold rate: 1"));
-    assert_eq!(compare::recorded_args(&a).unwrap(), Options { subset: Subset::Smoke, latency_passes: 1, ..Options::default() }.canonical_args());
+    assert_eq!(compare::recorded_args(&a).unwrap(), Options { subset: Subset::Smoke, latency_passes: 1, ..zenz() }.canonical_args());
     assert!(compare::recorded_args(&a).unwrap().ends_with(" --kernel auto --activations int8 --threshold-nats 2.7 --strong-nats 1.39"));
 }
 
@@ -162,7 +172,7 @@ fn the_header_names_the_runtime_after_the_emulation_line() {
     assert!(a.contains("\nemulation: none\nruntime: own\nmodel: "), "{a}");
     assert!(compare::ensure_own(&a).is_ok());
     // The header names the runtime's kernel as its feature path.
-    let o = Options { kernel: fluentim_runtime::KernelChoice::Scalar, ..Options::default() };
+    let o = Options { kernel: fluentim_runtime::KernelChoice::Scalar, ..zenz() };
     let h = render(&[header_section(&o)]);
     assert!(h.contains("\nfeature path: scalar\n") && h.contains("\nruntime: own\n"), "{h}");
     // The mock judge's quality sections (no score log) have no length-bound

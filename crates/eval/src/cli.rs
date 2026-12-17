@@ -12,13 +12,17 @@ pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
 pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--adapter ime] [--curves] [--slices] [--ablation] [--compare <file>] | fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report> | fluentim-eval --default-check <previous default report> --baseline <recorded baseline> --report <mitsume report>";
 
-/// The converter a run evaluates (`--engine`).
+/// The converter a run evaluates (`--engine`). With no `--engine` a run is
+/// `--engine mitsume --adapter ime` (the IME's default converter since M008
+/// T010); a recorded `args:` without `--engine` was a zenz run
+/// ([`crate::compare`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EngineChoice {
-    /// sweet-engine candidates scored by zenz on the own runtime (the IME's).
-    #[default]
+    /// sweet-engine candidates scored by zenz on the own runtime (the IME's
+    /// previous default, `converter = sweet`).
     Zenz,
-    /// The pinned mitsume-v1-nano ([`crate::mitsume`]), evaluation only.
+    /// The pinned mitsume-v1-nano ([`crate::mitsume`]): the default.
+    #[default]
     Mitsume,
 }
 
@@ -32,21 +36,22 @@ impl EngineChoice {
     }
 }
 
-/// The options that only apply to Mitsume; with `--engine zenz` (the
-/// default) each is a usage error.
+/// The options that only apply to Mitsume; with `--engine zenz` each is a
+/// usage error.
 pub const MITSUME_ONLY: [&str; 4] = ["--quality-threads", "--adapter", "--sweep", "--reference"];
 
-/// What judges a `--engine mitsume` run (`--adapter`).
+/// What judges a Mitsume run (`--adapter`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Adapter {
-    /// No `--adapter`: the M006 adapter ([`crate::mitsume_judge::MitsumeJudge`],
-    /// bundle without `english.dat`, homophone gap always infinite). Every
-    /// report whose `args:` has no `--adapter` was judged by it.
-    #[default]
+    /// `--engine mitsume` without `--adapter`: the M006 adapter
+    /// ([`crate::mitsume_judge::MitsumeJudge`], bundle without `english.dat`,
+    /// homophone gap always infinite). Every report whose `args:` has
+    /// `--engine mitsume` and no `--adapter` was judged by it.
     M006,
-    /// `--adapter ime`: [`fluentim_mitsume::ImeJudge`], the IME's Mitsume
-    /// judge (fixed spans, English spellings, carried homophone gap), on the
-    /// installed bundle.
+    /// `--adapter ime`, and the default with no `--engine`:
+    /// [`fluentim_mitsume::ImeJudge`], the IME's Mitsume judge (fixed spans,
+    /// English spellings, carried homophone gap), on the installed bundle.
+    #[default]
     Ime,
 }
 
@@ -126,10 +131,26 @@ impl TypingSplit {
 pub const RECORDED_THRESHOLD_NATS: f64 = 3.0;
 pub const RECORDED_STRONG_NATS: f64 = 1.39;
 
-/// The IME's default judgment thresholds (`threshold_nats`, `strong_nats`).
+/// The IME's default judgment thresholds (`threshold_nats`, `strong_nats`):
+/// the Mitsume ones since M008 T010 ([`sweet_fcitx5::MITSUME_THRESHOLD_NATS`],
+/// [`sweet_fcitx5::MITSUME_STRONG_NATS`]).
 pub fn ime_thresholds() -> (f64, f64) {
     let r = sweet_fcitx5::Settings::default().input.rule;
     (r.threshold_nats, r.strong_nats)
+}
+
+/// The thresholds a run uses when the command line does not set them: with
+/// `--adapter ime` the IME's Mitsume ones ([`sweet_fcitx5::MITSUME_THRESHOLD_NATS`],
+/// [`sweet_fcitx5::MITSUME_STRONG_NATS`]); with `--engine zenz` and the M006
+/// adapter the IME's `converter = sweet` ones
+/// ([`sweet_fcitx5::SWEET_THRESHOLD_NATS`], [`sweet_fcitx5::SWEET_STRONG_NATS`],
+/// the IME's default before M008 T010).
+pub fn default_thresholds(engine: EngineChoice, adapter: Adapter) -> (f64, f64) {
+    let converter = match (engine, adapter) {
+        (EngineChoice::Mitsume, Adapter::Ime) => sweet_fcitx5::Converter::Mitsume,
+        _ => sweet_fcitx5::Converter::Sweet,
+    };
+    sweet_fcitx5::converter_thresholds(converter)
 }
 
 /// The `hold` a report without `--hold` in its `args:` was replayed at
@@ -245,9 +266,11 @@ pub struct Against {
 }
 
 impl Default for Options {
+    /// The options of a run with no arguments: `--engine mitsume --adapter
+    /// ime` at the IME's default thresholds.
     fn default() -> Self {
         Self {
-            engine: EngineChoice::Zenz,
+            engine: EngineChoice::Mitsume,
             mitsume_assets: None,
             kernel: KernelChoice::Auto,
             activations: Activations::Int8,
@@ -265,7 +288,7 @@ impl Default for Options {
             assets: None,
             compare: None,
             curves: false,
-            adapter: Adapter::M006,
+            adapter: Adapter::Ime,
             slices: false,
             ablation: false,
             sweep: None,
@@ -310,7 +333,9 @@ fn nats(opt: &str, v: &str) -> Result<f64, UsageError> {
 /// Parses the arguments after the program name. `--opt value` and
 /// `--opt=value` are both accepted; an option given twice keeps the last.
 /// `--curves`, `--slices`, `--ablation` and `--sweep` are flags and take no
-/// value.
+/// value. No `--engine` means `--engine mitsume --adapter ime`; `--engine
+/// mitsume` without `--adapter` means the M006 adapter, as in every recorded
+/// `args:`. Thresholds not given are [`default_thresholds`].
 pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageError> {
     let mut o = Options::default();
     let mut it = args.into_iter();
@@ -505,6 +530,9 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         o.against = Some(Against { quality, latency, report });
         return Ok(Command::Run(o));
     }
+    if seen.iter().any(|n| n == "--engine") && o.engine == EngineChoice::Mitsume && !seen.iter().any(|n| n == "--adapter") {
+        o.adapter = Adapter::M006;
+    }
     if o.engine == EngineChoice::Mitsume {
         let allowed = |n: &str| o.adapter == Adapter::Ime && n == "--strong-nats";
         if let Some(other) = seen.iter().find(|n| ZENZ_ONLY.contains(&n.as_str()) && !allowed(n)) {
@@ -513,13 +541,14 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
     } else if let Some(other) = seen.iter().find(|n| MITSUME_ONLY.contains(&n.as_str())) {
         return Err(UsageError(format!("{other} needs --engine mitsume")));
     }
-    if o.adapter == Adapter::Ime {
-        if !seen.iter().any(|n| n == "--threshold-nats") {
-            o.threshold_nats = sweet_fcitx5::MITSUME_THRESHOLD_NATS;
-        }
-        if !seen.iter().any(|n| n == "--strong-nats") {
-            o.strong_nats = sweet_fcitx5::MITSUME_STRONG_NATS;
-        }
+    let (threshold, strong) = default_thresholds(o.engine, o.adapter);
+    if !seen.iter().any(|n| n == "--threshold-nats") {
+        o.threshold_nats = threshold;
+    }
+    if !seen.iter().any(|n| n == "--strong-nats") {
+        o.strong_nats = strong;
+    }
+    if o.engine == EngineChoice::Mitsume && o.adapter == Adapter::Ime {
         if o.curves {
             return Err(UsageError("--curves cannot be used with --adapter ime".to_string()));
         }
@@ -555,8 +584,10 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
 
 impl Options {
     /// The canonical options that reproduce the run: every option spelled
-    /// out in a fixed order, without --data, --assets and --compare. The
-    /// kernel is followed by `--activations <int8|f32>`.
+    /// out in a fixed order, without --data, --assets and --compare. A zenz
+    /// run starts with `--engine zenz` (since M008 T010; a recorded `args:`
+    /// without `--engine` is a zenz run, [`crate::compare`]), then `--model`
+    /// … and the kernel, followed by `--activations <int8|f32>`.
     /// `--threshold-nats <x> --strong-nats <y>` follow when the thresholds
     /// are not 3.0 / 1.39, then `--hold <h>` when `hold` is not 3, then
     /// `--typing-split dev` for the dev split.
@@ -564,8 +595,8 @@ impl Options {
     /// With `--engine mitsume`: `--engine mitsume --subset <s> --seed <n>
     /// --threads <t> --latency-passes <l> --threshold-nats <x>`, then
     /// `--quality-threads <q>` when `q` is not 1, then `--hold <h>` when
-    /// `hold` is not 3, then `--typing-split dev` for the dev split. A zenz
-    /// run's `args:` has no `--engine`.
+    /// `hold` is not 3, then `--typing-split dev` for the dev split (the M006
+    /// adapter, `--engine mitsume` without `--adapter`).
     ///
     /// With `--adapter ime`: `--engine mitsume --adapter ime --subset <s>
     /// --seed <n> --threads <t> --latency-passes <l> --threshold-nats <x>
@@ -596,7 +627,7 @@ impl Options {
             return args;
         }
         let mut args = format!(
-            "--model {} --subset {} --seed {} --threads {} --latency-passes {} --kernel {}",
+            "--engine zenz --model {} --subset {} --seed {} --threads {} --latency-passes {} --kernel {}",
             self.model.label(),
             self.subset.label(),
             self.seed,

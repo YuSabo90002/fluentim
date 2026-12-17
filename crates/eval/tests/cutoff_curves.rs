@@ -127,13 +127,26 @@ fn opts(v: &[&str]) -> Options {
     }
 }
 
+/// A zenz run's options (`--engine zenz`; zenz is no longer the default
+/// engine since M008 T010, and these cases were written for it).
+fn zenz_opts() -> Options {
+    opts(&["--engine", "zenz"])
+}
+
+/// An `--engine mitsume` run's options without `--adapter`: the M006
+/// adapter the curves are made with (`--curves` cannot be used with
+/// `--adapter ime`, the default since M008 T010).
+fn m006_opts() -> Options {
+    opts(&["--engine", "mitsume"])
+}
+
 #[test]
 fn curves_flag_args_suffix_and_line_format() {
     // A flag without a value, last in args: for both engines, after the split.
-    let o = opts(&["--curves", "--subset", "reduced", "--latency-passes", "0"]);
+    let o = opts(&["--engine", "zenz", "--curves", "--subset", "reduced", "--latency-passes", "0"]);
     assert!(o.curves);
     assert!(o.canonical_args().ends_with(" --threshold-nats 2.7 --strong-nats 1.39 --curves"), "{}", o.canonical_args());
-    let o = opts(&["--subset", "full", "--typing-split", "dev", "--curves", "--latency-passes", "0"]);
+    let o = opts(&["--engine", "zenz", "--subset", "full", "--typing-split", "dev", "--curves", "--latency-passes", "0"]);
     assert_eq!(o.typing_split, TypingSplit::Dev);
     assert!(o.canonical_args().ends_with(" --typing-split dev --curves"), "{}", o.canonical_args());
     let o = opts(&["--engine", "mitsume", "--curves", "--threshold-nats", "1.5", "--hold", "2", "--typing-split", "dev"]);
@@ -144,9 +157,11 @@ fn curves_flag_args_suffix_and_line_format() {
     );
     assert!(!opts(&[]).curves);
     assert!(!opts(&[]).canonical_args().contains("--curves"));
+    // Not with the default adapter (`--adapter ime`).
+    assert!(parse(&["--curves"]).is_err());
     // The canonical args parse back to the same options.
     for o in [
-        opts(&["--curves", "--subset", "reduced"]),
+        opts(&["--engine", "zenz", "--curves", "--subset", "reduced"]),
         opts(&["--engine", "mitsume", "--curves", "--subset", "reduced", "--threshold-nats", "0.75"]),
     ] {
         assert_eq!(opts(&o.canonical_args().split_whitespace().collect::<Vec<_>>()), o);
@@ -199,12 +214,12 @@ fn assert_same(fresh: &[CurvePoint], reused: &[CurvePoint]) {
 }
 
 fn load_zenz() -> fluentim_rule::Engine {
-    fluentim_eval::replay::load_engine(&assets(), cli::Model::Xsmall, Options::default().runtime_options()).expect("load zenz")
+    fluentim_eval::replay::load_engine(&assets(), cli::Model::Xsmall, zenz_opts().runtime_options()).expect("load zenz")
 }
 
 #[test]
 fn reuse_equals_fresh_replays_margin() {
-    let cfg = Options::default().input_config();
+    let cfg = zenz_opts().input_config();
     let lines = lines();
     let mut fresh_engine = load_zenz();
     let (fresh, f) = cutoff::zenz_curves(&mut fresh_engine, cfg, &lines, &cutoff::MARGIN_GRID, false).expect("fresh");
@@ -226,7 +241,7 @@ fn mitsume_pair() -> &'static (Vec<CurvePoint>, Reuse, Vec<CurvePoint>, Reuse) {
     PAIR.get_or_init(|| {
         let _lock = model_lock();
         let dir = support::mitsume_bundle();
-        let cfg = Options { engine: EngineChoice::Mitsume, ..Options::default() }.input_config();
+        let cfg = m006_opts().input_config();
         let lines = lines();
         let mut m = Mitsume::open(&dir, 1).expect("open Mitsume");
         let (fresh, f) =
@@ -397,7 +412,7 @@ fn curves_leave_other_sections_unchanged() {
     let without_curves = |s: Vec<report::Section>| s.into_iter().filter(|s| s.name != "curves").collect::<Vec<_>>();
     // zenz: the quality sections, `== golden ==` (score log of the main pass
     // only) and `== distributions ==` are the same.
-    let o = Options { subset: Subset::Smoke, latency_passes: 0, ..Options::default() };
+    let o = Options { subset: Subset::Smoke, latency_passes: 0, ..zenz_opts() };
     let oc = Options { curves: true, ..o.clone() };
     let a = fluentim_eval::zenz_body(&o, &mut load_zenz(), &assets(), &corpora).expect("zenz");
     let b = fluentim_eval::zenz_body(&oc, &mut load_zenz(), &assets(), &corpora).expect("zenz --curves");
@@ -425,7 +440,7 @@ fn curves_leave_other_sections_unchanged() {
     // sections come from the main pass only.
     let _lock = model_lock();
     let dir = support::mitsume_bundle();
-    let o = Options { engine: EngineChoice::Mitsume, subset: Subset::Smoke, latency_passes: 0, ..Options::default() };
+    let o = Options { subset: Subset::Smoke, latency_passes: 0, ..m006_opts() };
     let oc = Options { curves: true, ..o.clone() };
     let a = fluentim_eval::mitsume_body(&o, Mitsume::open(&dir, 1).expect("open"), &corpora).expect("mitsume");
     let b = fluentim_eval::mitsume_body(&oc, Mitsume::open(&dir, 1).expect("open"), &corpora).expect("mitsume --curves");
@@ -461,7 +476,7 @@ impl Judge for CountingTable {
 
 #[test]
 fn latency_pass_never_reuses() {
-    let cfg = Options::default().input_config();
+    let cfg = zenz_opts().input_config();
     let lines = lines();
     let mut judge = CountingTable { inner: TableJudge::new(&[('き', "木")]), calls: 0 };
     let (_, r) = cutoff::zenz_curves(&mut judge, cfg, &lines, &cutoff::MARGIN_GRID, true).expect("curves");

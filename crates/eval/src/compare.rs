@@ -5,7 +5,10 @@
 //! to the `== latency ==` line (or the end). Only own-runtime reports (header
 //! line `runtime: own`) can be rerun; a report without it (every M004 report
 //! and the other sweet-zenz records) was recorded with the deleted sweet-zenz
-//! scorer and is refused. A report whose `args:` has no `--activations`
+//! scorer and is refused. An own-runtime report reruns with `--engine zenz`:
+//! its `args:` has no `--engine` (every report made before M008 T010, when
+//! zenz was the default engine) or `--engine zenz`. A report whose `args:`
+//! has no `--activations`
 //! (every own report made before int8 activations) reruns with
 //! `--activations f32`. A report whose `args:` has no `--threshold-nats` /
 //! `--strong-nats` reruns at 3.0 / 1.39, and one without `--typing-split` on
@@ -18,7 +21,9 @@
 //! `--adapter ime` was judged by the IME's Mitsume judge
 //! (`fluentim_mitsume::ImeJudge`) and reruns with it; an `args:` without
 //! `--adapter` means the M006 adapter (`MitsumeJudge`), so every report made
-//! before M008 T006 reruns as it was made. A report made with `--curves`,
+//! before M008 T006 reruns as it was made (`--engine mitsume` without
+//! `--adapter` still parses as the M006 adapter; only a command line with no
+//! `--engine` at all defaults to `--adapter ime`). A report made with `--curves`,
 //! `--slices` or `--ablation` has them last in its `args:` and reruns with
 //! them, so its `== curves ==`, `== slices ==` and `== ablation ==` sections
 //! are compared too.
@@ -64,7 +69,8 @@ fn is_mitsume(report: &str) -> anyhow::Result<bool> {
 
 /// The options to rerun `report` (an own-runtime or Mitsume report, see
 /// [`ensure_own`]) with: its recorded args (a Mitsume report: its args, no
-/// `--hold` hold 3, no split the test split; otherwise: no `--activations` means `f32`; no thresholds mean 3.0 /
+/// `--hold` hold 3, no split the test split; otherwise: `--engine zenz`, no
+/// `--activations` means `f32`; no thresholds mean 3.0 /
 /// 1.39, no split the test split, no `--hold` hold 3), `data`, `assets` and `mitsume_assets` from
 /// the current command line, no latency pass.
 pub fn rerun_options(report: &str, current: &Options) -> anyhow::Result<Options> {
@@ -84,6 +90,9 @@ pub fn rerun_options(report: &str, current: &Options) -> anyhow::Result<Options>
     }
     let f32_before_int8 = !args.split_whitespace().any(|a| a == "--activations" || a.starts_with("--activations="));
     let recorded_thresholds = [
+        // No `--engine` in a recorded args is zenz, whatever the default.
+        "--engine".to_string(),
+        "zenz".to_string(),
         "--threshold-nats".to_string(),
         format!("{:?}", cli::RECORDED_THRESHOLD_NATS),
         "--strong-nats".to_string(),

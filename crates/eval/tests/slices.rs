@@ -193,7 +193,8 @@ fn opts(v: &[&str]) -> Result<Command, cli::UsageError> {
 
 #[test]
 fn slices_and_ablation_flags_end_the_args() {
-    let Ok(Command::Run(o)) = opts(&["--slices", "--subset", "reduced"]) else { panic!() };
+    // A zenz run (`--engine zenz`; no longer the default since M008 T010).
+    let Ok(Command::Run(o)) = opts(&["--engine", "zenz", "--slices", "--subset", "reduced"]) else { panic!() };
     assert!(o.slices && !o.ablation);
     assert!(o.canonical_args().ends_with(" --strong-nats 1.39 --slices"), "{}", o.canonical_args());
     let Ok(Command::Run(o)) = opts(&["--ablation", "--engine", "mitsume", "--slices", "--curves"]) else { panic!() };
