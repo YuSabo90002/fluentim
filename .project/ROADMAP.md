@@ -276,7 +276,7 @@ Depends on: [M008]
 Surfaces: fcitx5 IME, installed package, evaluation command
 Status: shipped
 Archive: .project/archive/009-frontend-licence-flip
-Integrated: null
+Integrated: f83a39452e25563cef27906045c810b0e4f30728
 
 Scope: in
 - Renaming the `sweet_*` C ABI functions, `cpp/sweet_ime.h`, `libsweet_fcitx5.a`/`sweet-fcitx5` and `SWEET_TEST_DBUS_CONFIG` to fluentim names, including the evaluation crate's use of the renamed settings crate
@@ -311,7 +311,7 @@ Open questions
 Goal: The cut-off judgment is computed from Mitsume's calibrated per-segment marginal probabilities with right-context-depth thresholds, replacing the fixed `hold` rule and `threshold_nats`, and becomes default only when the replay shows it not worse than the margin judgment, with calibration data, method, parameters and curve committed; a negative measurement is recorded and the margin judgment stays default.
 Depends on: [M008]
 Surfaces: evaluation command, fcitx5 IME
-Status: pending
+Status: active
 Archive: null
 Integrated: null
 
