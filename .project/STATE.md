@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: mitsume-conversion
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -207,3 +207,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-17 — plan — build recovery: {"base": "5fd3a6825cdb96e9536a8ae3340ff90e010caee0", "branch": "gsd-path/M008", "kind": "plan", "source": "build"}
 - 2026-12-17 — plan — plan approved
 - 2026-12-17 — build — build started
+- 2026-12-17 — ship — build done; final review pending
