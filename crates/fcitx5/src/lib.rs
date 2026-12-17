@@ -62,7 +62,7 @@ pub mod logging;
 pub mod worker;
 
 pub use config::{
-    Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Settings,
+    Converter, DEFAULT_JUDGMENT, LogSettings, MARGINAL_RHO, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Settings,
     converter_thresholds, parse_config,
 };
 use logging::{ContextInfo, Recorder, Sink};

@@ -334,7 +334,7 @@ for line in log.splitlines():
 # (1b) With no config.txt the first key reads the measured
 # defaults and logs them on one line, although a config.txt with other values
 # lies in the folder of the former name.
-DEFAULT_LINE = ("fluentim: config: threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, "
+DEFAULT_LINE = ("fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, "
                 "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1")
 # The input log keys follow, the exclusion list last.
 LOG_DEFAULTS = ", log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
@@ -1041,6 +1041,48 @@ check("removed keys: the preedit is shown", old_preedit != "", True)
 check("removed keys: Enter commits text without romaji",
       state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
 print(f"     finding: removed keys: preedit before Enter {old_preedit!r}, committed {state['commit']!r}")
+write_config("")
+flush_with_return()
+
+# (33) M010 T003 (SC4, E10, E11, N4): `judgment = marginal` and
+# `judgment = margin` each show in the settings line's first field, no warning,
+# every key eaten and text committed; `judgment = foo` logs exactly one line and
+# falls back to the default; `threshold_nats = 2.5` and `hold = 2` under
+# `judgment = marginal` are accepted with no warning.
+for value in ("marginal", "margin"):
+    write_config(f"judgment = {value}\n")
+    mark = len(log_lines())
+    first, eaten, total = run_long()
+    lines = new_lines(mark)
+    print(f"     finding: judgment = {value}: first flush at key {first}, committed {total!r}")
+    check(f"judgment = {value}: read again, shown first",
+          [l.startswith(f"fluentim: config: judgment = {value}, threshold_nats = ") for l in config_lines(lines)], [True])
+    check(f"judgment = {value}: no warning", len([l for l in lines if "config.txt:" in l]), 0)
+    check(f"judgment = {value}: every key eaten, text committed", eaten and total != "", True)
+
+write_config("judgment = foo\n")
+mark = len(log_lines())
+fresh_focus()
+eaten = key("a")
+lines = new_lines(mark)
+for line in lines:
+    print(f"     log: {line}")
+check("judgment = foo: one line", len([l for l in lines if "config.txt:1:" in l and '"judgment"' in l]), 1)
+check("judgment = foo: no other warning", len([l for l in lines if "config.txt:" in l]), 1)
+check("judgment = foo: back to the default", [l.startswith(DEFAULT_LINE + LOG_DEFAULTS) for l in config_lines(lines)], [True])
+check("judgment = foo: the key eaten", eaten, True)
+flush_with_return()
+
+write_config("judgment = marginal\nthreshold_nats = 2.5\nhold = 2\n")
+mark = len(log_lines())
+first, eaten, total = run_long()
+lines = new_lines(mark)
+check("judgment = marginal with threshold_nats and hold: no warning",
+      len([l for l in lines if "config.txt:" in l]), 0)
+check("judgment = marginal with threshold_nats and hold: both read",
+      [l.startswith("fluentim: config: judgment = marginal, threshold_nats = 2.5, strong_nats = 3.0, hold = 2,")
+       for l in config_lines(lines)], [True])
+check("judgment = marginal with threshold_nats and hold: every key eaten, text committed", eaten and total != "", True)
 write_config("")
 flush_with_return()
 

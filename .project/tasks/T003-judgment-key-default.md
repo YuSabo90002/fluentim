@@ -3,9 +3,9 @@ id: T003
 title: config.txt に judgment = margin | marginal を足して較正した ρ_d を IME に入れ、D-Bus ハーネスで両方を確かめ、記録した結果だけで既定を決め（verdict: pass のときだけ marginal を既定にし、そうでなければ margin のまま）、測った結果と既定の判断を docs に残し、古い文書 2 件を直す
 wave: 3
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: 70be5873acee004782b0a54463532211316667d5
 worktree: null
 task_branch: null
 files:
@@ -115,3 +115,51 @@ Heavy: yes
 - 2026-12-18 — orchestrator: Owner ruling for the Path B quiet-host question, asked before dispatch with the T002 numbers (test: marginal chosen wrong-commit 2.60 %, hold 85.24 %, implicit flushes 732; margin 1.0 2.79 %, 52.73 %, 2579; `better: margin`), the selected option verbatim: "測らず margin を既定のまま (推奨) — 曲線の比べ（better: margin）と保留率 85 % から、marginal を既定にすると自動の確定が大きく減ります。測定（約 10〜15 分、静かな機械）を省き、「測らなかった」と記録して margin を既定に残します。judgment = marginal は設定で選べます。" Orchestrator answer: take path B-declined — `DEFAULT_JUDGMENT = Judgment::Margin`, no latency run, no `eval/calibration/m010-ime-marginal.txt` or `m010-default-check.txt`; record it in `docs/m010-marginal.md` as not measured with the owner's words (T003 Approach Path B, INTENT.md SC5, E13, N5).
 - 2026-12-18 — build_T003: BLOCKED at preflight (plan defect, no product path changed). Path B-declined is accepted as instructed, but completion needs an undeclared file. Approach and AC2 require `Settings::default().input.rule.rho == MARGINAL_RHO` under either default; `crates/eval/src/cli.rs:281-282` makes `Options::default().rho` follow it (`ime_judgment()`). T001's `crates/eval/tests/marginal_cli.rs` pins the old value in three asserts: line 32 `(Judgment::Margin, [1.0; 4], false)` for `Settings::default().input.rule`, line 57 `o.rho == [1.0; 4]` for `--judgment marginal` without `--rho`, line 63 `Options::default().input_config()` rho `[1.0; 4]`. T001's Verify (`--test marginal_cli`) is a regression Verify for this task (shared `crates/fcitx5/src/config.rs`) and would fail; AC5 ("every eval ... test that pins the default passes") also needs it. `crates/eval/tests/marginal_cli.rs` is not in this task's `files`. Fix: add `crates/eval/tests/marginal_cli.rs` to T003 `files` (change only those three asserts to `fluentim_fcitx5::config::MARGINAL_RHO`; the Margin judgment, `marginal_with_gap` and the canonical args stay pinned). No other undeclared site found (grep of `[1.0; 4]`, `RuleConfig::default().rho`, `ime_judgment` over crates/; `crates/rule/tests/marginal.rs:69` and `crates/input/tests/marginal.rs:134` pin `RuleConfig::default()`, which T003 does not change; `--calibrate` resets rho to `RuleConfig::default().rho` at cli.rs:567, so T002's calibration rerun is unaffected).
 - 2026-12-18 — orchestrator: Orchestrator answer: add `crates/eval/tests/marginal_cli.rs` to `files` and change only its three default-rho asserts (lines 32, 57, 63) from `[1.0; 4]` to `fluentim_fcitx5::config::MARGINAL_RHO`; AC2 pins `Settings::default().input.rule.rho == MARGINAL_RHO` and AC5 requires every eval test pinning the default to pass (T003 Acceptance criteria; T001 Interface contract: eval defaults follow `Settings::default()`). Plan defect repaired: `files` gained `crates/eval/tests/marginal_cli.rs` (T001 is done; no concurrent overlap). Bookkeeping reset to pending and checkpointed so the repaired contract is at the new task base; then T003 is redispatched (question redispatch).
+- 2026-12-18 — build_T003: path B-declined (Path A ruled out: test `marginal chosen` wrong-commit 2.60 % is not higher than `eval/baseline/m008-mitsume.txt` 2.79 %; owner declined the quiet-host latency run). `DEFAULT_JUDGMENT = Judgment::Margin`; no latency run, no eval run; `eval/calibration/m010-ime-marginal.txt` and `m010-default-check.txt` not created. Implementation: `crates/fcitx5/src/config.rs` — `judgment` first in `KEYS` (16 keys), values `margin|marginal` (invalid → one warning + default via the existing reset path), `pub const MARGINAL_RHO` = the `chosen:` rho of `eval/calibration/m010-marginal-params.txt`, `pub const DEFAULT_JUDGMENT`, `Settings::default().input.rule` = `{judgment: DEFAULT_JUDGMENT, rho: MARGINAL_RHO, marginal_with_gap: false}`, module docs; `crates/fcitx5/src/lib.rs` re-exports both. `crates/eval/tests/marginal_cli.rs` lines 32/57/63 assert `fluentim_fcitx5::config::MARGINAL_RHO` (per orchestrator answer). `crates/fcitx5/tests/config_txt.rs`: `DEFAULT_SUMMARY` gains `judgment = margin, `; ALL_SET sets `judgment = marginal` (appended-line number 11→12); key-order test 16 keys; Mitsume-default summary prefix; invalid-value cases for `judgment`; new tests `sc4_default_judgment_and_rho`, `sc4_judgment_selects_either_value`, `e11_missing_or_invalid_judgment_gives_the_default`, `e10_threshold_and_hold_load_under_both_judgments`, `marginal_rho_is_the_calibration_choice` (reads the params file via CARGO_MANIFEST_DIR), `default_judgment_follows_the_recorded_default_check`. `crates/fcitx5/tests/dbus_harness.py`: `DEFAULT_LINE` gains only the leading `judgment = margin, `; new scene (33): `judgment = marginal` / `judgment = margin` (summary first field, no warning, every key eaten, text committed), `judgment = foo` (one warning, default line), `judgment = marginal` + `threshold_nats = 2.5` + `hold = 2` (no warning, both read). The hold scenes are unchanged (default stays margin). Docs: new `docs/m010-marginal.md` (calibration commands, `chosen:` line and dev points, test `margin 1.0`/`marginal chosen`/ablation/`marginal source:`/`marginal unmatched:`/`better:` lines verbatim, path B-declined with the owner's words verbatim, "not measured", `default judgment: margin`, 「margin の判断を既定のままにします」); README key list + judgment sentence; `docs/walkthrough.md` key table row + summary line; DOCS-AUDIT #6 `docs/m006-mitsume.md` private path replaced by a statement that the source is the owner's private note; #7 `docs/m008-mitsume.md` sentence marked as the T001-time result, own-x86_64 compare refused (exit 1) since M008 T011 (compare.rs). Untouched: eval mock tests and worker/log_gate/log_recorder (default judgment unchanged), every `eval/baseline/` file. New file (`git add -N`): `docs/m010-marginal.md`.
+- 2026-12-18 — build_T003: targeted checks only (full Verify not run per owner ruling; no nix build, no D-Bus harness run): `cargo test --locked -p fluentim-fcitx5 --test config_txt --test worker --test log_gate --test log_recorder` pass (30/8/14/10); `cargo test --locked -p fluentim-eval --test marginal_cli --test hold_sweep --test slices --test golden --test mitsume_judge --test replay --test report_determinism --test cutoff_marginal` pass; `dbus_harness.py` parses (ast); the Verify's grep clauses on docs/README/walkthrough/harness pass; `CHECK_PRIVACY_SCOPE=generated scripts/check-privacy.sh` all ok. Not run here: the D-Bus harness (new scene 33 is unexercised until the isolated Verify), the file-only `--default-check` cmp.
+- 2026-12-17 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  (process:1424708): GLib-GIRepository-WARNING **: 04:10:46.304: Failed to load shared library '/nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0' referenced by the typelib: /nix/store/pagq7gjgxqbi09g0091x2cxwq2kwxyx8-glibc-2.42-103/lib/libc.so.6: version `GLIBC_2.43' not found (required by /nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0)
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・crates/engine/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: crates/paths/src にファイルやディレクトリを作る・書く・権限を変える API はない
+  check-privacy: ok code: crates/paths/src で環境変数を読むのは XDG_CONFIG_HOME・XDG_DATA_HOME・HOME だけ
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: すべて ok
+  ```
+- 2026-12-17 — orchestrator regression Verify of T001 (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 100/100
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・crates/engine/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: crates/paths/src にファイルやディレクトリを作る・書く・権限を変える API はない
+  check-privacy: ok code: crates/paths/src で環境変数を読むのは XDG_CONFIG_HOME・XDG_DATA_HOME・HOME だけ
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: すべて ok
+  ```

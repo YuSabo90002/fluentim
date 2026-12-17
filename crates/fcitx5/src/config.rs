@@ -18,6 +18,15 @@
 //! dev sweep's choice), all hold conditions on, `punct = attach` and
 //! `comma = attach`.
 //!
+//! `judgment` (the first key) selects the cut-off judgment: `margin` (the gap
+//! against `threshold_nats` plus the fixed `hold`) or `marginal` (the
+//! per-segment marginal statistic against the calibrated per-depth threshold
+//! [`MARGINAL_RHO`], without the fixed `hold`; M010). The default is
+//! [`DEFAULT_JUDGMENT`]. Under either judgment `threshold_nats` and `hold`
+//! parse as before (under `marginal` they are accepted and unused, with no
+//! warning), and [`Settings::default`] always carries `rho = MARGINAL_RHO`, so
+//! `judgment = marginal` uses the calibrated thresholds.
+//!
 //! The embedded Mitsume engine with mitsume-v1-nano is the only converter
 //! (M008 T012). The keys `converter` and the zenz model key of earlier
 //! versions ([`REMOVED_KEYS`]) are ignored with one warning each naming the key; they
@@ -46,6 +55,18 @@ pub const DEFAULT_HOLD: usize = 3;
 /// The `threshold_nats` in effect when `config.txt` does not set it: the `chosen:` threshold of the committed dev
 /// sweep `eval/baseline/m008-mitsume-dev-sweep.txt` (M008 T008, INTENT E9).
 pub const MITSUME_THRESHOLD_NATS: f64 = 1.0;
+
+/// The marginal judgment's raw-statistic thresholds per right-context depth
+/// (buckets 0, 1, 2, ≥3): the `rho` of the `chosen:` line of the committed
+/// calibration `eval/calibration/m010-marginal-params.txt` (M010 T002, INTENT
+/// SC3, E9).
+pub const MARGINAL_RHO: [f64; 4] = [0.9821035861968994, 0.9744698405265808, 0.9727813601493835, 0.9538576602935791];
+
+/// The cut-off judgment in effect when `config.txt` has no `judgment` line.
+/// The margin judgment: the owner declined the latency run the marginal
+/// judgment needed for `--default-check` (M010 T003, path B-declined; see
+/// `docs/m010-marginal.md`), so it stays default (INTENT SC2, SC5, E13, N5).
+pub const DEFAULT_JUDGMENT: Judgment = Judgment::Margin;
 
 /// The `strong_nats` in effect when `config.txt` does not set it: the gap of the last segment's Mitsume candidates (its
 /// reading converted alone) at or below which the homophone condition holds
@@ -91,6 +112,7 @@ impl Converter {
 
 /// The keys of `config.txt`, in the order of the summary line.
 pub const KEYS: &[&str] = &[
+    "judgment",
     "threshold_nats",
     "strong_nats",
     "hold",
@@ -222,9 +244,11 @@ impl Default for Settings {
                     // Not a key of config.txt; the value the rule has always used.
                     right_context: 3,
                     conditions: Conditions { homophones: true, reselected: true, disagreement: true, unknown_word: true },
-                    // Not keys of config.txt yet (T003): the margin judgment.
-                    judgment: Judgment::Margin,
-                    rho: RuleConfig::default().rho,
+                    judgment: DEFAULT_JUDGMENT,
+                    // Always the calibrated thresholds, so that
+                    // `judgment = marginal` uses them; not a key.
+                    rho: MARGINAL_RHO,
+                    // Not a key of config.txt.
                     marginal_with_gap: false,
                 },
                 punct: Punct::Attach,
@@ -243,6 +267,7 @@ impl Settings {
         let r = &self.input.rule;
         let b = |v: bool| if v { "true" } else { "false" }.to_string();
         Some(match key {
+            "judgment" => judgment_label(r.judgment).to_string(),
             "threshold_nats" => format!("{:?}", r.threshold_nats),
             "strong_nats" => format!("{:?}", r.strong_nats),
             "hold" => r.hold.to_string(),
@@ -272,7 +297,7 @@ impl Settings {
         })
     }
 
-    /// One line of every key and its value in effect: `threshold_nats = 3.0, …`.
+    /// One line of every key and its value in effect: `judgment = margin, threshold_nats = 1.0, …`.
     pub fn summary(&self) -> String {
         KEYS.iter()
             .map(|k| format!("{k} = {}", self.value(k).unwrap_or_default()))
@@ -295,6 +320,7 @@ impl Settings {
             _ => Err(format!("true か false でなければなりません（{v:?}）")),
         };
         match key {
+            "judgment" => r.judgment = parse_judgment(value)?,
             "threshold_nats" => r.threshold_nats = nats(value)?,
             "strong_nats" => r.strong_nats = nats(value)?,
             "hold" => {
@@ -328,6 +354,7 @@ impl Settings {
         let d = Settings::default();
         let r = &mut self.input.rule;
         match key {
+            "judgment" => r.judgment = d.input.rule.judgment,
             "threshold_nats" => r.threshold_nats = d.input.rule.threshold_nats,
             "strong_nats" => r.strong_nats = d.input.rule.strong_nats,
             "hold" => r.hold = d.input.rule.hold,
@@ -345,6 +372,23 @@ impl Settings {
             "log_exclude" => self.log.exclude = d.log.exclude,
             _ => {}
         }
+    }
+}
+
+/// The `judgment` value of `j`: `margin` or `marginal`.
+fn judgment_label(j: Judgment) -> &'static str {
+    match j {
+        Judgment::Margin => "margin",
+        Judgment::Marginal => "marginal",
+    }
+}
+
+/// The `judgment` key: `margin` or `marginal`.
+fn parse_judgment(v: &str) -> Result<Judgment, String> {
+    match v {
+        "margin" => Ok(Judgment::Margin),
+        "marginal" => Ok(Judgment::Marginal),
+        _ => Err(format!("margin か marginal でなければなりません（{v:?}）")),
     }
 }
 

@@ -29,7 +29,7 @@ const DEFAULT_ARGS: &str =
 #[test]
 fn defaults_follow_the_ime_settings() {
     let r = fluentim_fcitx5::Settings::default().input.rule;
-    assert_eq!((r.judgment, r.rho, r.marginal_with_gap), (Judgment::Margin, [1.0; 4], false));
+    assert_eq!((r.judgment, r.rho, r.marginal_with_gap), (Judgment::Margin, fluentim_fcitx5::config::MARGINAL_RHO, false));
     let o = Options::default();
     assert_eq!((o.judgment, o.rho), (r.judgment, r.rho));
     assert_eq!(cli::ime_judgment(), (r.judgment, r.rho));
@@ -54,13 +54,13 @@ fn flags_parse() {
     assert_eq!((o.judgment, o.rho), (Judgment::Marginal, [1.5, 1.0, 0.25, 0.125]));
     // Without --rho the default thresholds.
     let o = parse(&["--judgment", "marginal"]).unwrap();
-    assert_eq!(o.rho, [1.0; 4]);
+    assert_eq!(o.rho, fluentim_fcitx5::config::MARGINAL_RHO);
     assert_eq!(parse(&["--judgment", "margin"]).unwrap().judgment, Judgment::Margin);
     let cfg = parse(&["--judgment", "marginal", "--rho", "0.9,0.8,0.5,0"]).unwrap().input_config();
     assert_eq!((cfg.rule.judgment, cfg.rule.rho), (Judgment::Marginal, [0.9, 0.8, 0.5, 0.0]));
     assert!(!cfg.rule.marginal_with_gap);
     let cfg = Options::default().input_config();
-    assert_eq!((cfg.rule.judgment, cfg.rule.rho), (Judgment::Margin, [1.0; 4]));
+    assert_eq!((cfg.rule.judgment, cfg.rule.rho), (Judgment::Margin, fluentim_fcitx5::config::MARGINAL_RHO));
     assert!(cli::USAGE.contains("[--judgment margin|marginal] [--rho <r0>,<r1>,<r2>,<r3>]"));
 }
 
