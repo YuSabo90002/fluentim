@@ -27,7 +27,8 @@ unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 ## オプション
 
 ```text
-fluentim-eval [--engine mitsume] [--adapter ime] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--mitsume-assets <dir>] [--curves] [--slices] [--ablation] [--compare <file>]
+fluentim-eval [--engine mitsume] [--adapter ime] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--threshold-nats <x>] [--strong-nats <y>] [--judgment margin|marginal] [--rho <r0>,<r1>,<r2>,<r3>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--mitsume-assets <dir>] [--curves] [--calibration <params file>] [--slices] [--ablation] [--compare <file>]
+fluentim-eval --calibrate [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>]
 fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>]
 fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>]
 fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>]
@@ -49,8 +50,12 @@ fluentim-eval --default-check <previous default report> --baseline <recorded bas
 | `--typing-split` | `test` | 打鍵の再生に使う UD GSD の分割。`dev` は除外しない dev の文を再生する（`corpus: ud-gsd dev, lines: <n>`）。AJIMEE と Mozc は変わらない。`dev` は `--subset full` とだけ使える（ほかは使い方の誤り、終了状態 2）。閾値を選び直すためのもの（下の「int8 化と再較正」） |
 | `--data` | ビルド時に埋めた `eval-data` のストアパス | 評価データのディレクトリ |
 | `--mitsume-assets <dir>` | ビルド時に埋めた `.#mitsume-v1-nano` のストアパス（`fluentim_eval::mitsume::default_bundle_dir()`）。`--adapter ime` のときはビルド時に埋めた `.#fluentim` の `share/fluentim/mitsume-v1-nano`（`FLUENTIM_EVAL_MITSUME_IME_DIR`、`fluentim_eval::mitsume::default_ime_bundle_dir()`。`english.dat` を含む、IME に入る束） | `--engine mitsume` の束（`config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors`）のディレクトリ。`args:` には入らない |
-| `--adapter ime` | `--engine` なしでは `ime`（既定）。`--engine mitsume` を付けて `--adapter` を付けないときは M006 の判定 | 値は `ime` だけ。IME の Mitsume の判定 `fluentim_mitsume::ImeJudge`（固定区間・SCOWL で英語と決めた綴り・長さの上限・最後の文節の同音の差、M008 T005）で品質の回・`--slices`・`--ablation`・遅延の回を判定する。束は IME に入る束（上の `--mitsume-assets`）。`--engine mitsume` を付けて `--adapter` を付けないときは M006 の判定 `MitsumeJudge`（`english.dat` のない `.#mitsume-v1-nano`、同音の差はいつも無限大）で、それまでの報告をそのまま再現する（その `args:` には `--adapter` が入らない）。`--adapter ime` のときは `--strong-nats` が使え、閾値の既定は `fluentim_fcitx5::MITSUME_THRESHOLD_NATS`・`fluentim_fcitx5::MITSUME_STRONG_NATS`、`args:` は `--engine mitsume --adapter ime --subset <s> --seed <n> --threads <t> --latency-passes <l> --threshold-nats <x> --strong-nats <y>`（2 つの閾値をいつも書く）で始まる。`--curves` とは使えない（使い方の誤り、終了状態 2）。`== typing ==` は `length-bound holds:` の行で終わり、`== mitsume ==` に `adapter: ime` と `english.dat:` の SHA-256 が出る（下の「mitsume」）。遅延の回は回ごとに新しく開いた `ImeJudge`（`--threads` のスレッド）で測る |
-| `--curves` | なし | 値をとらないフラグ。品質の節の後に `== curves ==` の節（切りはなしの確信度の risk-coverage 曲線）を足す（下の「M006 の切りはなしの確信度の曲線」）。M006 の判定だけ（`--adapter ime` とは使えない）。`--typing-split dev` とも使える。`args:` の最後に ` --curves` が付く。ほかの節は付けないときとバイト単位で同じ |
+| `--adapter ime` | `--engine` なしでは `ime`（既定）。`--engine mitsume` を付けて `--adapter` を付けないときは M006 の判定 | 値は `ime` だけ。IME の Mitsume の判定 `fluentim_mitsume::ImeJudge`（固定区間・SCOWL で英語と決めた綴り・長さの上限・最後の文節の同音の差、M008 T005）で品質の回・`--slices`・`--ablation`・遅延の回を判定する。束は IME に入る束（上の `--mitsume-assets`）。`--engine mitsume` を付けて `--adapter` を付けないときは M006 の判定 `MitsumeJudge`（`english.dat` のない `.#mitsume-v1-nano`、同音の差はいつも無限大）で、それまでの報告をそのまま再現する（その `args:` には `--adapter` が入らない）。`--adapter ime` のときは `--strong-nats` が使え、閾値の既定は `fluentim_fcitx5::MITSUME_THRESHOLD_NATS`・`fluentim_fcitx5::MITSUME_STRONG_NATS`、`args:` は `--engine mitsume --adapter ime --subset <s> --seed <n> --threads <t> --latency-passes <l> --threshold-nats <x> --strong-nats <y>`（2 つの閾値をいつも書く）で始まる。`--curves` は `--calibration <params file>` がないと使い方の誤り（終了状態 2。下の「M010 の周辺確率の判断」）。`== typing ==` は `length-bound holds:` の行で終わり、`== mitsume ==` に `adapter: ime` と `english.dat:` の SHA-256 が出る（下の「mitsume」）。遅延の回は回ごとに新しく開いた `ImeJudge`（`--threads` のスレッド）で測る |
+| `--curves` | なし | 値をとらないフラグ。品質の節の後に `== curves ==` の節（切りはなしの確信度の risk-coverage 曲線）を足す。M006 の判定では下の「M006 の切りはなしの確信度の曲線」。`--adapter ime`（既定）では `--calibration <params file>` が要り、`== curves ==` は M010 の 3 つの判断の曲線になる（下の「M010 の周辺確率の判断」）。`--typing-split dev` とも使える。`args:` の最後に ` --curves` が付く。ほかの節は付けないときとバイト単位で同じ |
+| `--calibration <params file>` | なし | `--curves` と `--adapter ime` と一緒にだけ使う（`--curves` なし、または M006 の判定と使うと使い方の誤り、終了状態 2）。較正のパラメータのファイル（`--calibrate` の標準出力）。その当てはめと `chosen:` の行を読む。`args:` では ` --curves` の後に ` --calibration <file>`（ファイルは書いたとおり）が付く |
+| `--judgment margin\|marginal` | IME の既定（`fluentim_fcitx5::Settings::default()` の `judgment`） | 打鍵の再生と遅延の回の切りはなしの判断。`margin` は今の差（gap）の決まり、`marginal` は深さごとの ρ_d の周辺確率の判断（下の「M010 の周辺確率の判断」）。`marginal` は `--adapter ime` とだけ使える（M006 の判定と使うと使い方の誤り、終了状態 2）。`marginal` のときだけ `args:` の `--strong-nats`・`--quality-threads` の後、`--hold`・`--typing-split` の前に ` --judgment marginal --rho <r0>,<r1>,<r2>,<r3>`（それぞれ Rust の `{:?}`）が付く。`args:` に `--judgment` がない報告は `margin` で記録したもの（`cli::RECORDED_JUDGMENT`）で、`--compare` は `margin` で再実行する |
+| `--rho <r0>,<r1>,<r2>,<r3>` | IME の既定（`Settings::default()` の `rho`） | `--judgment marginal` の右の文脈の深さ 0・1・2・3 以上の閾値。有限で 0 以上の 4 つの数をカンマで分ける。1.0 より大きい値は「その深さでは確定しない」。`--judgment marginal` なしで使うと使い方の誤り（終了状態 2） |
+| `--calibrate` | なし | 値をとらないフラグ。報告の代わりに、較正のパラメータのファイルを標準出力に出す（下の「M010 の周辺確率の判断」）。`--adapter ime`・`--subset full`・margin の判断で回る。`--typing-split`・`--curves`・`--calibration`・`--compare`・`--sweep`・`--reference`・`--slices`・`--ablation`・`--judgment`・`--rho`・`full` 以外の `--subset`・0 以外の `--latency-passes`・M006 の判定は使い方の誤り（終了状態 2。`--latency-passes` の既定はこのとき 0）。終了状態は 0、実行時の誤りは 1 |
 | `--slices` | なし | 値をとらないフラグ。どちらの判定でも。品質の節の後に `== slices ==` の節（文脈つきの項目の完全一致と、文字の種類ごとの項目の切り出し。下の「M008 の評価の追加」）を足す。`args:` の `--curves` の位置の後に ` --slices` が付く。付けないときの報告は前と同じ |
 | `--ablation` | なし | 値をとらないフラグ。どちらの判定でも。`== ablation ==` の節（保留の条件を 1 つずつ外した打鍵の再生。下の「M008 の評価の追加」）を足す。`args:` の最後（`--slices` の後）に ` --ablation` が付く。付けないときの報告は前と同じ |
 | `--sweep`・`--reference <file>` | なし | 2 つ一緒に使う（片方だけは使い方の誤り、終了状態 2）。報告の代わりに、dev の分割で `threshold_nats` × `strong_nats` の格子を探す（下の「M008 の評価の追加」）。`--typing-split dev` がないと使い方の誤り（終了状態 2。テストの分割では閾値を選ばない）。`--compare`・`--curves`・`--slices`・`--ablation` と 0 以外の `--latency-passes` は使い方の誤り（終了状態 2。`--latency-passes` の既定はこのとき 0）。選べた点があれば終了状態 0、`chosen: none` と実行時の誤り（参照の報告の誤りも）は 1 |
@@ -89,9 +94,9 @@ UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`dat
 | `commit: <rev>` | ビルド時に埋めた flake の rev（`self.rev`、なければ `self.dirtyRev`、なければ `unknown`） |
 | `machine: <CPU>` | `/proc/cpuinfo` の最初の `model name` |
 | `isa: x86_64` | コンパイルの対象の ISA。今は x86_64 だけ |
-| `feature path: <経路>` | 読み込んだランタイムが選んだ経路（`Kernel::label()`）: `avx2`（AVX2 があり `--kernel auto`）、`scalar`（`--kernel scalar`、または SIMD の経路がないとき）。旧採点器で記録した報告では、旧採点器が使った行列計算の経路（`avx2+fma` か `generic`） |
+| `feature path: <経路>` | 新しい報告（`runtime: mitsume`）では、ggml の CPU の機能を `+` でつないだもの（`mitsume::cpu_features()`、例 `avx+avx2+f16c+fma`）。zenz の読むだけの記録（`runtime: own`）では、そのとき読み込んだ自前のランタイムの選んだ経路（`Kernel::label()` の値で、`avx2` か `scalar`）という意味で、その意味はこの記録の中だけのもの。旧採点器で記録した報告では、旧採点器が使った行列計算の経路（`avx2+fma` か `generic`） |
 | `emulation: none` | 環境変数 `FLUENTIM_EVAL_EMULATION`（ないときは `none`）。M006 でエミュレーションの実行を外したので、今はいつも `none`。header は比べないので、行は残しています |
-| `runtime: own` | 採点に使ったもの。`emulation:` のすぐ後で、今はいつも `own`。`runtime:` の行に旧採点器の名前がある報告と、この行がない報告（M004 の基準）は、M005 で消した旧採点器で記録したもの |
+| `runtime: <名前>` | 採点に使ったもの。`emulation:` のすぐ後。新しい報告は `runtime: mitsume` と書く。`runtime: own` は zenz の読むだけの記録（M008 の T011 で消した、自前のランタイムの zenz の報告）であることを表す。`runtime:` の行に旧採点器の名前がある報告と、この行がない報告（M004 の基準）は、M005 で消した旧採点器で記録したもの |
 | `model: zenz-v3.1-xsmall` または `model: zenz-v3.1-small (uncalibrated)` | |
 | `seed: <u64>`・`subset: <名前>` | |
 | `runtime: mitsume`・`model: mitsume-v1-nano` | `--engine mitsume` の報告。`feature path:` はそのときの ggml の CPU の機能を `+` でつないだもの（例 `avx+avx2+f16c+fma`）。`model:` の後に `mitsume engine: <40 桁の 16 進>`（mitsume-engine のコミット）、`mitsume model revision: <40 桁の 16 進>`（重みのリビジョン）、`mitsume backend: <エンジンの backend() の文字列>` が続き、そのあと `seed:`・`subset:`・`args:` |
@@ -150,7 +155,7 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 - `score-dump hash: <16 桁の小文字の 16 進>`: 記録をすべて、呼んだ順に、次のバイト列にして、64 ビットの FNV-1a（offset basis `0xcbf29ce484222325`、prime `0x100000001b3`）をとったもの。1 件ごとに、族の 1 バイト（`Context` は 0、`Homophone` は 1）、プロンプトの UTF-8 のバイト数（u32 リトルエンディアン）とそのバイト、候補の数（u32 LE）、候補ごとに UTF-8 のバイト数（u32 LE）とそのバイト、そして `Scores` なら点数ごとの `f32::to_bits()`（u32 LE）、`TooLong` なら u32 の `0xFFFFFFFF` と `tokens`（u32 LE）。丸めた文字ではなく点数のビットそのものをとるので、どれか 1 つの点数の 1 ビットが変わってもハッシュは変わります。
 - `cold-prefill hash: <16 桁の小文字の 16 進>`: 同じ記録を同じ順に、別に読み込んだ自前の `Runtime`（同じ `--threads`・`--kernel`）で、呼び出しのたびに `clear_cache()` してから採点し直し（キャッシュなしの冷たい前処理）、その結果で同じように作ったハッシュ。`score-dump hash` と同じなら、打鍵の再生のように前の打鍵の接頭辞のキャッシュを使った採点（温かい）と、キャッシュなしの採点（冷たい）が同じビットを返したことになります。
 
-ランタイムは、スレッドの数・`--kernel`・キャッシュの状態によらず同じ点数のビットを返すように作ってあります（`crates/runtime/src/lib.rs`）。そのため、同じモデル・同じ部分集合・同じ種なら、`score-dump hash` は 2 回の実行でも、`--kernel scalar` と `auto` でも、`--threads 1` と `8` でも同じで、`cold-prefill hash` とも同じです（M005 では別の ISA をエミュレーションで動かしても同じでした。その対象は M006 で外しました）。点数のビットは `crates/eval/tests/golden_bits.rs` が、決まったプロンプトの組をスカラーと SIMD の経路、1 と 8 スレッドで採点して確かめていました（そのテストと `== golden ==` を出すコードは、zenz の経路と一緒に M008 の T011 で消しました）。
+自前のランタイムは、スレッドの数・`--kernel`・キャッシュの状態によらず同じ点数のビットを返すように作ってありました（`crates/runtime/src/lib.rs`。`crates/runtime` は M008 で消しました）。そのため、同じモデル・同じ部分集合・同じ種なら、`score-dump hash` は 2 回の実行でも、`--kernel scalar` と `auto` でも、`--threads 1` と `8` でも同じで、`cold-prefill hash` とも同じでした（M005 では別の ISA をエミュレーションで動かしても同じでした。その対象は M006 で外しました）。点数のビットは `crates/eval/tests/golden_bits.rs` が、決まったプロンプトの組をスカラーと SIMD の経路、1 と 8 スレッドで採点して確かめていました（そのテストと `== golden ==` を出すコードは、zenz の経路と一緒に M008 の T011 で消しました）。
 
 ### mitsume
 
@@ -799,6 +804,59 @@ unshare -rn "$ev/bin/fluentim-eval" $(sed -n '1s/^command: fluentim-eval //p' ev
 ```
 
 ほかの M006 の Mitsume の報告（`mitsume-v1-nano-*.txt`）と、`--slices` のない M008 の Mitsume の報告（`m008-mitsume-dev-ablation.txt` など）も、記録した `args:` で `--compare` が実行し直します。
+
+## M010 の周辺確率の判断（`--judgment`・`--rho`・`--calibrate`・`--curves --calibration`）
+
+M010 で、切りはなしの判断を 2 つから選べるようにしました（INTENT SC1・SC3）。どちらも IME と打鍵の再生で同じ規則（`fluentim_rule`、`InputMachine::apply_judgment`）を通ります。
+
+- `margin`（今の既定）: 文節の 1 位と 2 位の候補の差が `threshold_nats` 以上で、右に `hold` 個の文節があれば先頭から確定する。
+- `marginal`: 文節ごとの周辺確率（Mitsume の `fused_marginals` の、始まり・終わり・表記が同じ枝の値。ないときは `attn_marginal` に戻し、その数を数える。合う枝がない文節は 0 で、unmatched として数える）が、右の文脈の深さ d（`right_counts(n, Counting::Eng)`、今打っている一番右の文節は数えない）の閾値 `rho[min(d, 3)]` 以上なら条件を満たし、先頭から続けて満たした文節を `hold` なしに確定する。最後の文節は暗黙には確定しない。同音の保留・英語の綴りの保留・決まった区間はどちらの判断でも同じに効く。
+
+`--judgment marginal --rho <r0>,<r1>,<r2>,<r3>` で `marginal` の判断を再生し、`== mitsume ==` の `result hash:` の後に `marginal source: fused <f>/<c>, attn fallback <a>/<c>` と `marginal unmatched: <u>/<s>` の 2 行が付きます。`margin` の報告は M008 とバイト単位で同じです（周辺確率は `result hash` に入れません。INTENT E4）。
+
+### 較正（`--calibrate`、INTENT SC3・E6・E7・E8・E9・N1・N3）
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --calibrate > eval/calibration/m010-marginal-params.txt
+# 再現の確かめ: ファイルの 1 行目の引数で動かし直すと、バイト単位で同じになる
+unshare -rn "$ev/bin/fluentim-eval" $(sed -n '1s/^command: fluentim-eval //p' eval/calibration/m010-marginal-params.txt) | cmp - eval/calibration/m010-marginal-params.txt
+```
+
+標準出力がそのままパラメータのファイル `eval/calibration/m010-marginal-params.txt` です。どの行にもコミット・機械・時刻・データのパスは入らないので、別のコミットで動かし直しても同じバイトになります。`--adapter ime` の Mitsume を `--quality-threads`（既定 1）で 1 つだけ開き、決まった順（train の標本、次に dev を 1 行ずつ、設定は決まった順）に変換します（`fused_marginals` の最後の桁は変換の履歴で変わることがあるため。M010 T001）。
+
+1. `command: fluentim-eval <引数> --calibrate`: 決まった順の引数（`args:` と同じ形、`--latency-passes 0`、margin の判断）。
+2. `== selection ==`（E8）: UD GSD の train のうち打てる行（コーパスの順、打鍵が往復できる行。約 3972 行）から、`--seed`（既定 `20261211`）と専用の salt `0x43414c545241494e` の xor を種にした `subset::seeded_sample` で 1000 行を選ぶ。種、打てる行の数、選んだ 1000 行の sent_id を標本の順（コーパスの順）に `line: <sent_id>` で出す。
+3. `== labels ==`: 標本を IME の既定の `InputConfig`（margin、`threshold_nats 1.0`、`strong_nats 3.0`、`hold 3`）で、`replay::replay_keys` と同じ `InputMachine` の道で再生する。反映した判定のうち長さの上限に当たらないものごとに、`attach_punct` を機械と同じにかけた後の文節 i（最後の文節を除く）で、それより前（確定済みの文字列、先頭の句読点、文節 0..i の表記）が正解の接頭辞（`typing::fold` で比べる）であるものを 1 つの標本とする。標本は（`right_counts(n, Counting::Eng)[i]` の深さの区分 0・1・2・3 以上、その文節の周辺確率、正しい = 文節 i までの文字列がまだ正解の接頭辞）。判定の数、`marginal source:`・`marginal unmatched:`、区分ごとの標本と正しい数を出す。
+4. `== fit ==`（E7）: 区分ごとに、周辺確率から P(正しい) への単調非減少の当てはめ（pool-adjacent-violators。同じ値は 1 つにまとめ、比べは整数で正確に）。段ごとに `bucket <d> step <i>: statistic <lo> to <hi>, count <n>, correct <k>, fitted <k/n>`（値の範囲は Rust の `{:?}` で正確に、率は小数 6 桁）。
+5. `== reliability ==`: 区分ごとに幅 0.1 の 10 個の区間で、数・周辺確率の平均・観測した率・当てはめた率（小数 4 桁）。これが較正の曲線です。
+6. `== dev ==`（E9・N1）: `calibrate::LEVEL_GRID` の水準 q（昇順、(0, 1] の 20 個）ごとに、ρ_d(q) = 区分 d の当てはめが q に届く一番小さい train の周辺確率（届かないときは 2.0、その深さでは確定しない）。dev の分割全体を水準ごとに `marginal` で 1 回ずつ、margin の既定（参照）で 1 回、推論を使い回して再生し（`cutoff::replay_configs`）、`level <q> rho <r0>,<r1>,<r2>,<r3>: wrong-commit rate …, qualifies: yes|no`、`margin reference (…): …`、`rule:` の行、最後に `chosen:` の行を出す。
+
+選び方（`rule:` の行）: `rule: among levels whose dev wrong-commit rate <= the margin judgment's dev wrong-commit rate, the lowest dev hold rate; ties: the higher level; when no level qualifies: the lowest dev wrong-commit rate, ties: the higher level`。率は出力した形（小数 2 桁、百分の一の単位）で比べ、許容の幅はありません（E5）。最後の行は `chosen: level <q> rho <r0>,<r1>,<r2>,<r3> dev wrong-commit rate <w>%, dev hold rate <h>% (<理由>)` で、4 つの `rho` は Rust の `{:?}` の f64（読み直すと同じ値）なので、そのまま `--rho` に使えます。どの水準も margin 以下にならないときは、理由がそのことを書き、誤確定の一番低い水準を名指しします。test の分割は較正では読みも出しもしません（N1）。
+
+### IME の曲線（`--curves --calibration <file>`、INTENT SC1・E1・E2・E3・C7・C11）
+
+```sh
+unshare -rn "$ev/bin/fluentim-eval" --latency-passes 0 --curves --calibration eval/calibration/m010-marginal-params.txt > eval/calibration/m010-marginal-curves.txt
+```
+
+`--adapter ime`（既定）の品質だけの報告（test の分割、margin の既定）に、品質の節の後、`== mitsume ==` の前に `== curves ==` を足します。`--calibration` のファイルの当てはめと `chosen:` の行を読みます（`chosen:` の `rho` が当てはめのその水準の ρ_d と違うと実行時の誤り）。どの点の行も `<名前>: wrong-commit rate <x>%, hold rate <y>%, keystrokes until flush mean <z>, implicit flushes <n>`（`== typing ==` と同じ数の形）です。
+
+- `margin <t>:`: IME の既定の `threshold_nats` だけを `cutoff::GAP_GRID` の値にしたもの（`hold 3`）。
+- `marginal <q>:`: `LEVEL_GRID` の水準ごとに、ファイルの当てはめから求めた ρ_d(q) と `fused_marginals` の周辺確率。
+- `attn <t>:`: 較正しない `attn_marginal`（`MarginalSource::Attn`）で、どの深さにも同じ `t` を使う（`cutoff::MARGINAL_GRID`）。
+- `marginal chosen (rho <r0>,<r1>,<r2>,<r3>):`: ファイルの `chosen:` の ρ_d。続けて ablation の 3 行 `marginal chosen + gap:`（`threshold_nats 1.0` の差の条件も重ねる）、`marginal chosen homophones off:`（同音の保留を外す）、`marginal chosen stable_k 2:`（今の `stable_k = 2` を重ねる、C11）。
+- `marginal source: fused <f>/<c>, attn fallback <a>/<c>` と `marginal unmatched: <u>/<s>`: fused の曲線の再生の変換で数えたもの（E2・E3）。
+- 最後に `better: <marginal|margin> (W(<H>%): marginal <a>%, margin <b>%, attn <c>%; ties go to margin)`。
+
+比べ方は M006 の決まり（`docs/m006-mitsume.md` の「比べ方の決まり」）と同じ W(H) です。W(H) = その曲線の点のうち保留率が H 以下の点の誤確定の率の最小（H 以下の点がなければ `none` で、その曲線は勝てない）。H は `margin 1.0`（margin の既定）の点の test の保留率です。`marginal` の W(H) が `margin` より厳しく低いときだけ `better: marginal` で、等しいときは `margin`（E1）。率は出力した形で比べます。`attn` は並べて出すだけで、勝ち負けには入りません。
+
+曲線の再生は推論を使い回します（`--sweep` と同じ行ごとの `JudgeCache`）。記録の鍵に周辺確率の出どころが入らないので、`attn` の曲線は別の記録で再生します。`== typing ==` などほかの節は `--curves` なしの報告と同じです。
+
+| ファイル | 中身 |
+|----------|------|
+| `eval/calibration/m010-marginal-params.txt` | `--calibrate` の標準出力。1 行目の `command:` の引数で動かし直すとバイト単位で同じになる（SC3。タスクの隔離した Verify で 1 回だけ確かめる） |
+| `eval/calibration/m010-marginal-curves.txt` | `--latency-passes 0 --curves --calibration eval/calibration/m010-marginal-params.txt` の報告（test の分割、margin の既定）。`args:` は ` --curves --calibration eval/calibration/m010-marginal-params.txt` で終わる。既存の `eval/baseline/` のファイルは変えず、新しいファイルとして足した |
 
 ## データの出典とライセンス
 

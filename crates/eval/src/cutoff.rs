@@ -428,3 +428,189 @@ pub fn replay_configs(
     progress_end(lines.len());
     Ok((totals, cache.reuse))
 }
+
+/// The `margin` point whose hold rate is `H` of the IME curves' W(H): the
+/// IME default `threshold_nats` (M008 T010).
+pub const MARGIN_DEFAULT_POINT: f64 = 1.0;
+
+/// `--curves --calibration <file>` with `--adapter ime` (M010 T002, INTENT
+/// SC1, E1–E3, C7, C11): the totals of every configuration of the IME curves
+/// on the typing lines, in [`ime_fused_configs`] and [`ime_attn_configs`]
+/// order, and the fused curves' marginal statistic counts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ImeCurves {
+    /// `margin <t>` over [`GAP_GRID`].
+    pub margin: Vec<Totals>,
+    /// `marginal <q>` over [`crate::calibrate::LEVEL_GRID`].
+    pub marginal: Vec<Totals>,
+    /// `attn <t>` over [`MARGINAL_GRID`].
+    pub attn: Vec<Totals>,
+    /// The chosen ρ_d of the parameter file.
+    pub rho: [f64; 4],
+    /// `marginal chosen (rho …)`.
+    pub chosen: Totals,
+    /// `marginal chosen + gap` (`marginal_with_gap`, `threshold_nats` 1.0).
+    pub gap: Totals,
+    /// `marginal chosen homophones off`.
+    pub homophones_off: Totals,
+    /// `marginal chosen stable_k 2`.
+    pub stable_k2: Totals,
+    /// The fused curves' replay ([`crate::mitsume::MarginalCounts`]).
+    pub counts: crate::mitsume::MarginalCounts,
+}
+
+/// `cfg` with the marginal judgment at `rho` (no gap, `stable_k` as in
+/// `cfg`).
+fn marginal_at(cfg: InputConfig, rho: [f64; 4]) -> InputConfig {
+    let mut c = cfg;
+    c.rule.judgment = fluentim_rule::Judgment::Marginal;
+    c.rule.rho = rho;
+    c.rule.marginal_with_gap = false;
+    c
+}
+
+/// The configurations replayed with the fused statistic, in order: `margin`
+/// over [`GAP_GRID`] (`cfg` with the margin judgment and only
+/// `threshold_nats` varied), `marginal` over
+/// [`crate::calibrate::LEVEL_GRID`] (ρ_d(q) from `params`), then the chosen
+/// ρ_d, the chosen ρ_d with `marginal_with_gap` at `threshold_nats` 1.0,
+/// with the homophone hold off, and with `stable_k` 2.
+pub fn ime_fused_configs(cfg: InputConfig, params: &crate::calibrate::Params) -> Vec<InputConfig> {
+    let mut out = Vec::new();
+    for &t in &GAP_GRID {
+        let mut c = at(cfg, t);
+        c.rule.judgment = fluentim_rule::Judgment::Margin;
+        out.push(c);
+    }
+    for &q in &crate::calibrate::LEVEL_GRID {
+        out.push(marginal_at(cfg, params.rho_at(q)));
+    }
+    let chosen = marginal_at(cfg, params.rho);
+    out.push(chosen);
+    let mut gap = chosen;
+    gap.rule.marginal_with_gap = true;
+    gap.rule.threshold_nats = MARGIN_DEFAULT_POINT;
+    out.push(gap);
+    let mut homophones = chosen;
+    homophones.rule.conditions.homophones = false;
+    out.push(homophones);
+    let mut stable = chosen;
+    stable.stable_k = std::num::NonZeroU32::new(2).expect("2 is not zero");
+    out.push(stable);
+    out
+}
+
+/// The configurations replayed with the `attn_marginal` statistic: the
+/// marginal judgment with the same raw `t` at every depth, over
+/// [`MARGINAL_GRID`].
+pub fn ime_attn_configs(cfg: InputConfig) -> Vec<InputConfig> {
+    MARGINAL_GRID.iter().map(|&t| marginal_at(cfg, [t; 4])).collect()
+}
+
+/// Splits the fused totals (in [`ime_fused_configs`] order) and the attn
+/// totals into an [`ImeCurves`].
+pub fn ime_curves_of(
+    fused: Vec<Totals>,
+    attn: Vec<Totals>,
+    rho: [f64; 4],
+    counts: crate::mitsume::MarginalCounts,
+) -> anyhow::Result<ImeCurves> {
+    let (g, l) = (GAP_GRID.len(), crate::calibrate::LEVEL_GRID.len());
+    anyhow::ensure!(fused.len() == g + l + 4, "{} fused totals, expected {}", fused.len(), g + l + 4);
+    anyhow::ensure!(attn.len() == MARGINAL_GRID.len(), "{} attn totals, expected {}", attn.len(), MARGINAL_GRID.len());
+    let mut it = fused.into_iter();
+    let margin: Vec<Totals> = it.by_ref().take(g).collect();
+    let marginal: Vec<Totals> = it.by_ref().take(l).collect();
+    let mut next = || it.next().expect("counted above");
+    Ok(ImeCurves {
+        margin,
+        marginal,
+        attn,
+        rho,
+        chosen: next(),
+        gap: next(),
+        homophones_off: next(),
+        stable_k2: next(),
+        counts,
+    })
+}
+
+/// (wrong-commit rate, hold rate) of `t` as printed, in hundredths.
+pub fn rates(t: &Totals) -> (u64, u64) {
+    let h = |n, d| crate::sweep::hundredths(&report::pct(n, d)).expect("report::pct prints two decimals");
+    (h(t.wrong_lines, t.implicit_flushes), h(t.held_chars, t.gold_chars))
+}
+
+/// W(H) (`docs/m006-mitsume.md` § 比べ方の決まり): the minimum wrong-commit
+/// rate among the `points` (wrong-commit rate, hold rate; hundredths) whose
+/// hold rate is at most `h`; `None` when no point is.
+pub fn w_at(h: u64, points: &[(u64, u64)]) -> Option<u64> {
+    points.iter().filter(|p| p.1 <= h).map(|p| p.0).min()
+}
+
+/// Whether the marginal judgment is better under W(H): its W is strictly
+/// below the margin judgment's; ties and a marginal curve with no point go
+/// to margin (E1).
+pub fn marginal_better(marginal: Option<u64>, margin: Option<u64>) -> bool {
+    match (marginal, margin) {
+        (Some(a), Some(b)) => a < b,
+        (Some(_), None) => true,
+        (None, _) => false,
+    }
+}
+
+/// `x.yy` of a rate in hundredths; `none` for `None`.
+fn hundredths_text(v: Option<u64>) -> String {
+    v.map_or_else(|| "none".to_string(), |v| format!("{}.{:02}", v / 100, v % 100))
+}
+
+/// `better: <marginal|margin> (W(<H>%): marginal <a|none>%, margin
+/// <b|none>%, attn <c|none>%; ties go to margin)`.
+pub fn better_line(h: u64, marginal: Option<u64>, margin: Option<u64>, attn: Option<u64>) -> String {
+    format!(
+        "better: {} (W({}%): marginal {}%, margin {}%, attn {}%; ties go to margin)",
+        if marginal_better(marginal, margin) { "marginal" } else { "margin" },
+        hundredths_text(Some(h)),
+        hundredths_text(marginal),
+        hundredths_text(margin),
+        hundredths_text(attn)
+    )
+}
+
+/// `<label>: wrong-commit rate <x>%, hold rate <y>%, keystrokes until flush
+/// mean <z>, implicit flushes <n>` (the `== typing ==` number formats).
+pub fn ime_point_line(label: &str, t: &Totals) -> String {
+    format!("{label}: {}", crate::calibrate::point(t))
+}
+
+/// The `== curves ==` section of an `--adapter ime` run: `margin <t>:`,
+/// `marginal <q>:` and `attn <t>:` points, `marginal chosen (rho …):`, its
+/// three ablation lines, `marginal source:`, `marginal unmatched:` and last
+/// the `better:` line with H = the hold rate of the `margin 1.0` point.
+pub fn ime_section(c: &ImeCurves) -> anyhow::Result<Section> {
+    let mut s = Section::new("curves");
+    for (&t, tot) in GAP_GRID.iter().zip(&c.margin) {
+        s.line(ime_point_line(&format!("margin {t:?}"), tot));
+    }
+    for (&q, tot) in crate::calibrate::LEVEL_GRID.iter().zip(&c.marginal) {
+        s.line(ime_point_line(&format!("marginal {q:?}"), tot));
+    }
+    for (&t, tot) in MARGINAL_GRID.iter().zip(&c.attn) {
+        s.line(ime_point_line(&format!("attn {t:?}"), tot));
+    }
+    s.line(ime_point_line(&format!("marginal chosen (rho {})", crate::calibrate::rho_text(&c.rho)), &c.chosen));
+    s.line(ime_point_line("marginal chosen + gap", &c.gap));
+    s.line(ime_point_line("marginal chosen homophones off", &c.homophones_off));
+    s.line(ime_point_line("marginal chosen stable_k 2", &c.stable_k2));
+    for l in crate::marginal_lines(&c.counts) {
+        s.line(l);
+    }
+    let i = GAP_GRID
+        .iter()
+        .position(|&t| t == MARGIN_DEFAULT_POINT)
+        .ok_or_else(|| anyhow::anyhow!("GAP_GRID has no {MARGIN_DEFAULT_POINT:?}"))?;
+    let h = rates(&c.margin[i]).1;
+    let pts = |v: &[Totals]| v.iter().map(rates).collect::<Vec<_>>();
+    s.line(better_line(h, w_at(h, &pts(&c.marginal)), w_at(h, &pts(&c.margin)), w_at(h, &pts(&c.attn))));
+    Ok(s)
+}
