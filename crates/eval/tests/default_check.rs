@@ -49,7 +49,7 @@ fn report(head: &str, m: &M) -> String {
 
 const PREV_HEAD: &str = "runtime: own\nmodel: zenz-v3.1-xsmall\nseed: 20261211\nsubset: full\n\
      args: --engine zenz --model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 3 --slices --ablation\n";
-/// The recorded baseline's header: no `runtime:` line, sweet-zenz model.
+/// The recorded baseline's header: no `runtime:` line, a zenz model.
 const BASE_HEAD: &str = "model: zenz-v3.1-xsmall\nseed: 20261211\nsubset: full\n\
      args: --model xsmall --subset full --seed 20261211 --threads 8 --latency-passes 3\n";
 const MITS_HEAD: &str = "runtime: mitsume\nmodel: mitsume-v1-nano\nseed: 20261211\nsubset: full\n\
@@ -308,7 +308,7 @@ fn the_command_exits_0_on_pass_1_on_fail_or_error_2_on_usage() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The committed recorded baseline (M004, no `runtime:` line, sweet-zenz
+/// The committed recorded baseline (M004, no `runtime:` line, a zenz
 /// `model:`) is accepted as `--baseline`.
 #[test]
 fn the_committed_x86_64_xsmall_baseline_is_accepted() {

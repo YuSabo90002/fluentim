@@ -78,7 +78,7 @@ run_case() {
 
 untouched() { :; }
 add_dict() { mkdir -p assets && printf 'dummy\n' > assets/system.dict; }
-add_unnamed_tsv() { printf 'よみ\t表記\n' > crates/engine/src/unnamed.tsv; }
+add_unnamed_tsv() { printf 'よみ\t表記\n' > crates/input/src/unnamed.tsv; }
 add_tcpstream() { printf '\nfn _leak() { let _ = std::mem::size_of::<TcpStream>(); }\n' >> crates/input/src/lib.rs; }
 add_zenz_reranker() { printf '\nfn _rerank(_: Option<&ZenzReranker>) {}\n' >> crates/fcitx5/src/lib.rs; }
 # 判別の経路に補正と、打った語を覚える口を足す。
@@ -141,7 +141,13 @@ add_comment_log_words() {
   printf '\n# fluentim-log には依存しない\n' >> crates/input/Cargo.toml
 }
 add_comment_simeji() { printf '\n// simeji は外した（curl も TcpStream も使わない）\n' >> crates/input/src/lib.rs; }
-restore_simeji() { printf 'pub fn simeji_candidates() {}\n' > crates/engine/src/simeji.rs; }
+restore_simeji() { mkdir -p crates/engine/src && printf 'pub fn simeji_candidates() {}\n' > crates/engine/src/simeji.rs; }
+# M009 で消した crates/engine/ の 1 ファイルを戻す。
+restore_engine() { mkdir -p crates/engine && printf '[package]\nname = "engine"\n' > crates/engine/Cargo.toml; }
+# 置き場所のクレート fluentim-paths は読むだけ: 書き込みの API と、XDG_CONFIG_HOME・XDG_DATA_HOME・HOME の
+# ほかの環境変数を読む行を足す。
+add_paths_fs_write() { printf '\nfn _save(p: &std::path::Path) { let _ = std::fs::write(p, "x"); }\n' >> crates/paths/src/lib.rs; }
+add_paths_env_other() { printf '\nfn _tmp() -> Option<std::ffi::OsString> { std::env::var_os("TMPDIR") }\n' >> crates/paths/src/lib.rs; }
 allowlist_add_row() {
   printf 'lib\tlibc\t0.2.191\tsrc/unix/mod.rs\tsocket\t1\t足した行（実測にない）\n' >> scripts/privacy-allowlist.tsv
 }
@@ -164,7 +170,7 @@ allowlist_no_reason() {
 }
 tsv_allowlist_wildcard() {
   printf 'crates/*.tsv\tすべての tsv を許す（書けないはず）\n' >> scripts/privacy-tsv-allowlist.tsv
-  printf 'よみ\t表記\n' > crates/engine/src/unnamed.tsv
+  printf 'よみ\t表記\n' > crates/input/src/unnamed.tsv
 }
 # パイプラインの検証台帳（ないときは 1 行の JSON で作る）と、許されないほかの *.jsonl・*.log。
 track_ledger() {
@@ -221,6 +227,9 @@ run_case '名指しにない *.tsv を足す' fail 'NG index:' add_unnamed_tsv
 run_case 'crates/input/src に TcpStream の行を足す' fail 'NG code:' add_tcpstream
 run_case 'crates/fcitx5/src に ZenzReranker の行を足す' fail 'NG code:' add_zenz_reranker
 run_case 'crates/engine/src/simeji.rs を戻す' fail 'NG index:' restore_simeji
+run_case 'crates/engine/Cargo.toml を戻す' fail 'NG index: 範囲外のクレート' restore_engine
+run_case 'crates/paths/src に fs::write の行を足す' fail 'NG code: crates/paths/src にファイルやディレクトリを作る' add_paths_fs_write
+run_case 'crates/paths/src で env::var_os("TMPDIR") を読む' fail 'NG code: crates/paths/src で環境変数を読む所' add_paths_env_other
 run_case 'crates/input/src に correct_with_gain の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートに禁止の部分' add_correct_with_gain
 run_case 'crates/input/src に note_typed_word の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートに禁止の部分' add_note_typed_word
 run_case 'crates/fcitx5/src に fs::write の行を足す' fail 'NG code:' add_fs_write

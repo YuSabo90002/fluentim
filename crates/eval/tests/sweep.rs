@@ -51,7 +51,7 @@ fn strong_grid_is_ascending_positive_and_has_the_current_value() {
     assert_eq!(STRONG_GRID, [0.25, 0.5, 0.75, 1.0, 1.25, 1.39, 1.5, 1.75, 2.0, 2.5, 3.0]);
     assert!(STRONG_GRID.windows(2).all(|w| w[0] < w[1]));
     assert!(STRONG_GRID.iter().all(|&s| s > 0.0));
-    assert!(STRONG_GRID.contains(&sweet_fcitx5::MITSUME_STRONG_NATS));
+    assert!(STRONG_GRID.contains(&fluentim_fcitx5::MITSUME_STRONG_NATS));
     let g = sweep::grid();
     assert_eq!(g.len(), GAP_GRID.len() * STRONG_GRID.len());
     assert_eq!(g.len(), 220);

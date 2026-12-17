@@ -23,7 +23,7 @@ fn mitsume_command_line_and_args() {
     assert_eq!((run(&[]).engine, run(&[]).adapter), (EngineChoice::Mitsume, Adapter::Ime));
     assert!(run(&[]).canonical_args().starts_with("--engine mitsume --adapter ime "));
     // `--engine mitsume` without `--adapter`: the M006 adapter, at the IME's
-    // `converter = sweet` threshold (the IME default before M008 T010).
+    // previous default threshold (the IME default before M008 T010).
     let o = run(&["--engine", "mitsume", "--subset", "reduced", "--latency-passes", "0"]);
     assert_eq!((o.engine, o.adapter), (EngineChoice::Mitsume, Adapter::M006));
     assert_eq!(o.threshold_nats, cli::default_thresholds(EngineChoice::Mitsume, Adapter::M006).0);
@@ -68,7 +68,7 @@ fn compare_reruns_a_mitsume_report_with_its_args() {
     assert_eq!((o.hold, o.typing_split, o.latency_passes), (3, TypingSplit::Test, 0));
     assert_eq!(o.mitsume_assets, current.mitsume_assets);
     // Another tool's report is still refused.
-    let other = report.replace("runtime: mitsume", "runtime: sweet-zenz");
+    let other = report.replace("runtime: mitsume", "runtime: upstream");
     assert!(compare::rerun_options(&other, &current).is_err());
 }
 

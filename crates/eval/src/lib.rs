@@ -270,8 +270,8 @@ pub fn extra_sections(
 
 /// Runs the evaluation and returns the report text: Mitsume
 /// ([`run_mitsume`], with `--adapter ime` unless `--engine mitsume` is given
-/// without it). The zenz path (`--engine zenz`, sweet-engine with zenz on the
-/// own runtime) was removed in M008 T011; its committed reports are
+/// without it). The zenz path (`--engine zenz`, the earlier dictionary with
+/// zenz on the own runtime) was removed in M008 T011; its committed reports are
 /// read-only records.
 pub fn run(o: &Options) -> anyhow::Result<String> {
     run_mitsume(o)

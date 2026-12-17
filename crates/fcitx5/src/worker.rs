@@ -1,6 +1,6 @@
 //! The judgment worker thread.
 //!
-//! Same shape as sweet-engine's live-conversion worker: one thread, only the
+//! Same shape as the earlier live-conversion worker: one thread, only the
 //! latest request is kept, the judge runs under `catch_unwind`, and the result
 //! goes to a completion callback on the worker thread (which stores it and
 //! wakes the frontend). The judge is any [`fluentim_rule::Judge`]; the addon

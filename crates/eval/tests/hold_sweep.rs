@@ -41,7 +41,7 @@ fn hold_parses_one_to_four_and_rejects_the_rest() {
 
 #[test]
 fn hold_defaults_to_the_ime_hold() {
-    let ime = sweet_fcitx5::Settings::default().input.rule.hold;
+    let ime = fluentim_fcitx5::Settings::default().input.rule.hold;
     assert_eq!(ime, 3);
     assert_eq!(cli::ime_hold(), ime);
     assert_eq!(Options::default().hold, ime);
@@ -105,9 +105,9 @@ fn compare_reruns_a_report_without_hold_at_three() {
 
 #[test]
 fn input_config_carries_the_hold() {
-    let ime = sweet_fcitx5::Settings::default().input;
+    let ime = fluentim_fcitx5::Settings::default().input;
     for h in 1..=4usize {
-        // An M006-adapter run: the IME's `converter = sweet` thresholds.
+        // An M006-adapter run: the IME's previous default thresholds.
         let cfg = Options { hold: h, ..m006() }.input_config();
         assert_eq!(cfg.rule.hold, h);
         assert_eq!(cfg.rule.threshold_nats, 2.7);

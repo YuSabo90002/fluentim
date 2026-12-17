@@ -3,9 +3,9 @@ id: T001
 title: fcitx5 の設定クレート・静的ライブラリ・C ABI・ヘッダー・型・テストの環境変数を fluentim の名前にし、paths を新しい fluentim-paths に移して sweet-engine と eval の 2 つの tsv を消し、IME・D-Bus ハーネス・評価の出力が M008 と同じことを確かめる
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: e8463e091acc51ffdf4cc4fc7eb6622a06dcb4c7
 worktree: null
 task_branch: null
 files:
@@ -88,3 +88,31 @@ Heavy: yes
 ## Log
 
 - 2026-12-17 — created by planner
+- 2026-12-17 — build_T001: implemented renames (fluentim-fcitx5, libfluentim_fcitx5.a, fluentim_* C ABI ×25, cpp/fluentim.h, Fluentim* types, FLUENTIM_* enums/macros, fluentim_log category var, Converter::Previous "previous", PREVIOUS_THRESHOLD_NATS 2.7 / PREVIOUS_STRONG_NATS 1.39, FLUENTIM_TEST_DBUS_CONFIG in flake.nix + run-dbus-harness.sh, flake description); new crate crates/paths (fluentim-paths: config_dir/config_file/data_dir/modified, own XDG code, no write API) + tests/per_user_paths.rs; fcitx5 depends on it; deleted crates/engine, eval/everyday.tsv, eval/newwords.tsv, cpp/sweet_ime.h; workspace member list + fst/memmap2 dropped; Cargo.lock updated offline (only sweet-* removed, fst removed, fluentim-fcitx5/fluentim-paths added; no registry change); eval refusal line reworded to the contract text, tests use non-own value `upstream` and against.rs asserts the exact stderr line; comments in input/log/rule/mitsume reworded; check-privacy.sh: crates/engine/ added to removed paths, fluentim-paths allowance (no write API; env reads only XDG_CONFIG_HOME/XDG_DATA_HOME/HOME); check-privacy-test.sh: engine fixtures moved (crates/input/src/unnamed.tsv, mkdir for simeji), new cases restore_engine, paths fs::write, paths env TMPDIR; privacy-tsv-allowlist.tsv: 7 rows dropped, header reworded; privacy-allowlist.tsv unchanged (deps check matches, 8 rows); check-inference-libs.sh uses fluentim-fcitx5.
+- 2026-12-17 — build_T001 checks (working tree, before git add -N): cargo check --workspace --all-targets ok; cargo test -p fluentim-paths -p fluentim-fcitx5 -p fluentim-log pass; cargo test -p fluentim-eval --test against/golden/default_check/mitsume_judge/hold_sweep pass; check-privacy-test.sh 58/58 pass; charter + symbol greps over the Verify scope: no hits; ffi.rs 25 fns = header set. CHECK_PRIVACY_SCOPE=generated check-privacy.sh fails only NG index on the deleted crates/engine/* and eval/*.tsv still in the index (resolved when the deletions are staged). Nix builds and full Verify not run yet.
+- NEEDS-ORCHESTRATOR: intent-to-add crates/paths/Cargo.toml crates/paths/src/lib.rs crates/paths/tests/per_user_paths.rs crates/fcitx5/cpp/fluentim.h
+- 2026-12-17T12:01Z — Orchestrator answer: ran `git add -N crates/paths/Cargo.toml crates/paths/src/lib.rs crates/paths/tests/per_user_paths.rs crates/fcitx5/cpp/fluentim.h` (intent-to-add) so the flake sees the new files; continue with the Verify.
+- 2026-12-17 — build_T001: after orchestrator git add -N, ran dispatch_driver.py verify --task-id T001 (sidecar, base + patch): status pass, exit_code 0 (nix build .#fluentim, check-nix-output, check-inference-libs, cargo test --workspace --locked, dbus harness, check-privacy-test, generated check-privacy, greps, .#eval --default-check cmp, --compare identical, dev sweep cmp all passed). Not evidence; landing reruns.
+- 2026-12-17 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: curves line 266/284
+  fluentim-eval: curves line 267/284
+  fluentim-eval: curves line 268/284
+  fluentim-eval: curves line 269/284
+  fluentim-eval: curves line 270/284
+  fluentim-eval: curves line 271/284
+  fluentim-eval: curves line 272/284
+  fluentim-eval: curves line 273/284
+  fluentim-eval: curves line 274/284
+  fluentim-eval: curves line 275/284
+  fluentim-eval: curves line 276/284
+  fluentim-eval: curves line 277/284
+  fluentim-eval: curves line 278/284
+  fluentim-eval: curves line 279/284
+  fluentim-eval: curves line 280/284
+  fluentim-eval: curves line 281/284
+  fluentim-eval: curves line 282/284
+  fluentim-eval: curves line 283/284
+  fluentim-eval: curves line 284/284
+  fluentim-eval: sweep: 37965 inference calls, 2920007 reused
+  ```

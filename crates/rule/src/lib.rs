@@ -24,7 +24,7 @@
 //! overrides it (the Mitsume judge of fluentim-mitsume).
 //!
 //! The judges themselves live in the converters' crates (fluentim-mitsume);
-//! the sweet-engine converter with zenz that this crate held was removed in
+//! the earlier dictionary converter with zenz that this crate held was removed in
 //! M008 T012.
 //!
 //! None of these modules reads or writes files, the network or processes.

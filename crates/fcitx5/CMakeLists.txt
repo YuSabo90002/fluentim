@@ -18,13 +18,13 @@ if(DEFINED ENV{CARGO_TARGET_DIR})
 else()
     set(CARGO_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
 endif()
-set(FLUENTIM_RUST_LIB "${CARGO_TARGET_DIR}/release/libsweet_fcitx5.a")
+set(FLUENTIM_RUST_LIB "${CARGO_TARGET_DIR}/release/libfluentim_fcitx5.a")
 
 add_custom_target(fluentim_rust
     COMMAND ${CMAKE_COMMAND} -E env
         "CARGO_TARGET_DIR=${CARGO_TARGET_DIR}"
         "FLUENTIM_DATADIR=${FLUENTIM_DATADIR}"
-        cargo build --release --locked -p sweet-fcitx5
+        cargo build --release --locked -p fluentim-fcitx5
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     BYPRODUCTS "${FLUENTIM_RUST_LIB}"
     USES_TERMINAL

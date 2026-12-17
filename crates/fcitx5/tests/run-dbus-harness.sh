@@ -88,8 +88,8 @@ export FCITX_ADDON_DIRS="$pkg/lib/fcitx5${addon_dirs:+:$addon_dirs}"
 export XDG_DATA_DIRS="$pkg/share${data_dirs:+:$data_dirs}"
 
 set --
-if [ -n "${SWEET_TEST_DBUS_CONFIG:-}" ]; then
-    set -- "--config-file=$SWEET_TEST_DBUS_CONFIG"
+if [ -n "${FLUENTIM_TEST_DBUS_CONFIG:-}" ]; then
+    set -- "--config-file=$FLUENTIM_TEST_DBUS_CONFIG"
 fi
 dbus-run-session "$@" -- sh -c '
     fcitx5 --disable=wayland,waylandim,xim,kimpanel,notificationitem,classicui >"$1/fcitx5.log" 2>&1 &

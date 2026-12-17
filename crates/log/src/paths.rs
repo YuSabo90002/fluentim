@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 /// `$XDG_STATE_HOME/fluentim/log` when `XDG_STATE_HOME` is absolute, otherwise
-/// `$HOME/.local/state/fluentim/log`; `None` when neither applies (the same rule
-/// as `xdg_dir` in sweet-engine's paths.rs).
+/// `$HOME/.local/state/fluentim/log`; `None` when neither applies (the same XDG
+/// Base Directory rule as `fluentim-paths`).
 pub fn log_dir() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)

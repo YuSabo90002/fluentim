@@ -2,7 +2,7 @@
 //! `runtime: mitsume` report reruns; a zenz report (`runtime: own`, its
 //! `args:` without `--engine` or with `--engine zenz`) is a read-only record
 //! refused with one error, and every other report was recorded with the
-//! deleted sweet-zenz scorer. The zenz-only options are usage errors. (The
+//! deleted upstream zenz scorer. The zenz-only options are usage errors. (The
 //! `== golden ==` score-log hash tests were deleted with the zenz path: the
 //! section is printed only by zenz runs.)
 
@@ -16,12 +16,12 @@ fn report(header_extra: &str, args: &str) -> String {
 #[test]
 fn compare_refuses_zenz_reports_and_old_scorer_records() {
     let current = Options::default();
-    // Every M004 baseline (no runtime line) and every sweet-zenz record is refused.
+    // Every M004 baseline (no runtime line) and every other record is refused.
     let m004 = report("", "--model xsmall --subset reduced --seed 20261211 --threads 8 --latency-passes 0");
-    let sz = report("runtime: sweet-zenz\n", "--model xsmall --subset smoke --seed 1 --threads 8 --latency-passes 3 --kernel auto");
+    let sz = report("runtime: upstream\n", "--model xsmall --subset smoke --seed 1 --threads 8 --latency-passes 3 --kernel auto");
     for r in [&m004, &sz, &report("runtime: other\n", "--model xsmall")] {
         let e = compare::rerun_options(r, &current).unwrap_err();
-        assert!(format!("{e:#}").contains("deleted sweet-zenz scorer"), "{e:#}");
+        assert!(format!("{e:#}").contains("deleted upstream zenz scorer"), "{e:#}");
         assert!(format!("{e:#}").contains("read-only record"), "{e:#}");
         assert!(compare::ensure_own(r).is_err());
     }
@@ -62,8 +62,8 @@ fn zenz_options_are_usage_errors() {
         let e = parse(args(bad)).unwrap_err();
         assert!(e.0.starts_with("unknown argument: "), "{bad:?}: {e}");
     }
-    // The scorer selection is deleted with sweet-zenz.
-    for bad in [&["--runtime", "own"][..], &["--runtime=sweet-zenz"]] {
+    // The scorer selection is deleted with the upstream zenz scorer.
+    for bad in [&["--runtime", "own"][..], &["--runtime=upstream"]] {
         let e = parse(args(bad)).unwrap_err();
         assert!(e.0.starts_with("unknown argument: "), "{bad:?}: {e}");
     }

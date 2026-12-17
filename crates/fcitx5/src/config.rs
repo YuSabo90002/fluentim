@@ -22,8 +22,8 @@
 //! (M008 T012). The keys `converter` and the zenz model key of earlier
 //! versions ([`REMOVED_KEYS`]) are ignored with one warning each naming the key; they
 //! change nothing. [`Converter`] and [`converter_thresholds`] remain only to
-//! name the previous default's recorded thresholds ([`SWEET_THRESHOLD_NATS`],
-//! [`SWEET_STRONG_NATS`]) for the evaluation's M006 adapter.
+//! name the previous default's recorded thresholds ([`PREVIOUS_THRESHOLD_NATS`],
+//! [`PREVIOUS_STRONG_NATS`]) for the evaluation's M006 adapter.
 //! `fluentim_rule::RuleConfig::default()` is left as is; the defaults live in
 //! this layer.
 //!
@@ -54,24 +54,25 @@ pub const MITSUME_THRESHOLD_NATS: f64 = 1.0;
 /// `threshold_nats`, M008 T008).
 pub const MITSUME_STRONG_NATS: f64 = 3.0;
 
-/// The previous default's `threshold_nats` (sweet-engine with zenz, before
-/// M008 T010), the own runtime's recorded re-calibration. Not used by the
-/// IME since M008 T012; the evaluation's M006 adapter reads it.
-pub const SWEET_THRESHOLD_NATS: f64 = 2.7;
+/// The previous default's `threshold_nats` (the earlier dictionary converter
+/// reranked by zenz, before M008 T010), the own runtime's recorded
+/// re-calibration. Not used by the IME since M008 T012; the evaluation's M006
+/// adapter reads it.
+pub const PREVIOUS_THRESHOLD_NATS: f64 = 2.7;
 
 /// The previous default's `strong_nats` (before M008 T010). Not used by the
 /// IME since M008 T012; the evaluation's M006 adapter reads it.
-pub const SWEET_STRONG_NATS: f64 = 1.39;
+pub const PREVIOUS_STRONG_NATS: f64 = 1.39;
 
 /// A converter whose default thresholds [`converter_thresholds`] names. The
 /// IME converts only with [`Converter::Mitsume`]; `config.txt` no longer
 /// chooses (M008 T012).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Converter {
-    /// sweet-engine's dictionary and lattice reranked by zenz: the previous
-    /// default, removed from the IME in M008 T012 (only its recorded
-    /// thresholds remain).
-    Sweet,
+    /// The previous default (an earlier dictionary and lattice reranked by
+    /// zenz), removed from the IME in M008 T012 (only its recorded thresholds
+    /// remain).
+    Previous,
     /// The embedded Mitsume engine with the mitsume-v1-nano bundle: the IME's
     /// converter.
     #[default]
@@ -79,10 +80,10 @@ pub enum Converter {
 }
 
 impl Converter {
-    /// The converter's name (as the removed `converter` key wrote it).
+    /// The converter's name.
     pub fn key(self) -> &'static str {
         match self {
-            Converter::Sweet => "sweet",
+            Converter::Previous => "previous",
             Converter::Mitsume => "mitsume",
         }
     }
@@ -370,11 +371,11 @@ fn show_key(key: &str) -> String {
 
 /// The default `threshold_nats` and `strong_nats` of `converter`: the IME's
 /// ([`MITSUME_THRESHOLD_NATS`], [`MITSUME_STRONG_NATS`]) for Mitsume, the
-/// previous default's recorded ones for [`Converter::Sweet`].
+/// previous default's recorded ones for [`Converter::Previous`].
 pub fn converter_thresholds(converter: Converter) -> (f64, f64) {
     match converter {
         Converter::Mitsume => (MITSUME_THRESHOLD_NATS, MITSUME_STRONG_NATS),
-        Converter::Sweet => (SWEET_THRESHOLD_NATS, SWEET_STRONG_NATS),
+        Converter::Previous => (PREVIOUS_THRESHOLD_NATS, PREVIOUS_STRONG_NATS),
     }
 }
 

@@ -1,5 +1,5 @@
 {
-  description = "fluentim: implicit-commit Japanese input method (fcitx5 addon on Linux), derived from Sweet IME";
+  description = "fluentim: implicit-commit Japanese input method (fcitx5 addon on Linux)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193";
 
@@ -101,7 +101,7 @@
               p.pygobject3
             ]))
           ];
-          SWEET_TEST_DBUS_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
+          FLUENTIM_TEST_DBUS_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
           FCITX_ADDON_DIRS = "${pkgs.fcitx5}/lib/fcitx5";
           XDG_DATA_DIRS = "${pkgs.fcitx5}/share:/usr/local/share:/usr/share";
           # The same ggml kernels as .#fluentim and .#eval (nix/mitsume.nix

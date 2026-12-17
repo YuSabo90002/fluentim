@@ -1,9 +1,9 @@
-// fluentim input method engine for fcitx5 (derived from Sweet IME).
+// fluentim input method engine for fcitx5.
 //
-// A thin frontend: key events go to the Rust input machine (sweet_ime.h),
+// A thin frontend: key events go to the Rust input machine (fluentim.h),
 // and the resulting commit text and preedit are shown through fcitx5's input
 // panel. Judgments come back from a worker thread through onLiveReady ->
-// EventDispatcher::schedule -> applyLive -> sweet_apply_live -> updateUI.
+// EventDispatcher::schedule -> applyLive -> fluentim_apply_live -> updateUI.
 // The document's surrounding text is neither read nor rewritten.
 //
 // Input log: the context's application name, frontend name and
@@ -35,30 +35,30 @@
 #include <string>
 #include <vector>
 
-#include "sweet_ime.h"
+#include "fluentim.h"
 
 namespace {
 
-FCITX_DEFINE_LOG_CATEGORY(sweet_log, "fluentim");
-#define SWEET_DEBUG() FCITX_LOGC(sweet_log, Debug)
-#define SWEET_WARN() FCITX_LOGC(sweet_log, Warn)
+FCITX_DEFINE_LOG_CATEGORY(fluentim_log, "fluentim");
+#define FLUENTIM_DEBUG() FCITX_LOGC(fluentim_log, Debug)
+#define FLUENTIM_WARN() FCITX_LOGC(fluentim_log, Warn)
 
-class SweetEngine;
+class FluentimEngine;
 
 /// Sends the context's application, frontend and capability flags to Rust.
-void sendInfo(SweetContext *ctx, fcitx::InputContext &ic, fcitx::CapabilityFlags flags) {
+void sendInfo(FluentimContext *ctx, fcitx::InputContext &ic, fcitx::CapabilityFlags flags) {
     const std::string frontend(ic.frontendName());
-    sweet_context_set_info(ctx, ic.program().c_str(), frontend.c_str(), flags.toInteger());
+    fluentim_context_set_info(ctx, ic.program().c_str(), frontend.c_str(), flags.toInteger());
 }
 
-void sendInfo(SweetContext *ctx, fcitx::InputContext &ic) { sendInfo(ctx, ic, ic.capabilityFlags()); }
+void sendInfo(FluentimContext *ctx, fcitx::InputContext &ic) { sendInfo(ctx, ic, ic.capabilityFlags()); }
 
 /// Before deactivate/reset. fcitx5 switches the input method away when a
 /// field becomes a password or disabled field, on
 /// InputContextCapabilityAboutToChange, before the context has the new flags
 /// (Instance::shouldSwitchIM). That switch is recorded as not loggable (N3);
 /// the next activation or key sends the real flags again.
-void sendInfo(SweetContext *ctx, fcitx::InputContext &ic, const fcitx::InputContextEvent &event) {
+void sendInfo(FluentimContext *ctx, fcitx::InputContext &ic, const fcitx::InputContextEvent &event) {
     if (event.type() == fcitx::EventType::InputContextSwitchInputMethod &&
         static_cast<const fcitx::InputContextSwitchInputMethodEvent &>(event).reason() ==
             fcitx::InputMethodSwitchedReason::CapabilityChanged) {
@@ -71,18 +71,18 @@ void sendInfo(SweetContext *ctx, fcitx::InputContext &ic, const fcitx::InputCont
 /// Identifies an input context for the judgment callback, which
 /// runs on a worker thread and may outlive the context.
 struct NotifyTarget {
-    SweetEngine *engine;
+    FluentimEngine *engine;
     fcitx::ICUUID uuid;
 };
 
-class SweetState : public fcitx::InputContextProperty {
+class FluentimState : public fcitx::InputContextProperty {
 public:
-    SweetState(SweetEngine *engine, fcitx::InputContext &ic);
-    ~SweetState() override { sweet_context_free(ctx_); }
-    SweetState(const SweetState &) = delete;
-    SweetState &operator=(const SweetState &) = delete;
+    FluentimState(FluentimEngine *engine, fcitx::InputContext &ic);
+    ~FluentimState() override { fluentim_context_free(ctx_); }
+    FluentimState(const FluentimState &) = delete;
+    FluentimState &operator=(const FluentimState &) = delete;
 
-    SweetContext *ctx() const { return ctx_; }
+    FluentimContext *ctx() const { return ctx_; }
 
     /// Whether the last updateUI showed candidates.
     bool candidatesShown = false;
@@ -90,17 +90,17 @@ public:
     std::unique_ptr<fcitx::EventSourceTime> reanchorTimer;
 
 private:
-    SweetContext *ctx_;
+    FluentimContext *ctx_;
     NotifyTarget target_;
 };
 
-class SweetEngine : public fcitx::InputMethodEngineV2 {
+class FluentimEngine : public fcitx::InputMethodEngineV2 {
 public:
-    explicit SweetEngine(fcitx::Instance *instance)
+    explicit FluentimEngine(fcitx::Instance *instance)
         : instance_(instance),
-          factory_([this](fcitx::InputContext &ic) { return new SweetState(this, ic); }) {
-        if (!sweet_init()) {
-            SWEET_WARN() << "the Mitsume bundle mitsume-v1-nano (the converter) not found or not opened; fluentim will pass keys through";
+          factory_([this](fcitx::InputContext &ic) { return new FluentimState(this, ic); }) {
+        if (!fluentim_init()) {
+            FLUENTIM_WARN() << "the Mitsume bundle mitsume-v1-nano (the converter) not found or not opened; fluentim will pass keys through";
         }
         instance_->inputContextManager().registerProperty("fluentimState", &factory_);
         dispatcher_.attach(&instance_->eventLoop());
@@ -125,7 +125,7 @@ public:
             });
     }
 
-    ~SweetEngine() override { dispatcher_.detach(); }
+    ~FluentimEngine() override { dispatcher_.detach(); }
 
     void keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &event) override {
         if (event.isRelease()) {
@@ -141,28 +141,28 @@ public:
         }
         uint32_t mods = 0;
         if (states.test(fcitx::KeyState::Shift)) {
-            mods |= SWEET_MOD_SHIFT;
+            mods |= FLUENTIM_MOD_SHIFT;
         }
         if (states.test(fcitx::KeyState::Ctrl)) {
-            mods |= SWEET_MOD_CTRL;
+            mods |= FLUENTIM_MOD_CTRL;
         }
         if (states.test(fcitx::KeyState::Alt)) {
-            mods |= SWEET_MOD_ALT;
+            mods |= FLUENTIM_MOD_ALT;
         }
         const uint32_t sym = static_cast<uint32_t>(key.sym());
         const uint32_t unicode = fcitx::Key::keySymToUnicode(key.sym());
-        const uint32_t r = sweet_process_key(ctx, sym, unicode, mods);
-        if (!(r & SWEET_RESULT_CONSUMED)) {
+        const uint32_t r = fluentim_process_key(ctx, sym, unicode, mods);
+        if (!(r & FLUENTIM_RESULT_CONSUMED)) {
             // The key goes to the application; anything flushed by it (Enter
             // with a preedit) is committed first.
-            if (sweet_commit_text(ctx)[0] != '\0') {
+            if (fluentim_commit_text(ctx)[0] != '\0') {
                 updateUI(ic, ctx);
             }
             return;
         }
         event.filterAndAccept();
         updateUI(ic, ctx);
-        if (r & SWEET_RESULT_MODE_CHANGED) {
+        if (r & FLUENTIM_RESULT_MODE_CHANGED) {
             ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
             instance_->showInputMethodInformation(ic);
         }
@@ -182,7 +182,7 @@ public:
         auto *ic = event.inputContext();
         auto *ctx = state(ic)->ctx();
         sendInfo(ctx, *ic, event);
-        if (sweet_focus_out(ctx)) {
+        if (fluentim_focus_out(ctx)) {
             updateUI(ic, ctx);
         }
     }
@@ -191,19 +191,19 @@ public:
         auto *ic = event.inputContext();
         auto *ctx = state(ic)->ctx();
         sendInfo(ctx, *ic, event);
-        if (sweet_click(ctx)) {
+        if (fluentim_click(ctx)) {
             updateUI(ic, ctx);
         }
     }
 
     std::string subModeLabelImpl(const fcitx::InputMethodEntry &, fcitx::InputContext &ic) override {
-        return sweet_is_open(state(&ic)->ctx()) ? "あ" : "A";
+        return fluentim_is_open(state(&ic)->ctx()) ? "あ" : "A";
     }
 
     /// A candidate was clicked (absolute index).
     void selectCandidate(fcitx::InputContext *ic, uint32_t index) {
         auto *ctx = state(ic)->ctx();
-        if (sweet_select_candidate(ctx, index)) {
+        if (fluentim_select_candidate(ctx, index)) {
             updateUI(ic, ctx);
         }
     }
@@ -215,7 +215,7 @@ public:
     }
 
 private:
-    SweetState *state(fcitx::InputContext *ic) { return ic->propertyFor(&factory_); }
+    FluentimState *state(fcitx::InputContext *ic) { return ic->propertyFor(&factory_); }
 
     void applyLive(const fcitx::ICUUID &uuid) {
         auto *ic = instance_->inputContextManager().findByUUID(uuid);
@@ -223,55 +223,55 @@ private:
             return;
         }
         auto *ctx = state(ic)->ctx();
-        if (sweet_apply_live(ctx)) {
+        if (fluentim_apply_live(ctx)) {
             updateUI(ic, ctx);
         }
     }
 
-    void updateUI(fcitx::InputContext *ic, SweetContext *ctx);
+    void updateUI(fcitx::InputContext *ic, FluentimContext *ctx);
     void scheduleReanchor(fcitx::InputContext *ic);
     void reanchor(fcitx::InputContext *ic);
 
     fcitx::Instance *instance_;
-    fcitx::FactoryFor<SweetState> factory_;
+    fcitx::FactoryFor<FluentimState> factory_;
     fcitx::EventDispatcher dispatcher_;
     std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> capabilityWatcher_;
     std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> createdWatcher_;
 };
 
-SweetState::SweetState(SweetEngine *engine, fcitx::InputContext &ic)
-    : ctx_(sweet_context_new()), target_{engine, ic.uuid()} {
-    sweet_context_set_notify(ctx_, &SweetEngine::onLiveReady, &target_);
+FluentimState::FluentimState(FluentimEngine *engine, fcitx::InputContext &ic)
+    : ctx_(fluentim_context_new()), target_{engine, ic.uuid()} {
+    fluentim_context_set_notify(ctx_, &FluentimEngine::onLiveReady, &target_);
     // The info is sent by the InputContextCreated watcher: the property is built
     // inside InputContext's constructor, where frontendName() cannot be called.
 }
 
-class SweetCandidateWord : public fcitx::CandidateWord {
+class FluentimCandidateWord : public fcitx::CandidateWord {
 public:
-    SweetCandidateWord(SweetEngine *engine, const char *text, uint32_t index)
+    FluentimCandidateWord(FluentimEngine *engine, const char *text, uint32_t index)
         : fcitx::CandidateWord(fcitx::Text(text)), engine_(engine), index_(index) {}
 
     void select(fcitx::InputContext *ic) const override { engine_->selectCandidate(ic, index_); }
 
 private:
-    SweetEngine *engine_;
+    FluentimEngine *engine_;
     uint32_t index_;
 };
 
-void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
-    const std::string commit = sweet_commit_text(ctx);
+void FluentimEngine::updateUI(fcitx::InputContext *ic, FluentimContext *ctx) {
+    const std::string commit = fluentim_commit_text(ctx);
     if (!commit.empty()) {
         ic->commitString(commit);
     }
     auto &panel = ic->inputPanel();
     panel.reset();
 
-    const std::string pre = sweet_preedit_text(ctx);
+    const std::string pre = fluentim_preedit_text(ctx);
     fcitx::Text text;
-    const uint32_t spans = sweet_preedit_span_count(ctx);
+    const uint32_t spans = fluentim_preedit_span_count(ctx);
     for (uint32_t i = 0; i < spans; ++i) {
         uint32_t start = 0, end = 0, attr = 0;
-        sweet_preedit_span(ctx, i, &start, &end, &attr);
+        fluentim_preedit_span(ctx, i, &start, &end, &attr);
         if (start > end || end > pre.size()) {
             continue;
         }
@@ -283,12 +283,12 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
         // romaji resolves by the last rule, nothing twice).
         fcitx::TextFormatFlags fmt = fcitx::TextFormatFlag::Underline;
         fmt |= fcitx::TextFormatFlag::DontCommit;
-        if (attr == SWEET_SPAN_FOCUSED) {
+        if (attr == FLUENTIM_SPAN_FOCUSED) {
             fmt |= fcitx::TextFormatFlag::HighLight;
         }
         text.append(pre.substr(start, end - start), fmt);
     }
-    text.setCursor(static_cast<int>(sweet_preedit_caret(ctx)));
+    text.setCursor(static_cast<int>(fluentim_preedit_caret(ctx)));
     if (ic->capabilityFlags().test(fcitx::CapabilityFlag::Preedit)) {
         panel.setClientPreedit(text);
     } else {
@@ -298,8 +298,8 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
     // Candidate mode: fcitx5's own candidate window (no window of fluentim's), vertical, without
     // labels (digits are typed as text). The page holding the selected candidate is shown, so
     // the selection is always visible. The range goes to the aux line as is.
-    const uint32_t n = sweet_candidate_count(ctx);
-    const int cursor = sweet_candidate_cursor(ctx);
+    const uint32_t n = fluentim_candidate_count(ctx);
+    const int cursor = fluentim_candidate_cursor(ctx);
     const bool shown = n > 0 && cursor >= 0 && cursor < static_cast<int>(n);
     // The first update of candidate mode: entering it (Ctrl+J or Henkan in
     // normal input or edit mode), or the next segment after the head was
@@ -314,12 +314,12 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
         list->setPageSize(kPageSize);
         list->setLabels(std::vector<std::string>(kPageSize, ""));
         for (uint32_t i = 0; i < n; ++i) {
-            list->append<SweetCandidateWord>(this, sweet_candidate(ctx, i), i);
+            list->append<FluentimCandidateWord>(this, fluentim_candidate(ctx, i), i);
         }
         list->setGlobalCursorIndex(cursor);
         list->setPage(cursor / kPageSize);
         panel.setCandidateList(std::move(list));
-        panel.setAuxDown(fcitx::Text(sweet_candidate_aux(ctx)));
+        panel.setAuxDown(fcitx::Text(fluentim_candidate_aux(ctx)));
     }
     ic->updatePreedit();
     ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
@@ -343,7 +343,7 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
 // the formats and the candidates stay those of the state.
 constexpr uint64_t kReanchorDelayUsec = 100 * 1000;
 
-void SweetEngine::scheduleReanchor(fcitx::InputContext *ic) {
+void FluentimEngine::scheduleReanchor(fcitx::InputContext *ic) {
     auto *st = state(ic);
     const uint64_t when = fcitx::now(CLOCK_MONOTONIC) + kReanchorDelayUsec;
     if (st->reanchorTimer) {
@@ -359,12 +359,12 @@ void SweetEngine::scheduleReanchor(fcitx::InputContext *ic) {
         });
 }
 
-void SweetEngine::reanchor(fcitx::InputContext *ic) {
+void FluentimEngine::reanchor(fcitx::InputContext *ic) {
     auto *ctx = state(ic)->ctx();
-    const int cursor = sweet_candidate_cursor(ctx);
+    const int cursor = fluentim_candidate_cursor(ctx);
     if (!ic->hasFocus() || instance_->inputMethodEngine(ic) != this ||
         !ic->capabilityFlags().test(fcitx::CapabilityFlag::Preedit) || cursor < 0 ||
-        static_cast<uint32_t>(cursor) >= sweet_candidate_count(ctx)) {
+        static_cast<uint32_t>(cursor) >= fluentim_candidate_count(ctx)) {
         return;
     }
     auto &panel = ic->inputPanel();
@@ -379,13 +379,13 @@ void SweetEngine::reanchor(fcitx::InputContext *ic) {
     ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
 }
 
-class SweetEngineFactory : public fcitx::AddonFactory {
+class FluentimEngineFactory : public fcitx::AddonFactory {
 public:
     fcitx::AddonInstance *create(fcitx::AddonManager *manager) override {
-        return new SweetEngine(manager->instance());
+        return new FluentimEngine(manager->instance());
     }
 };
 
 } // namespace
 
-FCITX_ADDON_FACTORY(SweetEngineFactory);
+FCITX_ADDON_FACTORY(FluentimEngineFactory);

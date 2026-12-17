@@ -12,8 +12,8 @@ pub const USAGE: &str = "usage: fluentim-eval [--engine mitsume] [--adapter ime]
 
 /// The converter a run evaluates (`--engine`). With no `--engine` a run is
 /// `--engine mitsume --adapter ime` (the IME's default converter since M008
-/// T010). `--engine zenz` (sweet-engine candidates scored by zenz on the own
-/// runtime, the IME's previous default) was removed in M008 T011 and is a
+/// T010). `--engine zenz` (the earlier dictionary's candidates scored by zenz
+/// on the own runtime, the IME's previous default) was removed in M008 T011 and is a
 /// usage error; a recorded `args:` without `--engine` or with `--engine
 /// zenz` is a zenz report, a read-only record ([`crate::compare`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -80,25 +80,25 @@ impl TypingSplit {
 }
 
 /// The IME's default judgment thresholds (`threshold_nats`, `strong_nats`):
-/// the Mitsume ones since M008 T010 ([`sweet_fcitx5::MITSUME_THRESHOLD_NATS`],
-/// [`sweet_fcitx5::MITSUME_STRONG_NATS`]).
+/// the Mitsume ones since M008 T010 ([`fluentim_fcitx5::MITSUME_THRESHOLD_NATS`],
+/// [`fluentim_fcitx5::MITSUME_STRONG_NATS`]).
 pub fn ime_thresholds() -> (f64, f64) {
-    let r = sweet_fcitx5::Settings::default().input.rule;
+    let r = fluentim_fcitx5::Settings::default().input.rule;
     (r.threshold_nats, r.strong_nats)
 }
 
 /// The thresholds a run uses when the command line does not set them: with
-/// `--adapter ime` the IME's Mitsume ones ([`sweet_fcitx5::MITSUME_THRESHOLD_NATS`],
-/// [`sweet_fcitx5::MITSUME_STRONG_NATS`]); with the M006 adapter the IME's
-/// `converter = sweet` ones
-/// ([`sweet_fcitx5::SWEET_THRESHOLD_NATS`], [`sweet_fcitx5::SWEET_STRONG_NATS`],
-/// the IME's default before M008 T010).
+/// `--adapter ime` the IME's Mitsume ones ([`fluentim_fcitx5::MITSUME_THRESHOLD_NATS`],
+/// [`fluentim_fcitx5::MITSUME_STRONG_NATS`]); with the M006 adapter the IME's
+/// previous default ones ([`fluentim_fcitx5::PREVIOUS_THRESHOLD_NATS`],
+/// [`fluentim_fcitx5::PREVIOUS_STRONG_NATS`], the IME's default before M008
+/// T010).
 pub fn default_thresholds(engine: EngineChoice, adapter: Adapter) -> (f64, f64) {
     let converter = match (engine, adapter) {
-        (EngineChoice::Mitsume, Adapter::Ime) => sweet_fcitx5::Converter::Mitsume,
-        _ => sweet_fcitx5::Converter::Sweet,
+        (EngineChoice::Mitsume, Adapter::Ime) => fluentim_fcitx5::Converter::Mitsume,
+        _ => fluentim_fcitx5::Converter::Previous,
     };
-    sweet_fcitx5::converter_thresholds(converter)
+    fluentim_fcitx5::converter_thresholds(converter)
 }
 
 /// The `hold` a report without `--hold` in its `args:` was replayed at
@@ -108,7 +108,7 @@ pub const RECORDED_HOLD: usize = 3;
 /// The IME's default `hold` (the decided input segments a leading segment
 /// needs to its right before the implicit flush).
 pub fn ime_hold() -> usize {
-    sweet_fcitx5::Settings::default().input.rule.hold
+    fluentim_fcitx5::Settings::default().input.rule.hold
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -558,7 +558,7 @@ impl Options {
     /// The IME's input settings with this run's judgment thresholds and
     /// `hold`.
     pub fn input_config(&self) -> fluentim_input::InputConfig {
-        let mut cfg = sweet_fcitx5::Settings::default().input;
+        let mut cfg = fluentim_fcitx5::Settings::default().input;
         cfg.rule.threshold_nats = self.threshold_nats;
         cfg.rule.strong_nats = self.strong_nats;
         cfg.rule.hold = self.hold;

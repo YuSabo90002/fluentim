@@ -4,9 +4,9 @@ use std::ffi::{CStr, c_char, c_void};
 
 use fluentim_log::Cause;
 
-use super::{Notify, NotifyFn, SweetContext, logging::ContextInfo, worker};
+use super::{Notify, NotifyFn, FluentimContext, logging::ContextInfo, worker};
 
-unsafe fn ctx<'a>(p: *mut SweetContext) -> &'a mut SweetContext {
+unsafe fn ctx<'a>(p: *mut FluentimContext) -> &'a mut FluentimContext {
     unsafe { &mut *p }
 }
 
@@ -16,24 +16,24 @@ fn guard<T>(default: T, f: impl FnOnce() -> T) -> T {
 
 /// Opens the default converter's judge now (the embedded Mitsume with the
 /// mitsume-v1-nano bundle) and starts the judgment worker; returns whether
-/// the bundle was found and opened. system.dict and the zenz models are
-/// loaded only for `converter = sweet`.
+/// the bundle was found and opened. Mitsume is the only converter; nothing
+/// else is loaded.
 #[unsafe(no_mangle)]
-pub extern "C" fn sweet_init() -> bool {
+pub extern "C" fn fluentim_init() -> bool {
     guard(false, || worker().is_some())
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn sweet_context_new() -> *mut SweetContext {
+pub extern "C" fn fluentim_context_new() -> *mut FluentimContext {
     guard(std::ptr::null_mut(), || {
-        Box::into_raw(Box::new(SweetContext::new()))
+        Box::into_raw(Box::new(FluentimContext::new()))
     })
 }
 
 /// # Safety
-/// `p` comes from `sweet_context_new` and is not used afterwards.
+/// `p` comes from `fluentim_context_new` and is not used afterwards.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_context_free(p: *mut SweetContext) {
+pub unsafe extern "C" fn fluentim_context_free(p: *mut FluentimContext) {
     if p.is_null() {
         return;
     }
@@ -46,8 +46,8 @@ pub unsafe extern "C" fn sweet_context_free(p: *mut SweetContext) {
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_context_set_notify(
-    p: *mut SweetContext,
+pub unsafe extern "C" fn fluentim_context_set_notify(
+    p: *mut FluentimContext,
     f: Option<NotifyFn>,
     user: *mut c_void,
 ) {
@@ -65,8 +65,8 @@ pub unsafe extern "C" fn sweet_context_set_notify(
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_process_key(
-    p: *mut SweetContext,
+pub unsafe extern "C" fn fluentim_process_key(
+    p: *mut FluentimContext,
     sym: u32,
     unicode: u32,
     mods: u32,
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn sweet_process_key(
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_apply_live(p: *mut SweetContext) -> bool {
+pub unsafe extern "C" fn fluentim_apply_live(p: *mut FluentimContext) -> bool {
     let c = unsafe { ctx(p) };
     guard(false, || c.apply_live())
 }
@@ -93,7 +93,7 @@ pub unsafe extern "C" fn sweet_apply_live(p: *mut SweetContext) -> bool {
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_select_candidate(p: *mut SweetContext, index: u32) -> bool {
+pub unsafe extern "C" fn fluentim_select_candidate(p: *mut FluentimContext, index: u32) -> bool {
     let c = unsafe { ctx(p) };
     guard(false, || c.select_candidate(index as usize))
 }
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn sweet_select_candidate(p: *mut SweetContext, index: u32
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_commit_all(p: *mut SweetContext) {
+pub unsafe extern "C" fn fluentim_commit_all(p: *mut FluentimContext) {
     let c = unsafe { ctx(p) };
     guard((), || c.commit_all())
 }
@@ -111,7 +111,7 @@ pub unsafe extern "C" fn sweet_commit_all(p: *mut SweetContext) {
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_reset(p: *mut SweetContext) {
+pub unsafe extern "C" fn fluentim_reset(p: *mut FluentimContext) {
     let c = unsafe { ctx(p) };
     guard((), || c.reset())
 }
@@ -125,8 +125,8 @@ pub unsafe extern "C" fn sweet_reset(p: *mut SweetContext) {
 /// # Safety
 /// `p` is a live context; `program` and `frontend` are NUL-terminated or null.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_context_set_info(
-    p: *mut SweetContext,
+pub unsafe extern "C" fn fluentim_context_set_info(
+    p: *mut FluentimContext,
     program: *const c_char,
     frontend: *const c_char,
     capabilities: u64,
@@ -144,25 +144,25 @@ pub unsafe extern "C" fn sweet_context_set_info(
 }
 
 /// Focus left the context (`deactivate`), called with or without a preedit: a
-/// preedit is committed as `sweet_commit_all` does; without one only the
+/// preedit is committed as `fluentim_commit_all` does; without one only the
 /// boundary is recorded. Returns whether anything was
 /// committed (the frontend then reads the snapshot).
 ///
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_focus_out(p: *mut SweetContext) -> bool {
+pub unsafe extern "C" fn fluentim_focus_out(p: *mut FluentimContext) -> bool {
     let c = unsafe { ctx(p) };
     guard(false, || c.boundary(Cause::Focus))
 }
 
 /// The context was reset (a click elsewhere in the text), with or without a
-/// preedit; as `sweet_focus_out`, recorded as a click.
+/// preedit; as `fluentim_focus_out`, recorded as a click.
 ///
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_click(p: *mut SweetContext) -> bool {
+pub unsafe extern "C" fn fluentim_click(p: *mut FluentimContext) -> bool {
     let c = unsafe { ctx(p) };
     guard(false, || c.boundary(Cause::Click))
 }
@@ -170,21 +170,21 @@ pub unsafe extern "C" fn sweet_click(p: *mut SweetContext) -> bool {
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_is_active(p: *mut SweetContext) -> bool {
+pub unsafe extern "C" fn fluentim_is_active(p: *mut FluentimContext) -> bool {
     unsafe { ctx(p) }.machine.is_active()
 }
 
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_is_open(p: *mut SweetContext) -> bool {
+pub unsafe extern "C" fn fluentim_is_open(p: *mut FluentimContext) -> bool {
     unsafe { ctx(p) }.open
 }
 
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_set_open(p: *mut SweetContext, open: bool) {
+pub unsafe extern "C" fn fluentim_set_open(p: *mut FluentimContext, open: bool) {
     let c = unsafe { ctx(p) };
     guard((), || c.set_open(open))
 }
@@ -195,7 +195,7 @@ pub unsafe extern "C" fn sweet_set_open(p: *mut SweetContext, open: bool) {
 /// # Safety
 /// `p` is a live context; `text` is NUL-terminated or null.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_set_left_context(p: *mut SweetContext, text: *const c_char) {
+pub unsafe extern "C" fn fluentim_set_left_context(p: *mut FluentimContext, text: *const c_char) {
     let _ = (p, text);
 }
 
@@ -204,14 +204,14 @@ pub unsafe extern "C" fn sweet_set_left_context(p: *mut SweetContext, text: *con
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_commit_text(p: *mut SweetContext) -> *const c_char {
+pub unsafe extern "C" fn fluentim_commit_text(p: *mut FluentimContext) -> *const c_char {
     unsafe { ctx(p) }.snap.commit.as_ptr()
 }
 
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_preedit_text(p: *mut SweetContext) -> *const c_char {
+pub unsafe extern "C" fn fluentim_preedit_text(p: *mut FluentimContext) -> *const c_char {
     unsafe { ctx(p) }.snap.preedit.as_ptr()
 }
 
@@ -220,25 +220,25 @@ pub unsafe extern "C" fn sweet_preedit_text(p: *mut SweetContext) -> *const c_ch
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_preedit_caret(p: *mut SweetContext) -> u32 {
+pub unsafe extern "C" fn fluentim_preedit_caret(p: *mut FluentimContext) -> u32 {
     unsafe { ctx(p) }.snap.caret
 }
 
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_preedit_span_count(p: *mut SweetContext) -> u32 {
+pub unsafe extern "C" fn fluentim_preedit_span_count(p: *mut FluentimContext) -> u32 {
     unsafe { ctx(p) }.snap.spans.len() as u32
 }
 
-/// Span `i`: byte range and attribute (`SWEET_SPAN_FOCUSED` for the target of
-/// candidate mode, `SWEET_SPAN_INPUT` otherwise).
+/// Span `i`: byte range and attribute (`FLUENTIM_SPAN_FOCUSED` for the target of
+/// candidate mode, `FLUENTIM_SPAN_INPUT` otherwise).
 ///
 /// # Safety
 /// `p` is a live context; the out pointers are valid.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_preedit_span(
-    p: *mut SweetContext,
+pub unsafe extern "C" fn fluentim_preedit_span(
+    p: *mut FluentimContext,
     i: u32,
     start: *mut u32,
     end: *mut u32,
@@ -259,7 +259,7 @@ pub unsafe extern "C" fn sweet_preedit_span(
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_candidate_count(p: *mut SweetContext) -> u32 {
+pub unsafe extern "C" fn fluentim_candidate_count(p: *mut FluentimContext) -> u32 {
     unsafe { ctx(p) }.snap.candidates.len() as u32
 }
 
@@ -268,7 +268,7 @@ pub unsafe extern "C" fn sweet_candidate_count(p: *mut SweetContext) -> u32 {
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_candidate(p: *mut SweetContext, i: u32) -> *const c_char {
+pub unsafe extern "C" fn fluentim_candidate(p: *mut FluentimContext, i: u32) -> *const c_char {
     let c = unsafe { ctx(p) };
     c.snap
         .candidates
@@ -281,7 +281,7 @@ pub unsafe extern "C" fn sweet_candidate(p: *mut SweetContext, i: u32) -> *const
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_candidate_cursor(p: *mut SweetContext) -> i32 {
+pub unsafe extern "C" fn fluentim_candidate_cursor(p: *mut FluentimContext) -> i32 {
     unsafe { ctx(p) }.snap.cursor
 }
 
@@ -291,6 +291,6 @@ pub unsafe extern "C" fn sweet_candidate_cursor(p: *mut SweetContext) -> i32 {
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn sweet_candidate_aux(p: *mut SweetContext) -> *const c_char {
+pub unsafe extern "C" fn fluentim_candidate_aux(p: *mut FluentimContext) -> *const c_char {
     unsafe { ctx(p) }.snap.aux.as_ptr()
 }

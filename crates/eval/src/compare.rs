@@ -5,14 +5,14 @@
 //! to the `== latency ==` line (or the end). Only Mitsume reports (header line
 //! `runtime: mitsume`, made with `--engine mitsume`) can be rerun.
 //!
-//! The zenz path (sweet-engine candidates scored by zenz on the own runtime,
-//! `--engine zenz`) was removed in M008 T011: an own-runtime report (header
+//! The zenz path (the earlier dictionary's candidates scored by zenz on the
+//! own runtime, `--engine zenz`) was removed in M008 T011: an own-runtime report (header
 //! line `runtime: own`; its `args:` has no `--engine`, as every report made
 //! before M008 T010, or `--engine zenz`) is a read-only record of M004–M008
 //! and is refused with one error line ([`ZENZ_REMOVED`]). A report without a
-//! `runtime: own|mitsume` line (every M004 report and the other sweet-zenz
-//! records) was recorded with the deleted sweet-zenz scorer and is refused
-//! too.
+//! `runtime: own|mitsume` line (every M004 report and the other records of
+//! the upstream zenz scorer) was recorded with the deleted upstream zenz
+//! scorer and is refused too.
 //!
 //! A Mitsume report reruns with its recorded args, which name every option
 //! it uses, and `--mitsume-assets` from the current command line; no
@@ -57,12 +57,12 @@ pub const ZENZ_REMOVED: &str =
 
 /// Fails unless the report's header has the line `runtime: own` or
 /// `runtime: mitsume`: every other report was recorded with the deleted
-/// sweet-zenz scorer.
+/// upstream zenz scorer.
 pub fn ensure_own(report: &str) -> anyhow::Result<()> {
     match header_value(report, "runtime")? {
         Some("own" | "mitsume") => Ok(()),
         _ => anyhow::bail!(
-            "the report was recorded with the deleted sweet-zenz scorer and cannot be rerun; the zenz path was removed in M008 and the report is a read-only record"
+            "the report was recorded with the deleted upstream zenz scorer and cannot be rerun; the zenz path was removed in M008 and the report is a read-only record"
         ),
     }
 }

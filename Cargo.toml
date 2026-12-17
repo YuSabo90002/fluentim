@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/engine", "crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval", "crates/mitsume"]
+members = ["crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval", "crates/mitsume", "crates/paths"]
 
 [workspace.package]
 version = "0.1.0"
@@ -8,12 +8,10 @@ edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
-fst = "0.4"
-memmap2 = "0.9"
 regex = "1"
 anyhow = "1"
 
-# Mitsume's tests (fluentim-mitsume, sweet-fcitx5, fluentim-eval) convert with
+# Mitsume's tests (fluentim-mitsume, fluentim-fcitx5, fluentim-eval) convert with
 # the pinned mitsume-v1-nano bundle; without optimization they take minutes
 # instead of seconds. Optimization never changes the arithmetic: Rust does not
 # contract or reorder float operations.

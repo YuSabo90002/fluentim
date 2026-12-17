@@ -21,7 +21,8 @@
 #      - *.tsv は scripts/privacy-tsv-allowlist.tsv に名指しした同梱データと、2 つの許可リスト
 #        自身だけ。名指しの行が追跡されていなければ（古い行）それも落ちる。
 #      - 範囲外のクレートと通信の部分のパスに追跡ファイルが 0 件: crates/{tsf,tsf-shim,macos,
-#        android,installer,settings,ui}/・android/・macos/・crates/engine/src/simeji.rs・
+#        android,installer,settings,ui}/・android/・macos/・crates/engine/（M009 で消した）・
+#        crates/engine/src/simeji.rs・
 #        crates/engine/src/reports.rs・crates/settings/src/update.rs・crates/engine/src/session.rs・
 #        crates/engine/src/session/・crates/engine/tests/session.rs・crates/fcitx5/cpp/ui.cpp。
 #   3. code — crates/ の Rust・C・C++ のソース（*.rs *.c *.cc *.cpp *.h。データファイルは見ない）:
@@ -58,6 +59,14 @@
 #            製品のコードが使うのは Writer::at_default だけ）。
 #        (d) crates/input/Cargo.toml・crates/rule/Cargo.toml が fluentim-log（`../log`）に依存しない
 #            （先頭が `#` の行は数えない）。
+#        許可の行は置かない。
+#      - 置き場所のクレート fluentim-paths（crates/paths/src）は読むだけ:
+#        (a) ファイルへの書き込みの API（fcitx5 クレート・状態機械・規則のクレートと同じ File::create・
+#            OpenOptions・fs::write・fs::create_dir・fs::create_dir_all・fs::rename・fs::remove_file・
+#            fs::copy・fs::hard_link・fs::set_permissions・fopen・ofstream と DirBuilder）がない。
+#        (b) 環境変数を読む（env::var・env::var_os・env::vars・env::vars_os）のは
+#            `env::var_os("XDG_CONFIG_HOME")` のように名前を文字列で書いた XDG_CONFIG_HOME・
+#            XDG_DATA_HOME・HOME だけ。
 #        許可の行は置かない。
 #      先頭の空白の後が `//` の行（`///`・`//!` を含むコメント）は数えない。
 #   4. crates — `cargo tree --workspace --locked --offline -e normal` に reqwest・ureq・hyper・
@@ -210,6 +219,7 @@ fi
 REMOVED_PATHS=(
   crates/tsf/ crates/tsf-shim/ crates/macos/ crates/android/ crates/installer/ crates/settings/ crates/ui/
   android/ macos/
+  crates/engine/
   crates/engine/src/simeji.rs
   crates/engine/src/reports.rs
   crates/settings/src/update.rs
@@ -296,7 +306,7 @@ if want index; then
     bad "index: 範囲外のクレート・通信の部分・旧 Session のパスに追跡ファイルがあります:"
     printf '  %s\n' "${removed_hits[@]}" >&2
   else
-    ok "index: 範囲外のクレート・android/・macos/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない"
+    ok "index: 範囲外のクレート・android/・macos/・crates/engine/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない"
   fi
 fi
 
@@ -405,6 +415,34 @@ if want code; then
     printf '%s\n' "${log_env_bad[@]}" >&2
   else
     ok "code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は \$XDG_STATE_HOME か \$HOME/.local/state の下）"
+  fi
+
+  # 置き場所のクレート fluentim-paths（crates/paths/src）は読むだけ: ファイルへの書き込みの API がなく、
+  # 環境変数は XDG_CONFIG_HOME・XDG_DATA_HOME・HOME だけを読む（許可の行は置かない）。
+  paths_write_re='\b(File::create|OpenOptions|DirBuilder|fopen|ofstream)\b|\bfs::(write|create_dir|create_dir_all|rename|remove_file|copy|hard_link|set_permissions)\b'
+  paths_write_hits="$(grep_sources "$paths_write_re" crates/paths/src/ || true)"
+  if [ -n "$paths_write_hits" ]; then
+    bad "code: crates/paths/src にファイルやディレクトリを作る・書く・権限を変える API があります:"
+    printf '%s\n' "$paths_write_hits" >&2
+  else
+    ok "code: crates/paths/src にファイルやディレクトリを作る・書く・権限を変える API はない"
+  fi
+
+  paths_env_ok_re='\benv::(var|var_os)\("(XDG_CONFIG_HOME|XDG_DATA_HOME|HOME)"\)'
+  paths_env_bad=()
+  while IFS= read -r hit; do
+    [ -n "$hit" ] || continue
+    text="${hit#*:*:}"
+    # 許される読み方が 1 つもない行では grep が 1 を返す（pipefail で落ちないように || true）。
+    all="$(printf '%s\n' "$text" | { grep -oE "$log_env_re" || true; } | wc -l)"
+    allowed="$(printf '%s\n' "$text" | { grep -oE "$paths_env_ok_re" || true; } | wc -l)"
+    [ "$all" -eq "$allowed" ] || paths_env_bad+=("$hit")
+  done < <(grep_sources "$log_env_re" crates/paths/src/ || true)
+  if [ "${#paths_env_bad[@]}" -gt 0 ]; then
+    bad "code: crates/paths/src で環境変数を読む所が XDG_CONFIG_HOME・XDG_DATA_HOME・HOME の外にあります:"
+    printf '%s\n' "${paths_env_bad[@]}" >&2
+  else
+    ok "code: crates/paths/src で環境変数を読むのは XDG_CONFIG_HOME・XDG_DATA_HOME・HOME だけ"
   fi
 
   # N2: fluentim の製品のコードはログを読み戻さず、書き先も選ばない。

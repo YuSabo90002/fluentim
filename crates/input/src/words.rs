@@ -6,7 +6,7 @@
 //! index maps the reading typing a listed word gives when its keys are not romaji
 //! (`test` -> てst), and that reading with the final consonant doubled by the next
 //! word's first key (`discordde` -> ぢscおrっで), to the word; the first word in
-//! list order keeps a reading. Unlike sweet-engine's index, it has **no**
+//! list order keeps a reading. Unlike the earlier upstream index, it has **no**
 //! bundled-reading exclusion: no other table removes readings from it, so every
 //! listed word's readings are in it.
 //!

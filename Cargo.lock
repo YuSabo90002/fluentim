@@ -22,13 +22,25 @@ name = "fluentim-eval"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "fluentim-fcitx5",
  "fluentim-input",
  "fluentim-mitsume",
  "fluentim-rule",
  "libc",
  "regex",
  "serde_json",
- "sweet-fcitx5",
+]
+
+[[package]]
+name = "fluentim-fcitx5"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "fluentim-input",
+ "fluentim-log",
+ "fluentim-mitsume",
+ "fluentim-paths",
+ "fluentim-rule",
 ]
 
 [[package]]
@@ -61,18 +73,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fluentim-paths"
+version = "0.1.0"
+dependencies = [
+ "fluentim-log",
+]
+
+[[package]]
 name = "fluentim-rule"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde",
 ]
-
-[[package]]
-name = "fst"
-version = "0.4.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ab85b9b05e3978cc9a9cf8fea7f01b494e1a09ed3037e16ba39edc7a29eb61a"
 
 [[package]]
 name = "itoa"
@@ -219,27 +232,6 @@ dependencies = [
  "serde",
  "serde_core",
  "zmij",
-]
-
-[[package]]
-name = "sweet-engine"
-version = "0.1.0"
-dependencies = [
- "fst",
- "memmap2",
- "serde_json",
-]
-
-[[package]]
-name = "sweet-fcitx5"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "fluentim-input",
- "fluentim-log",
- "fluentim-mitsume",
- "fluentim-rule",
- "sweet-engine",
 ]
 
 [[package]]

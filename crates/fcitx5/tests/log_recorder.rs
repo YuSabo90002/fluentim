@@ -24,8 +24,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use fluentim_input::{BoundaryCause, FlushPiece, FlushTrigger, InputConfig, InputMachine, Key, LogEvent};
 use fluentim_log::{Cause, EditAction, Event, Record, Trigger, Writer, file_name_for, parse_line};
-use sweet_fcitx5::LogSettings;
-use sweet_fcitx5::logging::{CAP_PASSWORD, ContextInfo, Recorder, next_ctx};
+use fluentim_fcitx5::LogSettings;
+use fluentim_fcitx5::logging::{CAP_PASSWORD, ContextInfo, Recorder, next_ctx};
 
 /// A fixed event time (2026-11-30 03:00 UTC): every write goes to one daily file.
 const T: u64 = 1_796_000_000_000;
@@ -498,8 +498,8 @@ fn e9_on_with_an_empty_preedit_writes_at_once() {
     let mut r = Recorder::new(22);
     r.decide(&on(), &app(), false, &mut out, T);
     assert!(out.is_empty(), "the first decision writes no gate");
-    r.decide(&on(), &ContextInfo { capabilities: sweet_fcitx5::logging::CAP_SENSITIVE, ..app() }, false, &mut out, T);
-    r.decide(&on(), &ContextInfo { capabilities: sweet_fcitx5::logging::CAP_TERMINAL, ..app() }, false, &mut out, T);
+    r.decide(&on(), &ContextInfo { capabilities: fluentim_fcitx5::logging::CAP_SENSITIVE, ..app() }, false, &mut out, T);
+    r.decide(&on(), &ContextInfo { capabilities: fluentim_fcitx5::logging::CAP_TERMINAL, ..app() }, false, &mut out, T);
     r.decide(&on(), &app(), false, &mut out, T);
     assert!(!r.skipping());
     r.record(vec![piece("海", "うみ", "umi", false, FlushTrigger::Judgment)], Cause::Focus, false, true, &mut out, T);
