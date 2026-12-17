@@ -311,8 +311,8 @@ Open questions
 Goal: The cut-off judgment is computed from Mitsume's calibrated per-segment marginal probabilities with right-context-depth thresholds, replacing the fixed `hold` rule and `threshold_nats`, and becomes default only when the replay shows it not worse than the margin judgment, with calibration data, method, parameters and curve committed; a negative measurement is recorded and the margin judgment stays default.
 Depends on: [M008]
 Surfaces: evaluation command, fcitx5 IME
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/010-marginal-cutoff
 Integrated: null
 
 Scope: in
