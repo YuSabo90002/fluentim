@@ -274,8 +274,8 @@ Open questions
 Goal: The fcitx5 addon, C ABI, crate names and environment variables carry no sweet-ime naming, `paths` lives in the new `fluentim-paths` crate, the last sweet-derived file (the sweet-engine crate) is deleted, and LICENSE, installed notices, provenance/Nix-output/privacy checks and docs are updated so no sweet-ime code or notice remains.
 Depends on: [M008]
 Surfaces: fcitx5 IME, installed package, evaluation command
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/009-frontend-licence-flip
 Integrated: null
 
 Scope: in
