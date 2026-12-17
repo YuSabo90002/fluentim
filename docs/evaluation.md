@@ -1,6 +1,8 @@
 # 評価コマンド（fluentim-eval）
 
-fluentim-eval は、fluentim の暗黙確定の判定を、固定した公開コーパスで測るオフラインのコマンドです。IME と同じ `InputMachine` と今のエンジン（`fluentim_rule::Engine`）に打鍵を 1 つずつ渡し、打鍵ごとに同期で判定して、決まった形の報告を標準出力に出します。エンジンを替えるときは、この報告を基準と比べて「悪くなっていない」ことを数で確かめます。
+fluentim-eval は、fluentim の暗黙確定の判定を、固定した公開コーパスで測るオフラインのコマンドです。IME と同じ `InputMachine` と IME の変換器 Mitsume（`fluentim_mitsume::ImeJudge`。`--engine mitsume` を `--adapter` なしで付けたときは M006 の判定）に打鍵を 1 つずつ渡し、打鍵ごとに同期で判定して、決まった形の報告を標準出力に出します。エンジンを替えるときは、この報告を基準と比べて「悪くなっていない」ことを数で確かめます。
+
+前の既定（sweet-engine の候補を自前のランタイムの zenz で採点する経路、`--engine zenz`）は M008 の T011 で評価から消しました。zenz の報告は読むだけの記録です（下の「M008 の zenz の経路の削除（T011）」）。
 
 評価のデータは Nix の固定出力（コミットとハッシュを固定した取得）だけから来ます。コマンドは実行中に何も取得せず、何も送りません。入力ログも使いません。
 
@@ -25,44 +27,41 @@ unshare -rn "$ev/bin/fluentim-eval" --subset reduced > report.txt
 ## オプション
 
 ```text
-fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--adapter ime] [--curves] [--slices] [--ablation] [--compare <file>]
+fluentim-eval [--engine mitsume] [--adapter ime] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--mitsume-assets <dir>] [--curves] [--slices] [--ablation] [--compare <file>]
 fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>]
-fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>] [--assets <dir>]
-fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>] [--assets <dir>]
+fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> [--data <dir>]
+fluentim-eval --versus <zenz report> --report <mitsume report> [--data <dir>]
 fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report>
+fluentim-eval --default-check <previous default report> --baseline <recorded baseline> --report <mitsume report>
 ```
 
 | オプション | 既定 | 意味 |
 |------------|------|------|
-| `--engine` | `mitsume`（`--adapter ime` と同じ。M008 T010 から） | 評価する変換器。`mitsume` は固定した mitsume-engine と mitsume-v1-nano で、IME の既定の変換器（`converter = mitsume`）。`--engine` を付けないときは `--engine mitsume --adapter ime` と同じで、IME の Mitsume の判定を IME の既定の閾値で回す（下の「M008 の既定の切り替え」）。`--engine mitsume` を `--adapter` なしで付けたときは M006 の判定（下の `--adapter ime`）。`zenz` は IME の前の既定（`converter = sweet`。sweet-engine の候補を自前のランタイムの zenz で採点。その経路を消すまでの一時的なもの）。`mitsume` のとき `--kernel`・`--activations`・`--model`・`--strong-nats` は使い方の誤り（終了状態 2。`--strong-nats` は `--adapter ime` のときだけ使える）で、`--threshold-nats` は文節の 1 位と 2 位の候補の点数の差（`gap`）の閾値。新しく書く報告の `args:` はいつも `--engine` で始まる（zenz は `--engine zenz --model …`）。`--engine` のない `args:`（M008 T010 より前の zenz の報告すべて）は `--compare` が zenz として読む |
-| `--model` | `xsmall` | zenz のモデル。`small` は判定の閾値を測ったモデルではないので、報告に `(uncalibrated)` と付く |
+| `--engine` | `mitsume`（`--adapter ime` と同じ。M008 T010 から） | 評価する変換器。値は `mitsume` だけで、固定した mitsume-engine と mitsume-v1-nano（IME の既定の変換器）。`--engine` を付けないときは `--engine mitsume --adapter ime` と同じで、IME の Mitsume の判定を IME の既定の閾値で回す（下の「M008 の既定の切り替え」）。`--engine mitsume` を `--adapter` なしで付けたときは M006 の判定（下の `--adapter ime`）。`--engine zenz`（IME の前の既定。sweet-engine の候補を自前のランタイムの zenz で採点）は M008 の T011 で消したので、使い方を標準エラーに出して終了状態 2（下の「M008 の zenz の経路の削除（T011）」）。`--threshold-nats` は文節の 1 位と 2 位の候補の点数の差（`gap`）の閾値。新しく書く報告の `args:` はいつも `--engine mitsume` で始まる |
 | `--subset` | `full` | 使うコーパスの部分（下の「部分集合」） |
 | `--seed` | `20261211` | `reduced` の選び方と UD GSD の分け方の種 |
-| `--threads` | `8` | 始めに、使ってよい CPU のうち先頭の n 個に CPU アフィニティを絞る。自前のランタイムの計算のスレッドの数にもなる |
-| `--quality-threads <n>` | `1` | `--engine mitsume` だけ。品質の回（と `--curves`）を判定する Mitsume の ggml のスレッドの数。1 以上でなければ使い方の誤り（終了状態 2）。`--engine zenz`（既定）と使うと使い方の誤り（終了状態 2）。`1` のときは `args:` に入らず、`1` 以外のとき `--threshold-nats` の後に ` --quality-threads <n>` が付く。`--compare` は `args:` にこれがない報告（M008 T001 より前の Mitsume の報告すべて）を `1` で再実行する。`== mitsume ==` の `quality threads:` の行がこの値になる（M008 の評価は、1 と IME のスレッドの数で結果が違うとき IME のスレッドの数で品質の回を回す。`docs/m008-mitsume.md`） |
+| `--threads` | `8` | 始めに、使ってよい CPU のうち先頭の n 個に CPU アフィニティを絞る。遅延の回の Mitsume のスレッドの数にもなる |
+| `--quality-threads <n>` | `1` | 品質の回（と `--curves`）を判定する Mitsume の ggml のスレッドの数。1 以上でなければ使い方の誤り（終了状態 2）。`1` のときは `args:` に入らず、`1` 以外のとき `--threshold-nats` の後に ` --quality-threads <n>` が付く。`--compare` は `args:` にこれがない報告（M008 T001 より前の Mitsume の報告すべて）を `1` で再実行する。`== mitsume ==` の `quality threads:` の行がこの値になる（M008 の評価は、1 と IME のスレッドの数で結果が違うとき IME のスレッドの数で品質の回を回す。`docs/m008-mitsume.md`） |
 | `--latency-passes` | `3` | 遅延を測る回数。`0` で `== latency ==` の節を出さない |
-| `--kernel` | `auto` | 自前のランタイムの内積の計算の経路。`auto` は AVX2 があれば `avx2`、なければ `scalar`。`scalar` は基準のスカラーの経路。どれを選んでも点数のビットは同じ |
-| `--activations` | `int8` | 自前のランタイムの、重みの行列に入る活性の形。`int8` は行の中の 8 個ずつの組ごとに量子化した int8 の活性と int32 の和（既定。注意の出力の射影だけは f32 の活性）、`f32` はすべての射影で f32 の活性（`int8` を入れる前の点数）。どちらかで点数のビットが変わる（下の「int8 化と再較正」）。採点器を選ぶものではない |
-| `--threshold-nats <x>` | `--adapter ime`（既定）は IME の既定（`sweet_fcitx5::MITSUME_THRESHOLD_NATS`、今は `1.0`）。`--engine zenz` と M006 の判定は IME の `converter = sweet` の既定（`sweet_fcitx5::SWEET_THRESHOLD_NATS`、`2.7`。M008 T010 より前の IME の既定） | 打鍵の再生と遅延の回の判定の閾値 `threshold_nats`。有限で 0 以上（config.txt のキーと同じ決まり）でなければ使い方の誤り（終了状態 2）。AJIMEE と Mozc の変換は閾値を使わないので、動くのは `== typing ==` の数と分布だけ |
-| `--strong-nats <y>` | `--adapter ime`（既定）は `sweet_fcitx5::MITSUME_STRONG_NATS`（今は `3.0`）、`--engine zenz` は `sweet_fcitx5::SWEET_STRONG_NATS`（`1.39`） | 同じく `strong_nats`。決まりは `--threshold-nats` と同じ |
+| `--threshold-nats <x>` | `--adapter ime`（既定）は IME の既定（`sweet_fcitx5::MITSUME_THRESHOLD_NATS`、今は `1.0`）。M006 の判定は IME の `converter = sweet` の既定（`sweet_fcitx5::SWEET_THRESHOLD_NATS`、`2.7`。M008 T010 より前の IME の既定） | 打鍵の再生と遅延の回の判定の閾値 `threshold_nats`。有限で 0 以上（config.txt のキーと同じ決まり）でなければ使い方の誤り（終了状態 2）。AJIMEE と Mozc の変換は閾値を使わないので、動くのは `== typing ==` の数と分布だけ |
+| `--strong-nats <y>` | `sweet_fcitx5::MITSUME_STRONG_NATS`（今は `3.0`） | `--adapter ime` だけ（M006 の判定と使うと使い方の誤り、終了状態 2）。同じく `strong_nats`（Mitsume に引き継いだ同音の保留の閾値。差は Mitsume から作り、zenz は使わない）。決まりは `--threshold-nats` と同じ |
 | `--hold <h>` | IME の既定（`sweet_fcitx5::Settings::default()` の `hold`、今は `3`） | 打鍵の再生と遅延の回の `hold`（先頭の文節を暗黙に確定するのに、その右に要る決まった入力の文節の数）。`1` から `4`（`fluentim_rule::check_hold`、config.txt のキーと同じ決まり）でなければ使い方の誤り（終了状態 2）。AJIMEE と Mozc の変換は 1 回の判定なので `hold` を使わず、動くのは `== typing ==` の数と分布だけ。IME の `hold` は変えない（M006 の hold の掃引のためのもの。下の「M006 の hold の掃引」） |
 | `--typing-split` | `test` | 打鍵の再生に使う UD GSD の分割。`dev` は除外しない dev の文を再生する（`corpus: ud-gsd dev, lines: <n>`）。AJIMEE と Mozc は変わらない。`dev` は `--subset full` とだけ使える（ほかは使い方の誤り、終了状態 2）。閾値を選び直すためのもの（下の「int8 化と再較正」） |
 | `--data` | ビルド時に埋めた `eval-data` のストアパス | 評価データのディレクトリ |
-| `--assets` | ビルド時に埋めた `.#fluentim` の `share/fluentim` | `system.dict` と `zenz-v3.1-{xsmall,small}/` |
 | `--mitsume-assets <dir>` | ビルド時に埋めた `.#mitsume-v1-nano` のストアパス（`fluentim_eval::mitsume::default_bundle_dir()`）。`--adapter ime` のときはビルド時に埋めた `.#fluentim` の `share/fluentim/mitsume-v1-nano`（`FLUENTIM_EVAL_MITSUME_IME_DIR`、`fluentim_eval::mitsume::default_ime_bundle_dir()`。`english.dat` を含む、IME に入る束） | `--engine mitsume` の束（`config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors`）のディレクトリ。`args:` には入らない |
-| `--adapter ime` | `--engine` なしでは `ime`（既定）。`--engine mitsume` を付けて `--adapter` を付けないときは M006 の判定 | Mitsume だけ（`--engine zenz` と使うと使い方の誤り、終了状態 2）。値は `ime` だけ。IME の Mitsume の判定 `fluentim_mitsume::ImeJudge`（固定区間・SCOWL で英語と決めた綴り・長さの上限・最後の文節の同音の差、M008 T005）で品質の回・`--slices`・`--ablation`・遅延の回を判定する。束は IME に入る束（上の `--mitsume-assets`）。`--engine mitsume` を付けて `--adapter` を付けないときは M006 の判定 `MitsumeJudge`（`english.dat` のない `.#mitsume-v1-nano`、同音の差はいつも無限大）で、それまでの報告をそのまま再現する（その `args:` には `--adapter` が入らない）。`--adapter ime` のときは `--strong-nats` が使え、閾値の既定は `sweet_fcitx5::MITSUME_THRESHOLD_NATS`・`sweet_fcitx5::MITSUME_STRONG_NATS`、`args:` は `--engine mitsume --adapter ime --subset <s> --seed <n> --threads <t> --latency-passes <l> --threshold-nats <x> --strong-nats <y>`（2 つの閾値をいつも書く）で始まる。`--curves` とは使えない（使い方の誤り、終了状態 2）。`== typing ==` は zenz と同じく `length-bound holds:` の行で終わり、`== mitsume ==` に `adapter: ime` と `english.dat:` の SHA-256 が出る（下の「mitsume」）。遅延の回は回ごとに新しく開いた `ImeJudge`（`--threads` のスレッド）で測る |
-| `--curves` | なし | 値をとらないフラグ。品質の節の後に `== curves ==` の節（切りはなしの確信度の risk-coverage 曲線）を足す（下の「M006 の切りはなしの確信度の曲線」）。どちらのエンジンでも、`--typing-split dev` とも使える。`args:` の最後に ` --curves` が付く。ほかの節は付けないときとバイト単位で同じ |
-| `--slices` | なし | 値をとらないフラグ。どちらのエンジンでも。品質の節の後に `== slices ==` の節（文脈つきの項目の完全一致と、sweet-engine のラティスの追加と捨てた表ごとの項目の切り出し。下の「M008 の評価の追加」）を足す。`args:` の `--curves` の位置の後に ` --slices` が付く。付けないときの報告は前と同じ |
-| `--ablation` | なし | 値をとらないフラグ。どちらのエンジンでも。`== ablation ==` の節（保留の条件を 1 つずつ外した打鍵の再生。下の「M008 の評価の追加」）を足す。`args:` の最後（`--slices` の後）に ` --ablation` が付く。付けないときの報告は前と同じ |
-| `--sweep`・`--reference <file>` | なし | 2 つ一緒に使う（片方だけは使い方の誤り、終了状態 2）。`--engine mitsume` だけ。報告の代わりに、dev の分割で `threshold_nats` × `strong_nats` の格子を探す（下の「M008 の評価の追加」）。`--typing-split dev` がないと使い方の誤り（終了状態 2。テストの分割では閾値を選ばない）。`--compare`・`--curves`・`--slices`・`--ablation` と 0 以外の `--latency-passes` は使い方の誤り（終了状態 2。`--latency-passes` の既定はこのとき 0）。選べた点があれば終了状態 0、`chosen: none` と実行時の誤り（参照の報告の誤りも）は 1 |
+| `--adapter ime` | `--engine` なしでは `ime`（既定）。`--engine mitsume` を付けて `--adapter` を付けないときは M006 の判定 | 値は `ime` だけ。IME の Mitsume の判定 `fluentim_mitsume::ImeJudge`（固定区間・SCOWL で英語と決めた綴り・長さの上限・最後の文節の同音の差、M008 T005）で品質の回・`--slices`・`--ablation`・遅延の回を判定する。束は IME に入る束（上の `--mitsume-assets`）。`--engine mitsume` を付けて `--adapter` を付けないときは M006 の判定 `MitsumeJudge`（`english.dat` のない `.#mitsume-v1-nano`、同音の差はいつも無限大）で、それまでの報告をそのまま再現する（その `args:` には `--adapter` が入らない）。`--adapter ime` のときは `--strong-nats` が使え、閾値の既定は `sweet_fcitx5::MITSUME_THRESHOLD_NATS`・`sweet_fcitx5::MITSUME_STRONG_NATS`、`args:` は `--engine mitsume --adapter ime --subset <s> --seed <n> --threads <t> --latency-passes <l> --threshold-nats <x> --strong-nats <y>`（2 つの閾値をいつも書く）で始まる。`--curves` とは使えない（使い方の誤り、終了状態 2）。`== typing ==` は `length-bound holds:` の行で終わり、`== mitsume ==` に `adapter: ime` と `english.dat:` の SHA-256 が出る（下の「mitsume」）。遅延の回は回ごとに新しく開いた `ImeJudge`（`--threads` のスレッド）で測る |
+| `--curves` | なし | 値をとらないフラグ。品質の節の後に `== curves ==` の節（切りはなしの確信度の risk-coverage 曲線）を足す（下の「M006 の切りはなしの確信度の曲線」）。M006 の判定だけ（`--adapter ime` とは使えない）。`--typing-split dev` とも使える。`args:` の最後に ` --curves` が付く。ほかの節は付けないときとバイト単位で同じ |
+| `--slices` | なし | 値をとらないフラグ。どちらの判定でも。品質の節の後に `== slices ==` の節（文脈つきの項目の完全一致と、文字の種類ごとの項目の切り出し。下の「M008 の評価の追加」）を足す。`args:` の `--curves` の位置の後に ` --slices` が付く。付けないときの報告は前と同じ |
+| `--ablation` | なし | 値をとらないフラグ。どちらの判定でも。`== ablation ==` の節（保留の条件を 1 つずつ外した打鍵の再生。下の「M008 の評価の追加」）を足す。`args:` の最後（`--slices` の後）に ` --ablation` が付く。付けないときの報告は前と同じ |
+| `--sweep`・`--reference <file>` | なし | 2 つ一緒に使う（片方だけは使い方の誤り、終了状態 2）。報告の代わりに、dev の分割で `threshold_nats` × `strong_nats` の格子を探す（下の「M008 の評価の追加」）。`--typing-split dev` がないと使い方の誤り（終了状態 2。テストの分割では閾値を選ばない）。`--compare`・`--curves`・`--slices`・`--ablation` と 0 以外の `--latency-passes` は使い方の誤り（終了状態 2。`--latency-passes` の既定はこのとき 0）。選べた点があれば終了状態 0、`chosen: none` と実行時の誤り（参照の報告の誤りも）は 1 |
 | `--compare <file>` | なし | 前の報告と比べる（下の「基準との比べ方」） |
-| `--against <file>`・`--latency-against <file>`・`--report <file>` | なし | 3 つ一緒に使い、3 つの報告の出力の行を比べるだけ（何も実行せず、モデルも読まない。下の「`--against`」）。3 つのどれかが欠けるか、`--data`・`--assets` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
-| `--versus <file>`・`--report <file>` | なし | 2 つ一緒に使い、zenz の報告と Mitsume の報告の出力の行を指標ごとに比べるだけ（何も実行せず、モデルも読まない。下の「`--versus`」）。`--report` が欠けるか、`--data`・`--assets` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
-| `--composer-check <file>`・`--latency-old <file>`・`--report <file>` | なし | 3 つ一緒に使い、前の既定の報告・古い合成器の版の報告・自前の合成器の版の報告の出力の行を比べるだけ（何も実行せず、モデルも読まない。下の「`--composer-check`」）。3 つのどれかが欠けるか、ほかのオプション（`--data`・`--assets` も）と一緒に使うと使い方の誤り（終了状態 2） |
+| `--against <file>`・`--latency-against <file>`・`--report <file>` | なし | 3 つ一緒に使い、3 つの報告の出力の行を比べるだけ（何も実行せず、モデルも読まない。下の「`--against`」）。3 つのどれかが欠けるか、`--data` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2） |
+| `--versus <file>`・`--report <file>` | なし | 2 つ一緒に使い、zenz の報告と Mitsume の報告の出力の行を指標ごとに比べるだけ（何も実行せず、モデルも読まない。下の「`--versus`」）。`--report` が欠けるか、`--data` 以外のオプションと一緒に使うと使い方の誤り（終了状態 2）。zenz の報告は読むだけなので、M008 の T011 の後も使える |
+| `--composer-check <file>`・`--latency-old <file>`・`--report <file>` | なし | 3 つ一緒に使い、前の既定の報告・古い合成器の版の報告・自前の合成器の版の報告の出力の行を比べるだけ（何も実行せず、モデルも読まない。下の「`--composer-check`」）。3 つのどれかが欠けるか、ほかのオプション（`--data` も）と一緒に使うと使い方の誤り（終了状態 2） |
 
 `--opt value` と `--opt=value` のどちらも使えます。同じオプションを 2 回書くと後のほうが効きます。`-h`・`--help` で使い方を出します。
 
-採点器は fluentim の自前のランタイム（`crates/runtime`）だけです。旧採点器 sweet-zenz と、それを選ぶ `--runtime`・`--score-delta` は M005 で消したので、今は知らないオプション（使い方の誤り、終了状態 2）です。
+旧採点器 sweet-zenz と、それを選ぶ `--runtime`・`--score-delta` は M005 で消し、zenz とその自前のランタイムだけに使った `--model`・`--kernel`・`--activations`・`--assets`（`system.dict` と zenz のモデルのディレクトリ）は M008 の T011 で消したので、今は知らないオプション（使い方の誤り、終了状態 2）です。`--engine zenz` も使い方の誤り（終了状態 2）です。
 
 ## 部分集合
 
@@ -76,7 +75,7 @@ fluentim-eval --composer-check <previous report> --latency-old <old composer rep
 
 ## 報告の形
 
-UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`golden`・`latency` の順に並びます。`--slices`・`--ablation` のときは `distributions` の後に `slices`・`ablation` がこの順に入り、`--curves` のときはその後に `curves` が入ります（どれも `golden`、Mitsume では `mitsume` の前。比べる部分に入ります）。`golden` は自前のランタイム（`runtime: own`）の報告にあり、M005 で消した sweet-zenz で記録した報告にはありません。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
+UTF-8・LF です。節は `== <名前> ==` の行で始まり、`header`・`data`・`typing`・`conversion`・`distributions`・`golden`・`latency` の順に並びます。`--slices`・`--ablation` のときは `distributions` の後に `slices`・`ablation` がこの順に入り、`--curves` のときはその後に `curves` が入ります（どれも `golden`、Mitsume では `mitsume` の前。比べる部分に入ります）。`golden` は自前のランタイム（`runtime: own`、zenz）の報告にあり、M005 で消した sweet-zenz で記録した報告にはありません。M008 の T011 の後に作る報告はすべて Mitsume の報告（`runtime: mitsume`）で、`golden` はありません。下の `golden`・`header` の zenz の行の説明は、読むだけの記録の zenz の報告を読むためのものです。`latency` は最後で、`--latency-passes 0` のときはありません。報告には時刻もファイルのパスも出ません。
 
 数の形: 率は小数 2 桁の百分率（`12.34%`、整数の計算で四捨五入）、分布の要約は小数 3 桁、数は整数、遅延はミリ秒の小数 2 桁です。
 
@@ -151,7 +150,7 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 - `score-dump hash: <16 桁の小文字の 16 進>`: 記録をすべて、呼んだ順に、次のバイト列にして、64 ビットの FNV-1a（offset basis `0xcbf29ce484222325`、prime `0x100000001b3`）をとったもの。1 件ごとに、族の 1 バイト（`Context` は 0、`Homophone` は 1）、プロンプトの UTF-8 のバイト数（u32 リトルエンディアン）とそのバイト、候補の数（u32 LE）、候補ごとに UTF-8 のバイト数（u32 LE）とそのバイト、そして `Scores` なら点数ごとの `f32::to_bits()`（u32 LE）、`TooLong` なら u32 の `0xFFFFFFFF` と `tokens`（u32 LE）。丸めた文字ではなく点数のビットそのものをとるので、どれか 1 つの点数の 1 ビットが変わってもハッシュは変わります。
 - `cold-prefill hash: <16 桁の小文字の 16 進>`: 同じ記録を同じ順に、別に読み込んだ自前の `Runtime`（同じ `--threads`・`--kernel`）で、呼び出しのたびに `clear_cache()` してから採点し直し（キャッシュなしの冷たい前処理）、その結果で同じように作ったハッシュ。`score-dump hash` と同じなら、打鍵の再生のように前の打鍵の接頭辞のキャッシュを使った採点（温かい）と、キャッシュなしの採点（冷たい）が同じビットを返したことになります。
 
-ランタイムは、スレッドの数・`--kernel`・キャッシュの状態によらず同じ点数のビットを返すように作ってあります（`crates/runtime/src/lib.rs`）。そのため、同じモデル・同じ部分集合・同じ種なら、`score-dump hash` は 2 回の実行でも、`--kernel scalar` と `auto` でも、`--threads 1` と `8` でも同じで、`cold-prefill hash` とも同じです（M005 では別の ISA をエミュレーションで動かしても同じでした。その対象は M006 で外しました）。点数のビットは `crates/eval/tests/golden_bits.rs` が、決まったプロンプトの組をスカラーと SIMD の経路、1 と 8 スレッドで採点して確かめています。
+ランタイムは、スレッドの数・`--kernel`・キャッシュの状態によらず同じ点数のビットを返すように作ってあります（`crates/runtime/src/lib.rs`）。そのため、同じモデル・同じ部分集合・同じ種なら、`score-dump hash` は 2 回の実行でも、`--kernel scalar` と `auto` でも、`--threads 1` と `8` でも同じで、`cold-prefill hash` とも同じです（M005 では別の ISA をエミュレーションで動かしても同じでした。その対象は M006 で外しました）。点数のビットは `crates/eval/tests/golden_bits.rs` が、決まったプロンプトの組をスカラーと SIMD の経路、1 と 8 スレッドで採点して確かめていました（そのテストと `== golden ==` を出すコードは、zenz の経路と一緒に M008 の T011 で消しました）。
 
 ### mitsume
 
@@ -185,7 +184,7 @@ AJIMEE-Bench と Mozc の回帰テストの項目を、IME の依頼の形で直
 nix run .#eval -- --compare baseline.txt
 ```
 
-`--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。実行し直せるのは `runtime: own` か `runtime: mitsume` の行がある報告です。`runtime: own` の報告は、`args:` に `--engine` がなくても（M008 T010 より前の zenz の報告すべて）`--engine zenz` で実行し直します。`runtime: mitsume` の報告の `args:` に `--adapter` がなければ M006 の判定で実行し直します。`runtime: mitsume` の報告（`--engine mitsume` で作ったもの）は、記録した `args:`（使うオプションをすべて書いてある）と、今のコマンドラインの `--mitsume-assets` で実行し直します。どちらの行もない報告（M004 の基準すべてと、ほかの sweet-zenz で記録した報告）だけは、消した sweet-zenz の採点器で記録したと標準エラーに 1 行を出して終了状態 1 です。`args:` に `--activations` がない報告（`int8` を入れる前の自前のランタイムの報告すべて）は `--activations f32` で実行し直します。`args:` に `--threshold-nats`・`--strong-nats` がない報告は、今の既定が何であっても `3.0 / 1.39` で、`--typing-split` がない報告は `test` の分割で実行し直します（T004 より前の報告すべて）。`args:` に `--hold` がない報告は、今のコマンドラインや既定が何であっても `hold` `3` で実行し直します（M006 の T002 より前の報告すべて）。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
+`--compare <file>` は、その報告の `header` の `args:` のオプションで（遅延の回なしで）もう一度実行し、両方の比べる部分（`header` を除き `== latency ==` の前まで）を比べます。同じなら `compare: identical` を出して終了状態 0、違えば違う行を `-`（前の報告）・`+`（今の実行）で出して終了状態 1 です。`--data`・`--mitsume-assets` は今のコマンドラインのものを使い、それ以外のオプションは報告の `args:` に従います。実行し直せるのは `runtime: mitsume` の行がある報告だけです。`runtime: own` の報告（zenz の報告。`args:` に `--engine` がないか `--engine zenz`）は M008 の T011 から読むだけの記録で、zenz の経路を M008 で消したので実行し直せないと `fluentim-eval: error:` の 1 行を標準エラーに出して終了状態 1 です（下の「M008 の zenz の経路の削除（T011）」。この段落の以下の zenz の報告の決まりは T011 より前のもの）。`runtime: mitsume` の報告の `args:` に `--adapter` がなければ M006 の判定で実行し直します。`runtime: mitsume` の報告（`--engine mitsume` で作ったもの）は、記録した `args:`（使うオプションをすべて書いてある）と、今のコマンドラインの `--mitsume-assets` で実行し直します。どちらの行もない報告（M004 の基準すべてと、ほかの sweet-zenz で記録した報告）だけは、消した sweet-zenz の採点器で記録したと標準エラーに 1 行を出して終了状態 1 です。`args:` に `--activations` がない報告（`int8` を入れる前の自前のランタイムの報告すべて）は `--activations f32` で実行し直します。`args:` に `--threshold-nats`・`--strong-nats` がない報告は、今の既定が何であっても `3.0 / 1.39` で、`--typing-split` がない報告は `test` の分割で実行し直します（T004 より前の報告すべて）。`args:` に `--hold` がない報告は、今のコマンドラインや既定が何であっても `hold` `3` で実行し直します（M006 の T002 より前の報告すべて）。数字が同じでないと困るのは、同じ ISA・同じモデル・同じ部分集合・同じ種どうしです。
 
 ## `--against`
 
@@ -240,7 +239,7 @@ ev=$(nix build .#eval --no-link --print-out-paths)
 "$ev/bin/fluentim-eval" --composer-check eval/baseline/own-x86_64-xsmall.txt --latency-old eval/baseline/own-x86_64-xsmall-m007-old.txt --report eval/baseline/own-x86_64-xsmall-m007.txt
 ```
 
-`--composer-check <前の既定の報告> --latency-old <古い合成器の版の報告> --report <自前の合成器の版の報告>` は、M007 で入力の側を自前の合成器と SCOWL だけの英単語の判別に切り替えた版を確かめるためのもので（M007 の INTENT SC2、E6、E7、N4）、3 つの報告のファイルに出ている行を読んで比べるだけです。何も実行せず、モデルも読みません。使えるオプションはこの 3 つだけで、どれかが欠けるか、ほかのオプション（`--data`・`--assets` も）と一緒に使うと使い方の誤り（終了状態 2）です。
+`--composer-check <前の既定の報告> --latency-old <古い合成器の版の報告> --report <自前の合成器の版の報告>` は、M007 で入力の側を自前の合成器と SCOWL だけの英単語の判別に切り替えた版を確かめるためのもので（M007 の INTENT SC2、E6、E7、N4）、3 つの報告のファイルに出ている行を読んで比べるだけです。何も実行せず、モデルも読みません。使えるオプションはこの 3 つだけで、どれかが欠けるか、ほかのオプション（`--data` も）と一緒に使うと使い方の誤り（終了状態 2）です。
 
 標準出力にちょうど次の行を、この順に出します（値はファイルに出ているとおり）。
 
@@ -651,7 +650,7 @@ M008 の T006 で足しました。どれも引数を付けたときだけ動き
 - `context-bearing exact match: <a>/<b> (<p>%)`: 判定した（打てる）AJIMEE の項目のうち `context_text` が空でないもの `<b>` 個と、そのうち完全一致の `<a>` 個。
 - `slice <名前>: ajimee <a>/<b>, mozc <c>/<d>`: 期待する出力（AJIMEE は `expected_output` のどれか）が切り出しに入る判定した AJIMEE の項目 `<b>` 個とそのうち完全一致の `<a>` 個、`value` が切り出しに入る判定した Mozc の `Conversion Expected` の行 `<d>` 個とそのうち合格の `<c>` 個。`Conversion Match` と `Conversion Not Match` の `value` は期待する出力ではなく型なので数えない。`<b>` と `<d>` がどちらも 0 のときは `slice <名前>: not exercised (0 items)`。
 
-名前はこの順で 15 個です。入るかどうかは期待する出力だけで決めます（部分文字列で探す。表の `#` の行と空の行は飛ばす）。
+名前はこの順で 15 個でした（M008 の T009 の報告 `eval/baseline/m008-previous.txt`・`eval/baseline/m008-mitsume.txt`）。M008 の T011 からは文字の種類の 5 個（`numbers`・`english-spellings`・`long-vowels`・`katakana`・`width`）だけです（下の表の後）。入るかどうかは期待する出力だけで決めます（部分文字列で探す。表の `#` の行と空の行は飛ばす）。
 
 | 名前 | 期待する出力に…を含むと入る |
 |------|------|
@@ -671,7 +670,7 @@ M008 の T006 で足しました。どれも引数を付けたときだけ動き
 | `net_slang.tsv` | `crates/engine/src/net_slang.tsv` の行の表記（2 列目） |
 | `emoji.tsv` | `crates/engine/src/emoji.tsv` の行の絵文字か顔文字（2 列目を空白で分けたもの） |
 
-表とリストはビルド時に固定したファイルを `include_str!` で読みます（`crates/eval/src/slices.rs`）。この読み込みは M008 の測定のためだけのもので、古い変換器と一緒に消します（INTENT E8）。率は整数の計算です。
+表とリストはビルド時に固定したファイルを `include_str!` で読んでいました。この読み込みは M008 の測定のためだけのもので、M008 の T011 で古い変換器の経路と一緒に消しました（INTENT E8、計画の解釈 (g)）。今の `== slices ==` は `context-bearing exact match:` の行と、`numbers`・`english-spellings`・`long-vowels`・`katakana`・`width` の 5 行です。sweet-engine のデータを読む 10 個（`release-phrases`・`greeting-phrases`・`casual-phrases`・`katakana-names` と捨てた 6 つの表）の行は、T009 の報告に記録として残るだけです。率は整数の計算です。
 
 ### `--ablation`（INTENT E4）
 
@@ -719,7 +718,7 @@ ev=$(nix build .#eval --no-link --print-out-paths)
 "$ev/bin/fluentim-eval" --default-check eval/baseline/m008-previous.txt --baseline eval/baseline/x86_64-xsmall.txt --report eval/baseline/m008-mitsume.txt > eval/baseline/m008-default-check.txt
 ```
 
-`--default-check <前の既定の報告> --baseline <記録した基準> --report <Mitsume の報告>` は、Mitsume を既定にしてよいかを確かめるもので、3 つの報告のファイルの行を読んで比べるだけです。何も実行せず、モデルも読みません。古い変換器の経路を消した後も同じ出力になります（E1）。使えるオプションはこの 3 つだけで、どれかが欠けるか、ほかのオプション（`--data`・`--assets` も）と一緒に使うと使い方の誤り（終了状態 2）です。
+`--default-check <前の既定の報告> --baseline <記録した基準> --report <Mitsume の報告>` は、Mitsume を既定にしてよいかを確かめるもので、3 つの報告のファイルの行を読んで比べるだけです。何も実行せず、モデルも読みません。古い変換器の経路を消した後も同じ出力になります（E1）。使えるオプションはこの 3 つだけで、どれかが欠けるか、ほかのオプション（`--data` も）と一緒に使うと使い方の誤り（終了状態 2）です。
 
 標準出力にちょうど次の行を、この順に出します（値はファイルに出ているとおり）。
 
@@ -760,8 +759,8 @@ verdict: pass|fail
 
 `eval/baseline/m008-default-check.txt` が `verdict: pass` で終わったので、M008 の T010 で IME と評価の既定の変換器を Mitsume にしました。
 
-- IME: `config.txt` に何も書かないときは `converter = mitsume`、`threshold_nats = 1.0`・`strong_nats = 3.0`（`sweet_fcitx5::MITSUME_THRESHOLD_NATS`・`MITSUME_STRONG_NATS`、探索の `chosen:` の値）です。`converter = sweet` は前の既定（sweet-engine と zenz、閾値 2.7・1.39）で、その経路を消すまでの一時的なものです。
-- 評価: `--engine` を付けないときは `--engine mitsume --adapter ime` で、閾値の既定は上の IME の値です。新しく書く報告の `args:` にはいつも `--engine` が入り、Mitsume の IME の判定では `--adapter ime` も入ります（既定のままでも）。zenz を測るときは `--engine zenz` を付けます。上の節の再生成のコマンドのうち `--engine` のないものは、zenz が既定だったころのもので、今は `--engine zenz` を足して動かします。コミットした報告の `args:` は書き換えず、`--engine` のないものは zenz、`--engine mitsume` で `--adapter` のないものは M006 の判定として `--compare` が実行し直します。
+- IME: `config.txt` に何も書かないときは `converter = mitsume`、`threshold_nats = 1.0`・`strong_nats = 3.0`（`sweet_fcitx5::MITSUME_THRESHOLD_NATS`・`MITSUME_STRONG_NATS`、探索の `chosen:` の値）です。`converter = sweet` は前の既定（sweet-engine と zenz、閾値 2.7・1.39）で、その経路を消すまでの一時的なものです（評価の側は M008 の T011 で消しました）。
+- 評価: `--engine` を付けないときは `--engine mitsume --adapter ime` で、閾値の既定は上の IME の値です。新しく書く報告の `args:` にはいつも `--engine` が入り、Mitsume の IME の判定では `--adapter ime` も入ります（既定のままでも）。上の節の再生成のコマンドのうち `--engine` のないもの（と `--engine zenz` のもの）は zenz の報告のもので、M008 の T011 からは動きません（下の「M008 の zenz の経路の削除（T011）」）。コミットした報告の `args:` は書き換えず、`--engine mitsume` で `--adapter` のないものは M006 の判定として `--compare` が実行し直します。
 
 | ファイル | 中身 |
 |----------|------|
@@ -774,6 +773,32 @@ unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/m008-mitsume-reduced
 ```
 
 既定の切り替えで変わったテストとハーネスの確かめは `docs/m008-mitsume.md` の「N5: Mitsume で変わる場面」にあります。
+
+## M008 の zenz の経路の削除（T011）
+
+M008 の T011 で、評価から前の既定（sweet-engine の候補を自前のランタイムの zenz で採点する経路）を消しました。zenz の報告はすべてその前にコミットしてあり（INTENT E1）、その後の比べはコミットした報告を読むだけです。
+
+消したもの:
+
+- `--engine zenz`（使い方を標準エラーに出して終了状態 2）と、zenz とその辞書だけに使ったオプション `--model`・`--kernel`・`--activations`・`--assets`（知らないオプション、終了状態 2）。`--strong-nats` は残します（`--adapter ime` の同音の保留の閾値で、差は Mitsume から作り zenz は使わない。M006 の判定では前と同じく使い方の誤り）。
+- zenz の判定のコード（`fluentim_rule::Engine` の読み込み、辞書、`== golden ==` の節と冷たい前処理の採点し直し、`--curves` の zenz の `margin` の曲線）と、`fluentim-eval` の自前のランタイムへの依存。`.#eval` に埋めていた `FLUENTIM_EVAL_ASSETS_DIR` も消しました（`FLUENTIM_EVAL_MITSUME_IME_DIR` と M006 の束は残す）。
+- `--slices` のうち sweet-engine のデータを読む 10 行（上の「`--slices`」）。
+
+**読むだけの記録**（read-only。M004–M008 の zenz の報告で、M008 の後は再現できません）: `header` に `runtime: own` の行がある報告すべて — `eval/baseline/own-x86_64-*.txt`、`own-xsmall-score-delta.txt`、`m008-previous.txt`、`m008-previous-dev.txt` — と、`runtime:` の行がないか `runtime: sweet-zenz` の報告（`x86_64-*.txt`。M005 からすでに再現できない）。これらに `--compare` を使うと、zenz の経路を M008 で消した読むだけの記録だと `fluentim-eval: error:` の 1 行を標準エラーに出して終了状態 1 です。また、表と句の切り出しの行を含む `eval/baseline/m008-mitsume.txt`（`--slices`）も、その 10 行が今のコマンドで出ないので `--compare` では一致しない記録です（数は `--default-check` が読みます）。
+
+**読むだけの記録を読むコマンド**（何も実行せず、モデルも読まないので、そのまま使えます）: `--against`、`--versus`、`--composer-check`、`--default-check`、`--sweep --reference <zenz の dev の報告>`（参照の報告は読むだけ）。
+
+**今も再現するもの**:
+
+```sh
+ev=$(nix build .#eval --no-link --print-out-paths)
+unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/m008-mitsume-reduced.txt            # compare: identical
+unshare -rn "$ev/bin/fluentim-eval" --compare eval/baseline/mitsume-v1-nano-x86_64-reduced.txt  # compare: identical（M006 の判定）
+"$ev/bin/fluentim-eval" --default-check eval/baseline/m008-previous.txt --baseline eval/baseline/x86_64-xsmall.txt --report eval/baseline/m008-mitsume.txt   # = eval/baseline/m008-default-check.txt
+unshare -rn "$ev/bin/fluentim-eval" $(sed -n '1s/^command: fluentim-eval //p' eval/baseline/m008-mitsume-dev-sweep.txt)   # = eval/baseline/m008-mitsume-dev-sweep.txt
+```
+
+ほかの M006 の Mitsume の報告（`mitsume-v1-nano-*.txt`）と、`--slices` のない M008 の Mitsume の報告（`m008-mitsume-dev-ablation.txt` など）も、記録した `args:` で `--compare` が実行し直します。
 
 ## データの出典とライセンス
 

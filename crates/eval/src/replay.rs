@@ -8,13 +8,9 @@
 //! machine asks for no further judgment, so no judgment is ever late and the
 //! result does not depend on machine speed.
 
-use std::path::Path;
-
 use anyhow::Context;
 use fluentim_input::{InputConfig, InputMachine, Key};
-use fluentim_rule::{Engine, EngineOptions, Judge};
-
-use crate::cli::Model;
+use fluentim_rule::Judge;
 
 /// What one typed line produced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -74,13 +70,4 @@ pub fn replay_keys(judge: &mut dyn Judge, cfg: InputConfig, keys: &str) -> anyho
     run.keystrokes += 1;
     run.final_commit = m.take_commit();
     Ok(run)
-}
-
-/// Loads the engine the way the IME does: `system.dict` and the model's
-/// directory under `assets`, `EngineOptions::default()`, with the own
-/// runtime's options `runtime`.
-pub fn load_engine(assets: &Path, model: Model, runtime: fluentim_runtime::Options) -> anyhow::Result<Engine> {
-    let dict = assets.join("system.dict");
-    let dir = assets.join(model.dir());
-    Engine::load_with(&dict, &dir, EngineOptions::default(), runtime).context("cannot load the engine")
 }

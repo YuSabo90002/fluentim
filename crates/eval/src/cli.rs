@@ -2,43 +2,38 @@
 
 use std::path::PathBuf;
 
-use fluentim_runtime::{Activations, KernelChoice};
-
 use crate::subset::Subset;
 
 pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--engine zenz|mitsume] [--model xsmall|small] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--kernel auto|scalar] [--activations int8|f32] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--assets <dir>] [--mitsume-assets <dir>] [--adapter ime] [--curves] [--slices] [--ablation] [--compare <file>] | fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report> | fluentim-eval --default-check <previous default report> --baseline <recorded baseline> --report <mitsume report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine mitsume] [--adapter ime] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--mitsume-assets <dir>] [--curves] [--slices] [--ablation] [--compare <file>] | fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report> | fluentim-eval --default-check <previous default report> --baseline <recorded baseline> --report <mitsume report>";
 
 /// The converter a run evaluates (`--engine`). With no `--engine` a run is
 /// `--engine mitsume --adapter ime` (the IME's default converter since M008
-/// T010); a recorded `args:` without `--engine` was a zenz run
-/// ([`crate::compare`]).
+/// T010). `--engine zenz` (sweet-engine candidates scored by zenz on the own
+/// runtime, the IME's previous default) was removed in M008 T011 and is a
+/// usage error; a recorded `args:` without `--engine` or with `--engine
+/// zenz` is a zenz report, a read-only record ([`crate::compare`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EngineChoice {
-    /// sweet-engine candidates scored by zenz on the own runtime (the IME's
-    /// previous default, `converter = sweet`).
-    Zenz,
-    /// The pinned mitsume-v1-nano ([`crate::mitsume`]): the default.
+    /// The pinned mitsume-v1-nano ([`crate::mitsume`]): the only engine.
     #[default]
     Mitsume,
 }
 
 impl EngineChoice {
-    /// `zenz` or `mitsume`.
+    /// `mitsume`.
     pub fn label(self) -> &'static str {
         match self {
-            EngineChoice::Zenz => "zenz",
             EngineChoice::Mitsume => "mitsume",
         }
     }
 }
 
-/// The options that only apply to Mitsume; with `--engine zenz` each is a
-/// usage error.
-pub const MITSUME_ONLY: [&str; 4] = ["--quality-threads", "--adapter", "--sweep", "--reference"];
+/// The usage error of `--engine zenz` (removed in M008 T011).
+pub const ZENZ_REMOVED: &str = "--engine zenz was removed in M008 (zenz reports are read-only records); expected mitsume";
 
 /// What judges a Mitsume run (`--adapter`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -60,54 +55,12 @@ pub enum Adapter {
 /// before M008 T001).
 pub const RECORDED_QUALITY_THREADS: usize = 1;
 
-/// The options that only apply to zenz; with `--engine mitsume` each is a
-/// usage error, except `--strong-nats` with `--adapter ime`.
-pub const ZENZ_ONLY: [&str; 4] = ["--kernel", "--activations", "--model", "--strong-nats"];
+/// The options that only apply to `--adapter ime`; with the M006 adapter
+/// (`--engine mitsume` without `--adapter`) each is a usage error.
+pub const IME_ONLY: [&str; 1] = ["--strong-nats"];
 
 /// The flags that take no value.
 pub const FLAGS: [&str; 4] = ["--curves", "--slices", "--ablation", "--sweep"];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Xsmall,
-    Small,
-}
-
-impl Model {
-    pub fn label(self) -> &'static str {
-        match self {
-            Model::Xsmall => "xsmall",
-            Model::Small => "small",
-        }
-    }
-
-    /// The IME's model of the same name.
-    pub fn zenz(self) -> sweet_fcitx5::ZenzModel {
-        match self {
-            Model::Xsmall => sweet_fcitx5::ZenzModel::Xsmall,
-            Model::Small => sweet_fcitx5::ZenzModel::Small,
-        }
-    }
-
-    /// The model's directory under the assets directory, as the IME names it.
-    pub fn dir(self) -> &'static str {
-        self.zenz().dir_name()
-    }
-
-    /// The header's `model:` value. The judge thresholds were measured on
-    /// xsmall, so small is labelled uncalibrated.
-    pub fn header(self) -> &'static str {
-        match self {
-            Model::Xsmall => "zenz-v3.1-xsmall",
-            Model::Small => "zenz-v3.1-small (uncalibrated)",
-        }
-    }
-}
-
-/// `int8` or `f32`: the `--activations` value of `a`.
-pub fn activations_label(a: Activations) -> &'static str {
-    a.label()
-}
 
 /// The UD GSD split the typing replay types (`--typing-split`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,11 +79,6 @@ impl TypingSplit {
     }
 }
 
-/// The thresholds a report without `--threshold-nats`/`--strong-nats` in
-/// its `args:` was judged at (every report made before T004).
-pub const RECORDED_THRESHOLD_NATS: f64 = 3.0;
-pub const RECORDED_STRONG_NATS: f64 = 1.39;
-
 /// The IME's default judgment thresholds (`threshold_nats`, `strong_nats`):
 /// the Mitsume ones since M008 T010 ([`sweet_fcitx5::MITSUME_THRESHOLD_NATS`],
 /// [`sweet_fcitx5::MITSUME_STRONG_NATS`]).
@@ -141,8 +89,8 @@ pub fn ime_thresholds() -> (f64, f64) {
 
 /// The thresholds a run uses when the command line does not set them: with
 /// `--adapter ime` the IME's Mitsume ones ([`sweet_fcitx5::MITSUME_THRESHOLD_NATS`],
-/// [`sweet_fcitx5::MITSUME_STRONG_NATS`]); with `--engine zenz` and the M006
-/// adapter the IME's `converter = sweet` ones
+/// [`sweet_fcitx5::MITSUME_STRONG_NATS`]); with the M006 adapter the IME's
+/// `converter = sweet` ones
 /// ([`sweet_fcitx5::SWEET_THRESHOLD_NATS`], [`sweet_fcitx5::SWEET_STRONG_NATS`],
 /// the IME's default before M008 T010).
 pub fn default_thresholds(engine: EngineChoice, adapter: Adapter) -> (f64, f64) {
@@ -163,14 +111,6 @@ pub fn ime_hold() -> usize {
     sweet_fcitx5::Settings::default().input.rule.hold
 }
 
-/// `auto` or `scalar`: the `--kernel` value of `k`.
-pub fn kernel_label(k: KernelChoice) -> &'static str {
-    match k {
-        KernelChoice::Auto => "auto",
-        KernelChoice::Scalar => "scalar",
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
     /// The converter evaluated (`--engine`).
@@ -178,10 +118,6 @@ pub struct Options {
     /// The Mitsume bundle directory (`--mitsume-assets`); `None` means
     /// [`crate::mitsume::default_bundle_dir`]. Not part of `args:`.
     pub mitsume_assets: Option<PathBuf>,
-    /// The own runtime's kernel (`--kernel`).
-    pub kernel: KernelChoice,
-    /// The own runtime's activations (`--activations`).
-    pub activations: Activations,
     /// The replay's and latency passes' `threshold_nats` (`--threshold-nats`).
     pub threshold_nats: f64,
     /// The replay's and latency passes' `strong_nats` (`--strong-nats`).
@@ -192,7 +128,6 @@ pub struct Options {
     /// The UD GSD split of the typing replay (`--typing-split`); `Dev` only
     /// with the full subset.
     pub typing_split: TypingSplit,
-    pub model: Model,
     pub subset: Subset,
     pub seed: u64,
     pub threads: usize,
@@ -202,7 +137,6 @@ pub struct Options {
     pub quality_threads: usize,
     pub latency_passes: usize,
     pub data: Option<PathBuf>,
-    pub assets: Option<PathBuf>,
     pub compare: Option<PathBuf>,
     /// `--curves`: print the `== curves ==` section ([`crate::cutoff`]).
     pub curves: bool,
@@ -219,7 +153,8 @@ pub struct Options {
     /// `--against`, `--latency-against`, `--report`: compare three reports
     /// instead of running ([`crate::against`]).
     pub against: Option<Against>,
-    /// `--versus`, `--report`: compare a zenz and a Mitsume report instead
+    /// `--versus`, `--report`: compare a committed zenz report (a read-only
+    /// record) and a Mitsume report instead
     /// of running ([`crate::versus`]).
     pub versus: Option<Versus>,
     /// `--composer-check`, `--latency-old`, `--report`: check the own
@@ -272,20 +207,16 @@ impl Default for Options {
         Self {
             engine: EngineChoice::Mitsume,
             mitsume_assets: None,
-            kernel: KernelChoice::Auto,
-            activations: Activations::Int8,
             threshold_nats: ime_thresholds().0,
             strong_nats: ime_thresholds().1,
             hold: ime_hold(),
             typing_split: TypingSplit::Test,
-            model: Model::Xsmall,
             subset: Subset::Full,
             seed: DEFAULT_SEED,
             threads: DEFAULT_THREADS,
             quality_threads: RECORDED_QUALITY_THREADS,
             latency_passes: DEFAULT_LATENCY_PASSES,
             data: None,
-            assets: None,
             compare: None,
             curves: false,
             adapter: Adapter::Ime,
@@ -365,20 +296,16 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         let known = [
             "--engine",
             "--mitsume-assets",
-            "--kernel",
-            "--activations",
             "--threshold-nats",
             "--strong-nats",
             "--hold",
             "--typing-split",
-            "--model",
             "--subset",
             "--seed",
             "--threads",
             "--quality-threads",
             "--latency-passes",
             "--data",
-            "--assets",
             "--compare",
             "--against",
             "--latency-against",
@@ -405,9 +332,9 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         match name.as_str() {
             "--engine" => {
                 o.engine = match value.as_str() {
-                    "zenz" => EngineChoice::Zenz,
                     "mitsume" => EngineChoice::Mitsume,
-                    _ => return Err(UsageError(format!("--engine: expected zenz or mitsume, got {value}"))),
+                    "zenz" => return Err(UsageError(ZENZ_REMOVED.to_string())),
+                    _ => return Err(UsageError(format!("--engine: expected mitsume, got {value}"))),
                 }
             }
             "--mitsume-assets" => o.mitsume_assets = Some(PathBuf::from(value)),
@@ -418,20 +345,6 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
                 }
             }
             "--reference" => reference = Some(PathBuf::from(value)),
-            "--kernel" => {
-                o.kernel = match value.as_str() {
-                    "auto" => KernelChoice::Auto,
-                    "scalar" => KernelChoice::Scalar,
-                    _ => return Err(UsageError(format!("--kernel: expected auto or scalar, got {value}"))),
-                }
-            }
-            "--activations" => {
-                o.activations = match value.as_str() {
-                    "int8" => Activations::Int8,
-                    "f32" => Activations::F32,
-                    _ => return Err(UsageError(format!("--activations: expected int8 or f32, got {value}"))),
-                }
-            }
             "--threshold-nats" => o.threshold_nats = nats(&name, &value)?,
             "--strong-nats" => o.strong_nats = nats(&name, &value)?,
             "--hold" => {
@@ -444,13 +357,6 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
                     "test" => TypingSplit::Test,
                     "dev" => TypingSplit::Dev,
                     _ => return Err(UsageError(format!("--typing-split: expected test or dev, got {value}"))),
-                }
-            }
-            "--model" => {
-                o.model = match value.as_str() {
-                    "xsmall" => Model::Xsmall,
-                    "small" => Model::Small,
-                    _ => return Err(UsageError(format!("--model: expected xsmall or small, got {value}"))),
                 }
             }
             "--subset" => {
@@ -473,7 +379,6 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             }
             "--latency-passes" => o.latency_passes = number(&name, &value)?,
             "--data" => o.data = Some(PathBuf::from(value)),
-            "--assets" => o.assets = Some(PathBuf::from(value)),
             "--compare" => o.compare = Some(PathBuf::from(value)),
             "--against" => quality = Some(PathBuf::from(value)),
             "--latency-against" => latency = Some(PathBuf::from(value)),
@@ -512,7 +417,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         let Some(mitsume) = report else {
             return Err(UsageError("--versus needs --report".to_string()));
         };
-        let allowed = ["--versus", "--report", "--data", "--assets"];
+        let allowed = ["--versus", "--report", "--data"];
         if let Some(other) = seen.iter().find(|n| !allowed.contains(&n.as_str())) {
             return Err(UsageError(format!("{other} cannot be used with --versus")));
         }
@@ -523,7 +428,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
         let (Some(quality), Some(latency), Some(report)) = (quality, latency, report) else {
             return Err(UsageError("--against, --latency-against and --report go together".to_string()));
         };
-        let allowed = ["--against", "--latency-against", "--report", "--data", "--assets"];
+        let allowed = ["--against", "--latency-against", "--report", "--data"];
         if let Some(other) = seen.iter().find(|n| !allowed.contains(&n.as_str())) {
             return Err(UsageError(format!("{other} cannot be used with --against")));
         }
@@ -533,13 +438,10 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
     if seen.iter().any(|n| n == "--engine") && o.engine == EngineChoice::Mitsume && !seen.iter().any(|n| n == "--adapter") {
         o.adapter = Adapter::M006;
     }
-    if o.engine == EngineChoice::Mitsume {
-        let allowed = |n: &str| o.adapter == Adapter::Ime && n == "--strong-nats";
-        if let Some(other) = seen.iter().find(|n| ZENZ_ONLY.contains(&n.as_str()) && !allowed(n)) {
-            return Err(UsageError(format!("{other} cannot be used with --engine mitsume")));
-        }
-    } else if let Some(other) = seen.iter().find(|n| MITSUME_ONLY.contains(&n.as_str())) {
-        return Err(UsageError(format!("{other} needs --engine mitsume")));
+    if o.adapter == Adapter::M006
+        && let Some(other) = seen.iter().find(|n| IME_ONLY.contains(&n.as_str()))
+    {
+        return Err(UsageError(format!("{other} cannot be used with --engine mitsume without --adapter ime")));
     }
     let (threshold, strong) = default_thresholds(o.engine, o.adapter);
     if !seen.iter().any(|n| n == "--threshold-nats") {
@@ -584,61 +486,36 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
 
 impl Options {
     /// The canonical options that reproduce the run: every option spelled
-    /// out in a fixed order, without --data, --assets and --compare. A zenz
-    /// run starts with `--engine zenz` (since M008 T010; a recorded `args:`
-    /// without `--engine` is a zenz run, [`crate::compare`]), then `--model`
-    /// … and the kernel, followed by `--activations <int8|f32>`.
-    /// `--threshold-nats <x> --strong-nats <y>` follow when the thresholds
-    /// are not 3.0 / 1.39, then `--hold <h>` when `hold` is not 3, then
-    /// `--typing-split dev` for the dev split.
+    /// out in a fixed order, without --data, --mitsume-assets and --compare.
     ///
-    /// With `--engine mitsume`: `--engine mitsume --subset <s> --seed <n>
+    /// With the M006 adapter (`--engine mitsume` without `--adapter`): `--engine mitsume --subset <s> --seed <n>
     /// --threads <t> --latency-passes <l> --threshold-nats <x>`, then
     /// `--quality-threads <q>` when `q` is not 1, then `--hold <h>` when
-    /// `hold` is not 3, then `--typing-split dev` for the dev split (the M006
-    /// adapter, `--engine mitsume` without `--adapter`).
+    /// `hold` is not 3, then `--typing-split dev` for the dev split.
     ///
     /// With `--adapter ime`: `--engine mitsume --adapter ime --subset <s>
     /// --seed <n> --threads <t> --latency-passes <l> --threshold-nats <x>
     /// --strong-nats <y>`, then the same optional options as above.
     ///
-    /// Either engine: ` --curves` comes after them when `--curves` is on,
+    /// Either adapter: ` --curves` comes after them when `--curves` is on,
     /// then ` --slices` and ` --ablation` when on. A `--sweep` command is
     /// [`Options::sweep_command`], not an `args:` line.
     pub fn canonical_args(&self) -> String {
-        if self.engine == EngineChoice::Mitsume {
-            let adapter = if self.adapter == Adapter::Ime { " --adapter ime" } else { "" };
-            let mut args = format!(
-                "--engine mitsume{adapter} --subset {} --seed {} --threads {} --latency-passes {} --threshold-nats {:?}",
-                self.subset.label(),
-                self.seed,
-                self.threads,
-                self.latency_passes,
-                self.threshold_nats
-            );
-            if self.adapter == Adapter::Ime {
-                args.push_str(&format!(" --strong-nats {:?}", self.strong_nats));
-            }
-            if self.quality_threads != RECORDED_QUALITY_THREADS {
-                args.push_str(&format!(" --quality-threads {}", self.quality_threads));
-            }
-            self.push_hold_and_split(&mut args);
-            self.push_curves(&mut args);
-            return args;
-        }
+        let adapter = if self.adapter == Adapter::Ime { " --adapter ime" } else { "" };
         let mut args = format!(
-            "--engine zenz --model {} --subset {} --seed {} --threads {} --latency-passes {} --kernel {}",
-            self.model.label(),
+            "--engine {}{adapter} --subset {} --seed {} --threads {} --latency-passes {} --threshold-nats {:?}",
+            self.engine.label(),
             self.subset.label(),
             self.seed,
             self.threads,
             self.latency_passes,
-            kernel_label(self.kernel)
+            self.threshold_nats
         );
-        args.push_str(" --activations ");
-        args.push_str(activations_label(self.activations));
-        if (self.threshold_nats, self.strong_nats) != (RECORDED_THRESHOLD_NATS, RECORDED_STRONG_NATS) {
-            args.push_str(&format!(" --threshold-nats {:?} --strong-nats {:?}", self.threshold_nats, self.strong_nats));
+        if self.adapter == Adapter::Ime {
+            args.push_str(&format!(" --strong-nats {:?}", self.strong_nats));
+        }
+        if self.quality_threads != RECORDED_QUALITY_THREADS {
+            args.push_str(&format!(" --quality-threads {}", self.quality_threads));
         }
         self.push_hold_and_split(&mut args);
         self.push_curves(&mut args);
@@ -676,12 +553,6 @@ impl Options {
         if self.typing_split == TypingSplit::Dev {
             args.push_str(" --typing-split dev");
         }
-    }
-
-    /// The own runtime's options: `--threads` threads, the `--kernel` choice
-    /// and the `--activations` mode.
-    pub fn runtime_options(&self) -> fluentim_runtime::Options {
-        fluentim_runtime::Options { threads: self.threads, kernel: self.kernel, activations: self.activations }
     }
 
     /// The IME's input settings with this run's judgment thresholds and

@@ -7,10 +7,10 @@
 //! `InputConfig`, only `threshold_nats` set to the point's grid value, and
 //! prints the point's hold rate, wrong-commit rate, mean keystrokes until
 //! flush and implicit flushes ([`crate::typing`]'s definitions and number
-//! formats). The confidences:
+//! formats). The confidences (Mitsume, the M006 adapter; the zenz `margin`
+//! curve was removed with the zenz path in M008 T011):
 //!
-//! - zenz: `margin`, today's `SegmentView.margin`, over [`MARGIN_GRID`];
-//! - Mitsume: `gap`, the segment's top-1/top-2 alternative score gap, over
+//! - `gap`, the segment's top-1/top-2 alternative score gap, over
 //!   [`GAP_GRID`], and `marginal`, the `attn_marginal` of the first pruned
 //!   DAG edge with the segment's start, end and surface ([`match_marginals`],
 //!   0 when none matches, so it is always held), over [`MARGINAL_GRID`].
@@ -19,14 +19,14 @@
 //! every (confidence, grid value) of the engine, each run on a fresh
 //! `InputMachine`, and each curve point's totals are accumulated in line
 //! order. The results of the inference calls of the line are kept in a cache
-//! keyed on every input of the call (zenz: [`JudgeCache`], the method, left
-//! context, reading, fixed spans, right context, detect, cut and spellings;
-//! Mitsume: [`ConvertCache`], below the confidence mapping, on context,
-//! reading and k) and compared on the full key; the cache is cleared after
+//! keyed on every input of the call ([`ConvertCache`], below the confidence
+//! mapping, on context, reading and k; [`JudgeCache`] for `--ablation` and
+//! `--sweep`: the method, left context, reading, fixed spans, right context,
+//! detect, cut and spellings) and compared on the full key; the cache is cleared after
 //! each line, so it holds at most the distinct calls of one line across all
 //! curve points. A request that differs in any input runs real inference.
 //! Every curve point equals a full replay of that point from scratch
-//! ([`zenz_curves`] and [`mitsume_curves`] with `reuse: false`).
+//! ([`mitsume_curves`] with `reuse: false`).
 
 use std::collections::HashMap;
 
@@ -39,9 +39,6 @@ use crate::mitsume_judge::{ConvertJudge, Converter, MitsumeConfidence};
 use crate::replay;
 use crate::report::{self, Section};
 use crate::typing::{self, Totals};
-
-/// zenz `margin` thresholds in nats, ascending; contains the IME's 2.7.
-pub const MARGIN_GRID: [f64; 14] = [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 2.7, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0];
 
 /// Mitsume `gap` thresholds, ascending; contains 0 and the chosen operating
 /// point (fixed on the UD GSD dev split before any test-split run).
@@ -60,8 +57,6 @@ pub use crate::mitsume_judge::match_marginals;
 /// The confidence a curve thresholds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Confidence {
-    /// zenz: today's margin.
-    Margin,
     /// Mitsume: the top-1/top-2 alternative score gap.
     Gap,
     /// Mitsume: the segment's matched `attn_marginal`.
@@ -69,10 +64,9 @@ pub enum Confidence {
 }
 
 impl Confidence {
-    /// `margin`, `gap` or `marginal`.
+    /// `gap` or `marginal`.
     pub fn label(self) -> &'static str {
         match self {
-            Confidence::Margin => "margin",
             Confidence::Gap => "gap",
             Confidence::Marginal => "marginal",
         }
@@ -300,42 +294,6 @@ fn progress_end(n: usize) {
     }
 }
 
-/// The `margin` curve of zenz (`judge`) over `grid` on `lines` with `cfg`
-/// (only `threshold_nats` varies). With `reuse`, lines are replayed one at a
-/// time for every grid value through a per-line [`JudgeCache`]; without it,
-/// every grid value is a full replay of all lines on `judge` itself. Both
-/// give the same points.
-pub fn zenz_curves(
-    judge: &mut dyn Judge,
-    cfg: InputConfig,
-    lines: &[TypedLine],
-    grid: &[f64],
-    reuse: bool,
-) -> anyhow::Result<(Vec<CurvePoint>, Reuse)> {
-    let mut pts = points(Confidence::Margin, grid);
-    if !reuse {
-        let mut calls = Counting { inner: judge, calls: 0 };
-        for p in &mut pts {
-            for (i, line) in lines.iter().enumerate() {
-                progress("line", i, lines.len());
-                replay_line(&mut calls, at(cfg, p.threshold), line, &mut p.totals)?;
-            }
-            progress_end(lines.len());
-        }
-        return Ok((pts, Reuse { calls: calls.calls, reused: 0 }));
-    }
-    let mut cache = JudgeCache::new(judge);
-    for (i, line) in lines.iter().enumerate() {
-        progress("line", i, lines.len());
-        for p in &mut pts {
-            replay_line(&mut cache, at(cfg, p.threshold), line, &mut p.totals)?;
-        }
-        cache.clear();
-    }
-    progress_end(lines.len());
-    Ok((pts, cache.reuse))
-}
-
 /// Counts the calls passed to `inner`.
 struct Counting<'a> {
     inner: &'a mut dyn Judge,
@@ -376,7 +334,7 @@ impl Converter for CountingConverter<'_> {
 fn mitsume_confidence(c: Confidence) -> MitsumeConfidence {
     match c {
         Confidence::Marginal => MitsumeConfidence::Marginal,
-        _ => MitsumeConfidence::Gap,
+        Confidence::Gap => MitsumeConfidence::Gap,
     }
 }
 

@@ -19,16 +19,6 @@ pub fn isa() -> &'static str {
     std::env::consts::ARCH
 }
 
-/// The kernel the own runtime selects for `choice` on this CPU
-/// (`fluentim_runtime::Kernel::label`): `avx2`, `neon` or `scalar`. A run
-/// prints the loaded runtime's kernel; this is the same selection.
-pub fn own_feature_path(choice: fluentim_runtime::KernelChoice) -> &'static str {
-    match choice {
-        fluentim_runtime::KernelChoice::Auto => fluentim_runtime::Kernel::detect().label(),
-        fluentim_runtime::KernelChoice::Scalar => fluentim_runtime::Kernel::Scalar.label(),
-    }
-}
-
 /// `FLUENTIM_EVAL_EMULATION`, or `none` when unset or empty.
 pub fn emulation() -> String {
     std::env::var("FLUENTIM_EVAL_EMULATION")

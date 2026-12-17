@@ -19,8 +19,9 @@ serde_json = "1"
 regex.workspace = true
 libc = "0.2"
 fluentim-input = { path = "../input" }
+# Only the judge seam (`Judge`, `Request`, `Response`, hold checks); the zenz
+# `Engine` and the own runtime are no longer used (M008 T011).
 fluentim-rule = { path = "../rule" }
-fluentim-runtime = { path = "../runtime" }
 sweet-fcitx5 = { path = "../fcitx5" }
 # Mitsume: the runtime wrapper and judge of fluentim-mitsume, which pins
 # mitsume-engine to the commit in nix/mitsume.nix (sources from the Nix store,

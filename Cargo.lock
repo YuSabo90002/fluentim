@@ -56,7 +56,6 @@ dependencies = [
  "fluentim-input",
  "fluentim-mitsume",
  "fluentim-rule",
- "fluentim-runtime",
  "libc",
  "regex",
  "serde_json",

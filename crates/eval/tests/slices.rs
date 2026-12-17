@@ -1,6 +1,7 @@
 //! `--slices` (M008 T006, INTENT E3, E4, N6): the context-bearing line over
-//! the judged AJIMEE items with a non-empty `context_text`, the fifteen slice
-//! lines in order, `not exercised (0 items)` for a slice no item exercises,
+//! the judged AJIMEE items with a non-empty `context_text`, the five
+//! character-class slice lines in order (the slices that read sweet-engine
+//! data were removed in M008 T011, INTENT E8), `not exercised (0 items)` for a slice no item exercises,
 //! the membership rules, and the `args:` suffix. No model: the verdicts come
 //! from a word-table judge through the quality pass.
 
@@ -107,33 +108,14 @@ fn section_lines_format_order_and_zero_item_slices() {
     assert!(s.lines.contains(&"slice katakana: ajimee 0/1, mozc 0/1".to_string()), "{:?}", s.lines);
     // The kanji numeral 目? No: 目 is not a numeral; nothing has a number.
     assert!(s.lines.contains(&"slice numbers: not exercised (0 items)".to_string()), "{:?}", s.lines);
-    assert!(s.lines.contains(&"slice emoji.tsv: not exercised (0 items)".to_string()), "{:?}", s.lines);
+    assert!(!s.lines.iter().any(|l| l.contains(".tsv") || l.contains("phrases") || l.contains("katakana-names")), "{:?}", s.lines);
     // Long vowels: none here either.
     assert!(s.lines.contains(&"slice long-vowels: not exercised (0 items)".to_string()), "{:?}", s.lines);
 }
 
 #[test]
-fn the_names_are_the_contracted_fifteen_in_order() {
-    assert_eq!(
-        SLICES,
-        [
-            "numbers",
-            "english-spellings",
-            "long-vowels",
-            "release-phrases",
-            "greeting-phrases",
-            "casual-phrases",
-            "katakana",
-            "katakana-names",
-            "width",
-            "compounds.tsv",
-            "cost_adjustments.tsv",
-            "vrchat.tsv",
-            "tech_terms.tsv",
-            "net_slang.tsv",
-            "emoji.tsv",
-        ]
-    );
+fn the_names_are_the_five_character_classes_in_order() {
+    assert_eq!(SLICES, ["numbers", "english-spellings", "long-vowels", "katakana", "width"]);
 }
 
 #[test]
@@ -152,38 +134,14 @@ fn membership_rules() {
     assert!(!member("katakana", "ー"));
     assert!(member("width", "ＡＢＣ"));
     assert!(!member("width", "ABC"));
-    assert!(member("release-phrases", "v1.2出たね"));
-    assert!(member("greeting-phrases", "こんにちは。"));
-    assert!(!member("greeting-phrases", "こんにちわ"));
-    assert!(member("casual-phrases", "もうそろ帰る"));
-    assert!(member("katakana-names", "アマゾンで買う"));
-    assert!(member("compounds.tsv", "変換精度が高い"));
-    assert!(member("cost_adjustments.tsv", "給料日"));
-    assert!(member("vrchat.tsv", "VRChatで"));
-    assert!(member("tech_terms.tsv", "IME"));
-    assert!(member("emoji.tsv", "今日も😊"));
-    // Every string-list slice has entries read from the pinned files.
-    for name in [
-        "release-phrases",
-        "greeting-phrases",
-        "casual-phrases",
-        "katakana-names",
-        "compounds.tsv",
-        "cost_adjustments.tsv",
-        "vrchat.tsv",
-        "tech_terms.tsv",
-        "net_slang.tsv",
-        "emoji.tsv",
+    // The removed slices (sweet-engine phrases and tables) match nothing.
+    for (name, expected) in [
+        ("release-phrases", "v1.2出たね"),
+        ("greeting-phrases", "こんにちは。"),
+        ("katakana-names", "アマゾンで買う"),
+        ("casual-phrases", "もうそろ帰る"),
     ] {
-        let e = slices::entries(name).unwrap_or_else(|| panic!("{name} has no list"));
-        assert!(!e.is_empty(), "{name}");
-        assert!(e.iter().all(|s| !s.is_empty()), "{name}");
-    }
-    assert_eq!(slices::entries("release-phrases").unwrap(), ["出たね"]);
-    assert_eq!(slices::entries("greeting-phrases").unwrap(), ["こんにちは", "こんばんは"]);
-    assert_eq!(slices::entries("casual-phrases").unwrap(), ["もうそろ", "あーね", "りょ"]);
-    for name in ["numbers", "english-spellings", "long-vowels", "katakana", "width"] {
-        assert!(slices::entries(name).is_none(), "{name}");
+        assert!(!member(name, expected), "{name}");
     }
 }
 
@@ -193,10 +151,10 @@ fn opts(v: &[&str]) -> Result<Command, cli::UsageError> {
 
 #[test]
 fn slices_and_ablation_flags_end_the_args() {
-    // A zenz run (`--engine zenz`; no longer the default since M008 T010).
-    let Ok(Command::Run(o)) = opts(&["--engine", "zenz", "--slices", "--subset", "reduced"]) else { panic!() };
+    // The default run (`--engine mitsume --adapter ime`).
+    let Ok(Command::Run(o)) = opts(&["--slices", "--subset", "reduced"]) else { panic!() };
     assert!(o.slices && !o.ablation);
-    assert!(o.canonical_args().ends_with(" --strong-nats 1.39 --slices"), "{}", o.canonical_args());
+    assert!(o.canonical_args().ends_with(&format!(" --strong-nats {:?} --slices", cli::ime_thresholds().1)), "{}", o.canonical_args());
     let Ok(Command::Run(o)) = opts(&["--ablation", "--engine", "mitsume", "--slices", "--curves"]) else { panic!() };
     assert_eq!(o.engine, EngineChoice::Mitsume);
     assert!(o.canonical_args().ends_with(" --curves --slices --ablation"), "{}", o.canonical_args());

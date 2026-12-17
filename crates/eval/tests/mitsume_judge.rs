@@ -42,12 +42,18 @@ fn mitsume_command_line_and_args() {
     assert!(!o.canonical_args().contains("/x"));
     // Usage errors.
     assert!(parse(&["--engine", "bogus"]).is_err());
+    // The zenz-only options are gone (M008 T011); `--strong-nats` stays a
+    // usage error for the M006 adapter and is accepted with `--adapter ime`.
     for (opt, v) in [("--kernel", "scalar"), ("--activations", "f32"), ("--model", "small"), ("--strong-nats", "1.0")] {
         assert!(parse(&["--engine", "mitsume", opt, v]).is_err(), "{opt} accepted with --engine mitsume");
         assert!(parse(&[opt, v, "--engine", "mitsume"]).is_err(), "{opt} accepted before --engine mitsume");
-        assert!(parse(&["--engine", "zenz", opt, v]).is_ok());
+        assert!(parse(&["--engine", "zenz", opt, v]).is_err(), "--engine zenz accepted");
     }
-    assert!(cli::USAGE.contains("[--engine zenz|mitsume]") && cli::USAGE.contains("[--mitsume-assets <dir>]"));
+    let o = run(&["--engine", "mitsume", "--adapter", "ime", "--strong-nats", "1.0"]);
+    assert_eq!((o.adapter, o.strong_nats), (Adapter::Ime, 1.0));
+    assert!(o.canonical_args().contains(" --strong-nats 1.0"));
+    assert_eq!(run(&["--strong-nats", "2.5"]).strong_nats, 2.5);
+    assert!(cli::USAGE.contains("[--engine mitsume]") && cli::USAGE.contains("[--mitsume-assets <dir>]"));
 }
 
 #[test]
@@ -78,8 +84,8 @@ fn quality_threads_is_mitsume_only_and_in_args_unless_one() {
         "--engine mitsume --subset reduced --seed 20261211 --threads 8 --latency-passes 0 --threshold-nats 2.7 --quality-threads 8"
     );
     assert_eq!(run(&["--engine", "mitsume", "--quality-threads=1"]).canonical_args(), run(&["--engine", "mitsume"]).canonical_args());
-    // Usage errors: with zenz, 0, not a number. Without `--engine` (Mitsume
-    // since M008 T010) it is accepted.
+    // Usage errors: with zenz (removed in M008 T011), 0, not a number.
+    // Without `--engine` (Mitsume since M008 T010) it is accepted.
     assert!(parse(&["--engine", "zenz", "--quality-threads", "8"]).is_err());
     assert!(parse(&["--quality-threads", "8"]).is_ok());
     assert!(parse(&["--engine", "mitsume", "--quality-threads", "0"]).is_err());

@@ -4,9 +4,9 @@ title: 評価から前の既定 (zenz) の経路と fluentim-runtime の使用�
 wave: 5
 deps: [T010]
 supersedes: [T001, T003, T006, T010]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T011
+base: dbe2812ee008a7d52d01650d194654c3542a9a7c
 worktree: null
 task_branch: null
 files:
@@ -259,3 +259,100 @@ Heavy: yes
   ```
 - 2026-12-17 — orchestrator: landing blocked (dispatch_driver finish): own Verify pass (exit 0); regression Verifies of T001, T003, T006 and T010 fail, each only at `fluentim-eval: error: the zenz path was removed in M008: this zenz report is a read-only record and cannot be rerun` — their Verifies rerun `--compare` on zenz reports (e.g. eval/baseline/own-x86_64-xsmall-reduced.txt), which this task removes by design (PLAN.md Dependency notes "until T011"; INTENT E1); T005, T008, T009 regressions pass. Plan defect: T011 carries no `supersedes` for those Verifies (a plan-approved field) → build recovery to plan (INTENT unchanged). The attempt's work (23 paths; deletes crates/eval/src/golden.rs and crates/eval/tests/golden_bits.rs; no new files) is preserved byte for byte in /home/yuta/.gsd-path/backup/M008-T011-20261217T131607 (worktree.patch sha256 f217e79214bd1bdb83e8e8313e36928318d2eaa8d5f6460ef8e22ae2e54f4efa); the primary was restored to HEAD and the task returned to pending.
 - 2026-12-17 — planner (plan build-repair, recovery base 5fd3a6825cdb96e9536a8ae3340ff90e010caee0): `supersedes: [T001, T003, T006, T010]` added — their Verifies rerun the zenz `--compare` of `own-x86_64-xsmall-reduced.txt`, which this task makes a read-only record by design, so landing was blocked by the regression rule (T005, T008, T009 passed and stay live; T002, T004, T007, T013 share no file with T011). AC4 added and the Verify extended with every other check of the four retired Verifies plus the zenz-refusal replacement, because this Verify now runs in their place for T012. Interface contract line on `fluentim-runtime` reworded to what T011 can deliver (no direct dependency; transitive removal is T012's). Approach names the preserved attempt-1 patch.
+- 2026-12-17 — build_T011 attempt 2 (redispatch after the supersedes repair): re-applied the preserved attempt-1 patch (sha256 f217e792…, `git apply --exclude=.project/*`; deletions of `crates/eval/src/golden.rs` and `crates/eval/tests/golden_bits.rs` in the working tree only; Git index untouched) on base dbe2812; no further source changes. Extended Verify (dispatch_driver.py verify --task-id T011, not evidence): status pass, exit 0 — fluentim-eval, fluentim-mitsume and sweet-fcitx5 tests ok; forbidden-name grep empty; the two Mitsume `--compare` identical; `--default-check` and sweep reproduce byte for byte; `--engine zenz` exit 2; zenz `--compare own-x86_64-xsmall-reduced.txt` exit 1 with one `fluentim-eval: error:` line containing "read-only record"; no check-ime-free.sh; check-nix-output, check-inference-libs, english.dat cmp, five notices, D-Bus harness (ALL PASSED), check-provenance, check-privacy (generated) ok; quality-threads 8 hash equal; `--adapter ime --slices --ablation` reduced run lines ok with no `slice net_slang.tsv`; `--sweep … --typing-split test` exit 2; doc/harness/README greps ok. No committed report edited; no latency measured.
+- 2026-12-17 — orchestrator Verify (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: Mozc row 98/100
+  fluentim-eval: Mozc row 99/100
+  fluentim-eval: Mozc row 100/100
+  
+  fluentim-eval: curves line 1/15
+  fluentim-eval: curves line 2/15
+  fluentim-eval: curves line 3/15
+  fluentim-eval: curves line 4/15
+  fluentim-eval: curves line 5/15
+  fluentim-eval: curves line 6/15
+  fluentim-eval: curves line 7/15
+  fluentim-eval: curves line 8/15
+  fluentim-eval: curves line 9/15
+  fluentim-eval: curves line 10/15
+  fluentim-eval: curves line 11/15
+  fluentim-eval: curves line 12/15
+  fluentim-eval: curves line 13/15
+  fluentim-eval: curves line 14/15
+  fluentim-eval: curves line 15/15
+  fluentim-eval: ablation: 691 inference calls, 2069 reused
+  ```
+- 2026-12-17 — orchestrator regression Verify of T005 (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  
+  warning: function `bracket_candidate` is never used
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+  warning: `sweet-engine` (lib) generated 11 warnings
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+       Running unittests src/lib.rs (target/debug/deps/sweet_fcitx5-d4cd581e64ce7daf)
+       Running tests/config_txt.rs (target/debug/deps/config_txt-e6ffec3907138688)
+       Running tests/keysym.rs (target/debug/deps/keysym-f61b9a359983e9b4)
+       Running tests/log_gate.rs (target/debug/deps/log_gate-84b1ed32438344ba)
+       Running tests/log_recorder.rs (target/debug/deps/log_recorder-2984b855d7008a86)
+       Running tests/worker.rs (target/debug/deps/worker-cb16bfa0063a57cc)
+     Doc-tests sweet_fcitx5
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t011-verify' is dirty
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  
+  (process:455404): GLib-GIRepository-WARNING **: 15:01:47.212: Failed to load shared library '/nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0' referenced by the typelib: /nix/store/pagq7gjgxqbi09g0091x2cxwq2kwxyx8-glibc-2.42-103/lib/libc.so.6: version `GLIBC_2.43' not found (required by /nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0)
+  ```
+- 2026-12-17 — orchestrator regression Verify of T008 (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: curves line 270/284
+  fluentim-eval: curves line 271/284
+  fluentim-eval: curves line 272/284
+  fluentim-eval: curves line 273/284
+  fluentim-eval: curves line 274/284
+  fluentim-eval: curves line 275/284
+  fluentim-eval: curves line 276/284
+  fluentim-eval: curves line 277/284
+  fluentim-eval: curves line 278/284
+  fluentim-eval: curves line 279/284
+  fluentim-eval: curves line 280/284
+  fluentim-eval: curves line 281/284
+  fluentim-eval: curves line 282/284
+  fluentim-eval: curves line 283/284
+  fluentim-eval: curves line 284/284
+  fluentim-eval: sweep: 37965 inference calls, 2920007 reused
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t011-verify' is dirty
+  run-dbus-harness: leaving out /home/yuta/.nix-profile/share (former product name)
+  
+  (process:584045): GLib-GIRepository-WARNING **: 15:30:45.776: Failed to load shared library '/nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0' referenced by the typelib: /nix/store/pagq7gjgxqbi09g0091x2cxwq2kwxyx8-glibc-2.42-103/lib/libc.so.6: version `GLIBC_2.43' not found (required by /nix/store/6rbmc3cha6plfjlzii95vic5c4xkkcrx-glib-2.90.1/lib/libglib-2.0.so.0)
+  ```
+- 2026-12-17 — orchestrator regression Verify of T009 (sidecar gsd-path-verify/task-t011-verify): pass, exit 0; output tail:
+  ```
+      |
+  188 | pub(crate) fn has_bundled_part(text: &str) -> bool {
+      |               ^^^^^^^^^^^^^^^^
+  
+  warning: function `display_romaji` is never used
+     --> crates/engine/src/romaji.rs:382:15
+      |
+  382 | pub(crate) fn display_romaji(reading: &str) -> String {
+      |               ^^^^^^^^^^^^^^
+  
+  warning: function `bracket_candidate` is never used
+   --> crates/engine/src/special.rs:5:15
+    |
+  5 | pub(crate) fn bracket_candidate(reading: &str) -> Option<&'static str> {
+    |               ^^^^^^^^^^^^^^^^^
+  
+  warning: `sweet-engine` (lib) generated 11 warnings
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+       Running tests/default_check.rs (target/debug/deps/default_check-132c425f77b8c4e8)
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t011-verify' is dirty
+  ```
+- 2026-12-17 — orchestrator regression Verify of T001 retired: superseded by T011
+- 2026-12-17 — orchestrator regression Verify of T003 retired: superseded by T011
+- 2026-12-17 — orchestrator regression Verify of T006 retired: superseded by T011
+- 2026-12-17 — orchestrator regression Verify of T010 retired: superseded by T011

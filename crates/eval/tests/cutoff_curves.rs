@@ -4,16 +4,16 @@
 //! 直して"); the reuse key covers every input of the call; `--curves` leaves
 //! the other sections unchanged; latency never goes through the reuse layer.
 //!
-//! The model tests load zenz-v3.1-xsmall from `FLUENTIM_TEST_ASSETS` (the
-//! `share/fluentim` directory of `nix build .#fluentim`) and mitsume-v1-nano
-//! from `FLUENTIM_TEST_MITSUME`, and panic when the variable is unset. The
+//! The model tests load mitsume-v1-nano from `FLUENTIM_TEST_MITSUME` and
+//! panic when the variable is unset (the zenz `margin` cases were removed
+//! with the zenz path in M008 T011; the same properties are checked on the
+//! Mitsume `gap` and `marginal` curves). The
 //! test process has no evaluation data directory, so the typed lines and
 //! the AJIMEE/Mozc items are a fixed smoke-sized fixture built here with the
 //! corpus code.
 
 mod support;
 
-use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
@@ -35,12 +35,6 @@ static MODEL: Mutex<()> = Mutex::new(());
 
 fn model_lock() -> MutexGuard<'static, ()> {
     MODEL.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn assets() -> PathBuf {
-    let root = std::env::var_os("FLUENTIM_TEST_ASSETS")
-        .unwrap_or_else(|| panic!("FLUENTIM_TEST_ASSETS is not set: point it at the share/fluentim directory of `nix build .#fluentim`"));
-    PathBuf::from(root)
 }
 
 fn line(id: &str, pieces: &[(&str, &str)]) -> fluentim_eval::corpus::TypedLine {
@@ -127,12 +121,6 @@ fn opts(v: &[&str]) -> Options {
     }
 }
 
-/// A zenz run's options (`--engine zenz`; zenz is no longer the default
-/// engine since M008 T010, and these cases were written for it).
-fn zenz_opts() -> Options {
-    opts(&["--engine", "zenz"])
-}
-
 /// An `--engine mitsume` run's options without `--adapter`: the M006
 /// adapter the curves are made with (`--curves` cannot be used with
 /// `--adapter ime`, the default since M008 T010).
@@ -142,11 +130,11 @@ fn m006_opts() -> Options {
 
 #[test]
 fn curves_flag_args_suffix_and_line_format() {
-    // A flag without a value, last in args: for both engines, after the split.
-    let o = opts(&["--engine", "zenz", "--curves", "--subset", "reduced", "--latency-passes", "0"]);
+    // A flag without a value, last in args, after the split.
+    let o = opts(&["--engine", "mitsume", "--curves", "--subset", "reduced", "--latency-passes", "0"]);
     assert!(o.curves);
-    assert!(o.canonical_args().ends_with(" --threshold-nats 2.7 --strong-nats 1.39 --curves"), "{}", o.canonical_args());
-    let o = opts(&["--engine", "zenz", "--subset", "full", "--typing-split", "dev", "--curves", "--latency-passes", "0"]);
+    assert!(o.canonical_args().ends_with(" --threshold-nats 2.7 --curves"), "{}", o.canonical_args());
+    let o = opts(&["--engine", "mitsume", "--subset", "full", "--typing-split", "dev", "--curves", "--latency-passes", "0"]);
     assert_eq!(o.typing_split, TypingSplit::Dev);
     assert!(o.canonical_args().ends_with(" --typing-split dev --curves"), "{}", o.canonical_args());
     let o = opts(&["--engine", "mitsume", "--curves", "--threshold-nats", "1.5", "--hold", "2", "--typing-split", "dev"]);
@@ -161,7 +149,6 @@ fn curves_flag_args_suffix_and_line_format() {
     assert!(parse(&["--curves"]).is_err());
     // The canonical args parse back to the same options.
     for o in [
-        opts(&["--engine", "zenz", "--curves", "--subset", "reduced"]),
         opts(&["--engine", "mitsume", "--curves", "--subset", "reduced", "--threshold-nats", "0.75"]),
     ] {
         assert_eq!(opts(&o.canonical_args().split_whitespace().collect::<Vec<_>>()), o);
@@ -169,11 +156,10 @@ fn curves_flag_args_suffix_and_line_format() {
     assert!(parse(&["--curves=1"]).is_err());
     assert!(parse(&["--against", "a", "--latency-against", "b", "--report", "c", "--curves"]).is_err());
     assert!(cli::USAGE.contains("[--curves]"));
-    // Grids: ascending, fixed; margin holds 2.7, gap holds 0, marginal in (0, 1].
-    for g in [&cutoff::MARGIN_GRID[..], &cutoff::GAP_GRID, &cutoff::MARGINAL_GRID] {
+    // Grids: ascending, fixed; gap holds 0, marginal in (0, 1].
+    for g in [&cutoff::GAP_GRID[..], &cutoff::MARGINAL_GRID] {
         assert!(g.windows(2).all(|w| w[0] < w[1]));
     }
-    assert!(cutoff::MARGIN_GRID.contains(&2.7));
     assert!(cutoff::GAP_GRID.contains(&0.0));
     assert!(cutoff::MARGINAL_GRID.iter().all(|&t| t > 0.0 && t <= 1.0));
 
@@ -186,10 +172,10 @@ fn curves_flag_args_suffix_and_line_format() {
         until_flush: vec![3, 4, 6],
         ..Default::default()
     };
-    let p = CurvePoint { confidence: Confidence::Margin, threshold: 2.7, totals: totals.clone(), segments: 0, unmatched: 0 };
+    let p = CurvePoint { confidence: Confidence::Gap, threshold: 2.7, totals: totals.clone(), segments: 0, unmatched: 0 };
     assert_eq!(
         cutoff::curve_line(&p),
-        "margin 2.7: hold rate 71.00%, wrong-commit rate 12.50%, keystrokes until flush mean 4.333, implicit flushes 8"
+        "gap 2.7: hold rate 71.00%, wrong-commit rate 12.50%, keystrokes until flush mean 4.333, implicit flushes 8"
     );
     let p = CurvePoint { confidence: Confidence::Gap, threshold: 0.0, ..p };
     assert!(cutoff::curve_line(&p).starts_with("gap 0.0: hold rate 71.00%, "));
@@ -211,27 +197,6 @@ fn lines_of(points: &[CurvePoint]) -> Vec<String> {
 fn assert_same(fresh: &[CurvePoint], reused: &[CurvePoint]) {
     assert_eq!(lines_of(fresh), lines_of(reused));
     assert_eq!(fresh, reused, "per-point totals");
-}
-
-fn load_zenz() -> fluentim_rule::Engine {
-    fluentim_eval::replay::load_engine(&assets(), cli::Model::Xsmall, zenz_opts().runtime_options()).expect("load zenz")
-}
-
-#[test]
-fn reuse_equals_fresh_replays_margin() {
-    let cfg = zenz_opts().input_config();
-    let lines = lines();
-    let mut fresh_engine = load_zenz();
-    let (fresh, f) = cutoff::zenz_curves(&mut fresh_engine, cfg, &lines, &cutoff::MARGIN_GRID, false).expect("fresh");
-    let mut engine = load_zenz();
-    let (reused, r) = cutoff::zenz_curves(&mut engine, cfg, &lines, &cutoff::MARGIN_GRID, true).expect("reused");
-    assert_eq!(fresh.len(), cutoff::MARGIN_GRID.len());
-    assert!(fresh.iter().all(|p| p.confidence == Confidence::Margin));
-    assert_same(&fresh, &reused);
-    assert!(r.reused > 0 && r.calls < f.calls, "reuse saves calls: fresh {f:?}, reused {r:?}");
-    assert_eq!(r.calls + r.reused, f.calls, "every fresh call is a real call or a reuse");
-    // The curve is not flat: the replay is sensitive to the threshold.
-    assert_ne!(fresh.first().unwrap().totals, fresh.last().unwrap().totals);
 }
 
 /// The Mitsume curves of the fixture, fresh and with reuse, each from a
@@ -410,32 +375,6 @@ fn reuse_key_covers_every_input() {
 fn curves_leave_other_sections_unchanged() {
     let corpora = corpora();
     let without_curves = |s: Vec<report::Section>| s.into_iter().filter(|s| s.name != "curves").collect::<Vec<_>>();
-    // zenz: the quality sections, `== golden ==` (score log of the main pass
-    // only) and `== distributions ==` are the same.
-    let o = Options { subset: Subset::Smoke, latency_passes: 0, ..zenz_opts() };
-    let oc = Options { curves: true, ..o.clone() };
-    let a = fluentim_eval::zenz_body(&o, &mut load_zenz(), &assets(), &corpora).expect("zenz");
-    let b = fluentim_eval::zenz_body(&oc, &mut load_zenz(), &assets(), &corpora).expect("zenz --curves");
-    let names: Vec<&str> = b.iter().map(|s| s.name.as_str()).collect();
-    assert_eq!(names, ["typing", "conversion", "distributions", "curves", "golden"]);
-    assert_eq!(b[3].lines.len(), cutoff::MARGIN_GRID.len());
-    assert!(!a.iter().any(|s| s.name == "curves"));
-    assert_eq!(a, without_curves(b.clone()));
-    // The curve line at the run's threshold repeats the main pass.
-    let typing = &a[0].lines;
-    let hold = typing.iter().find_map(|l| l.strip_prefix("hold rate: ")).unwrap();
-    let wrong = typing.iter().find_map(|l| l.strip_prefix("wrong-commit rate: ")).unwrap();
-    assert!(b[3].lines.iter().any(|l| l.starts_with(&format!("margin 2.7: hold rate {hold}, wrong-commit rate {wrong},"))), "{:?}", b[3]);
-    // Header: only the args line differs, by the suffix.
-    let (ha, hb) = (fluentim_eval::header_section(&o), fluentim_eval::header_section(&oc));
-    for (x, y) in ha.lines.iter().zip(&hb.lines) {
-        if x.starts_with("args: ") {
-            assert_eq!(format!("{x} --curves"), *y);
-        } else {
-            assert_eq!(x, y);
-        }
-    }
-
     // Mitsume: `== mitsume ==` (convert calls, result hash) and the quality
     // sections come from the main pass only.
     let _lock = model_lock();
@@ -454,6 +393,15 @@ fn curves_leave_other_sections_unchanged() {
     let wrong = typing.iter().find_map(|l| l.strip_prefix("wrong-commit rate: ")).unwrap();
     let t = format!("{:?}", o.threshold_nats);
     assert!(b[3].lines.iter().any(|l| l.starts_with(&format!("gap {t}: hold rate {hold}, wrong-commit rate {wrong},"))), "{:?}", b[3]);
+    // Header: only the args line differs, by the suffix.
+    let (ha, hb) = (fluentim_eval::mitsume_header_with(&o, "x"), fluentim_eval::mitsume_header_with(&oc, "x"));
+    for (x, y) in ha.lines.iter().zip(&hb.lines) {
+        if x.starts_with("args: ") {
+            assert_eq!(format!("{x} --curves"), *y);
+        } else {
+            assert_eq!(x, y);
+        }
+    }
 }
 
 /// Counts the calls that reach it.
@@ -476,12 +424,22 @@ impl Judge for CountingTable {
 
 #[test]
 fn latency_pass_never_reuses() {
-    let cfg = zenz_opts().input_config();
+    let cfg = m006_opts().input_config();
     let lines = lines();
     let mut judge = CountingTable { inner: TableJudge::new(&[('き', "木")]), calls: 0 };
-    let (_, r) = cutoff::zenz_curves(&mut judge, cfg, &lines, &cutoff::MARGIN_GRID, true).expect("curves");
-    assert!(r.reused > 0, "the curves replay reused calls");
-    // A latency pass on the same judge after the curves replay: one real
+    // A shared-inference replay (`--ablation`, `--sweep`) over several
+    // thresholds.
+    let cfgs: Vec<_> = cutoff::GAP_GRID
+        .iter()
+        .map(|&t| {
+            let mut c = cfg;
+            c.rule.threshold_nats = t;
+            c
+        })
+        .collect();
+    let (_, r) = cutoff::replay_configs(&mut judge, &cfgs, &lines, true).expect("replay");
+    assert!(r.reused > 0, "the shared replay reused calls");
+    // A latency pass on the same judge after the shared replay: one real
     // inner call per judgment it times.
     let before = judge.calls;
     let samples = latency::pass(&mut judge, cfg, &lines).expect("latency");

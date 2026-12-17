@@ -10,7 +10,6 @@ pub mod conversion;
 pub mod corpus;
 pub mod cutoff;
 pub mod default_check;
-pub mod golden;
 pub mod keys;
 pub mod latency;
 pub mod machine;
@@ -50,15 +49,6 @@ pub fn data_dir(o: &Options) -> anyhow::Result<PathBuf> {
         .context("no evaluation data directory: pass --data")
 }
 
-/// The assets directory (system.dict and the zenz models): `--assets`, else
-/// the path baked in at build time.
-pub fn assets_dir(o: &Options) -> anyhow::Result<PathBuf> {
-    o.assets
-        .clone()
-        .or_else(|| option_env!("FLUENTIM_EVAL_ASSETS_DIR").map(PathBuf::from))
-        .context("no assets directory: pass --assets")
-}
-
 /// The hand-checked reading sample: baked in at build time, else the file in
 /// the source tree.
 pub fn sample_path() -> PathBuf {
@@ -68,34 +58,11 @@ pub fn sample_path() -> PathBuf {
     }
 }
 
-/// The header of a run with `o`. `feature path:` is the kernel the own
-/// runtime selects for `o.kernel` on this CPU.
-pub fn header_section(o: &Options) -> Section {
-    header_section_with(o, machine::own_feature_path(o.kernel))
-}
-
-/// [`header_section`] with the `feature path:` value `feature_path`.
-pub fn header_section_with(o: &Options, feature_path: &str) -> Section {
-    let mut s = Section::new("header");
-    s.line("tool: fluentim-eval");
-    s.line(format!("commit: {}", machine::commit()));
-    s.line(format!("machine: {}", machine::cpu_model()));
-    s.line(format!("isa: {}", machine::isa()));
-    s.line(format!("feature path: {feature_path}"));
-    s.line(format!("emulation: {}", machine::emulation()));
-    s.line("runtime: own");
-    s.line(format!("model: {}", o.model.header()));
-    s.line(format!("seed: {}", o.seed));
-    s.line(format!("subset: {}", o.subset.label()));
-    s.line(format!("args: {}", o.canonical_args()));
-    s
-}
-
-/// The header of a `--engine mitsume` run with `o` on `engine`: the zenz
-/// header's lines with `feature path:` the ggml CPU features
-/// ([`mitsume::cpu_features`] joined by `+`), `runtime: mitsume`, `model:
-/// mitsume-v1-nano`, then the pinned engine commit, model revision and
-/// backend.
+/// The header of a `--engine mitsume` run with `o` on `engine`: `tool:`,
+/// `commit:`, `machine:`, `isa:`, `feature path:` the ggml CPU features
+/// ([`mitsume::cpu_features`] joined by `+`), `emulation:`, `runtime:
+/// mitsume`, `model: mitsume-v1-nano`, then the pinned engine commit, model
+/// revision and backend, `seed:`, `subset:` and `args:`.
 pub fn mitsume_header_section(o: &Options, engine: &mitsume::Mitsume) -> Section {
     mitsume_header_with(o, &engine.backend())
 }
@@ -301,78 +268,13 @@ pub fn extra_sections(
     Ok(out)
 }
 
-/// Runs the evaluation and returns the report text: Mitsume ([`run_mitsume`],
-/// the default since M008 T010, with `--adapter ime` unless `--engine
-/// mitsume` is given without it) or, with `--engine zenz`, sweet-engine with
-/// zenz on the own runtime. The typing replay and
-/// the latency passes judge at `o`'s thresholds ([`Options::input_config`])
-/// on `o`'s UD GSD split. First restricts the
-/// process to `--threads` CPUs (before any engine loads); then the header,
-/// data and quality sections (with the score log on), with `--curves` the
-/// curves section ([`cutoff`], score log off), then the golden
-/// section, and last the latency section: the peak resident memory
-/// after the quality passes and the latency passes, each on a freshly loaded
-/// engine.
+/// Runs the evaluation and returns the report text: Mitsume
+/// ([`run_mitsume`], with `--adapter ime` unless `--engine mitsume` is given
+/// without it). The zenz path (`--engine zenz`, sweet-engine with zenz on the
+/// own runtime) was removed in M008 T011; its committed reports are
+/// read-only records.
 pub fn run(o: &Options) -> anyhow::Result<String> {
-    if o.engine == cli::EngineChoice::Mitsume {
-        return run_mitsume(o);
-    }
-    let cpus = latency::pin(o.threads)?;
-    let data = data_dir(o)?;
-    let assets = assets_dir(o)?;
-    let data_section = data_section(&data, &sample_path())?;
-    let corpora = Corpora::load_split(&data, o.subset, o.seed, o.typing_split)?;
-    let cfg = o.input_config();
-    eprintln!("fluentim-eval: loading the engine ({})", o.model.dir());
-    let mut engine = replay::load_engine(&assets, o.model, o.runtime_options())?;
-    let header = header_section_with(o, engine.kernel().label());
-    let body = zenz_body(o, &mut engine, &assets, &corpora)?;
-    drop(engine);
-    let peak_mib = memory::peak_resident_mib()?;
-    let mut sections = vec![header, data_section];
-    sections.extend(body);
-    if o.latency_passes > 0 {
-        let mut passes = Vec::with_capacity(o.latency_passes);
-        for i in 0..o.latency_passes {
-            eprintln!("fluentim-eval: latency pass {}/{}: loading a fresh engine", i + 1, o.latency_passes);
-            let mut engine = replay::load_engine(&assets, o.model, o.runtime_options())?;
-            passes.push(latency::pass(&mut engine, cfg, &corpora.lines)?);
-        }
-        sections.push(latency::section_with_threads(o.threads, &cpus, &passes, peak_mib));
-    }
-    Ok(report::render(&sections))
-}
-
-/// The sections of a zenz run between `== data ==` and `== latency ==`,
-/// judged by `engine` (loaded from `assets`) on `corpora` with `o`'s
-/// `InputConfig`: the quality sections with the score log on; then, with the
-/// score log off, `--slices` and `--ablation` ([`extra_sections`]); with
-/// `--curves`, the `== curves ==` section ([`cutoff`],
-/// `margin` over [`cutoff::MARGIN_GRID`], shared inference); then `==
-/// golden ==` from the quality passes' score log.
-pub fn zenz_body(
-    o: &Options,
-    engine: &mut fluentim_rule::Engine,
-    assets: &Path,
-    corpora: &Corpora,
-) -> anyhow::Result<Vec<Section>> {
-    let cfg = o.input_config();
-    engine.set_score_log(true);
-    let (mut sections, verdicts) = quality_pass(engine, cfg, corpora, true, conversion::AJIMEE_CAVEAT)?;
-    let calls = engine.take_score_log();
-    engine.set_score_log(false);
-    sections.extend(extra_sections(o, engine, corpora, &verdicts)?);
-    if o.curves {
-        let (points, reuse) = cutoff::zenz_curves(engine, cfg, &corpora.lines, &cutoff::MARGIN_GRID, true)?;
-        cutoff::report_reuse(reuse);
-        sections.push(cutoff::section(&points));
-    }
-    eprintln!("fluentim-eval: re-scoring {} calls from a cold cache", calls.len());
-    let mut rt = fluentim_runtime::Runtime::load(&assets.join(o.model.dir()), o.runtime_options())
-        .context("cannot load the own runtime for the cold-prefill hash")?;
-    let cold = golden::rescore_cold(&mut rt, &calls);
-    sections.push(golden::section(&calls, &cold));
-    Ok(sections)
+    run_mitsume(o)
 }
 
 /// The `== mitsume ==` section: the quality passes' convert calls, their
@@ -387,8 +289,7 @@ pub fn mitsume_section(calls: u64, quality_threads: usize, hash: u64) -> Section
     s
 }
 
-/// [`run`] with `--engine mitsume`: only Mitsume is loaded (no zenz engine,
-/// no cold-prefill pass, no `== golden ==`). First restricts the process to
+/// [`run`]: only Mitsume is loaded. First restricts the process to
 /// `--threads` CPUs; then the header, data and quality sections judged by a
 /// [`mitsume_judge::MitsumeJudge`] at `--quality-threads` threads (1 by
 /// default), with `--curves` the curves

@@ -1,9 +1,10 @@
 # fluentim-eval: the offline evaluation command. A separate package so that
 # .#fluentim keeps its outputs (no bin/). The paths of the pinned evaluation
-# data, .#fluentim's assets (system.dict, zenz models), the hand-checked
-# reading sample, the Mitsume bundle and the installed IME Mitsume bundle
-# (`--adapter ime`), the flake revision and the Mitsume pins are baked in at
-# build time; the command reads them and fetches nothing.
+# data, the hand-checked reading sample, the M006 Mitsume bundle and the
+# installed IME Mitsume bundle (`--adapter ime`, from .#fluentim), the flake
+# revision and the Mitsume pins are baked in at build time; the command reads
+# them and fetches nothing. The zenz path (its dictionary and models) was
+# removed in M008 T011.
 #
 # Mitsume (mitsume-engine with its ggml) is built here with the same setup as
 # .#fluentim's addon (`mitsume.ggmlBuild`, nix/mitsume.nix):
@@ -57,7 +58,6 @@ rustPlatform.buildRustPackage {
 
   env = {
     FLUENTIM_EVAL_DATA_DIR = "${evalData}";
-    FLUENTIM_EVAL_ASSETS_DIR = "${fluentim}/share/fluentim";
     FLUENTIM_EVAL_SAMPLE = "${sample}";
     FLUENTIM_EVAL_COMMIT = rev;
     # The M006 adapter's bundle (no english.dat), so its reports reproduce.

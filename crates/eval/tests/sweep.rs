@@ -172,9 +172,9 @@ fn sweep_arguments_and_usage_errors() {
     let mut no_split = SWEEP.to_vec();
     no_split.drain(6..8);
     assert!(err(&no_split).contains("--typing-split dev"));
-    // Zenz: the sweep is Mitsume only (`--engine zenz`: without `--engine` a
-    // run is Mitsume since M008 T010).
-    assert!(err(&["--engine", "zenz", "--sweep", "--reference", "r", "--subset", "full", "--typing-split", "dev"]).contains("needs --engine mitsume"));
+    // Zenz: the sweep is Mitsume only; `--engine zenz` was removed in M008
+    // T011.
+    assert!(err(&["--engine", "zenz", "--sweep", "--reference", "r", "--subset", "full", "--typing-split", "dev"]).contains("removed in M008"));
     // Latency, compare and the report sections are refused.
     for extra in [&["--latency-passes", "3"][..], &["--compare", "x"], &["--slices"], &["--ablation"]] {
         let mut v = SWEEP.to_vec();

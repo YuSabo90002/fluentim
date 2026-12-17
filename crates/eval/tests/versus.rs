@@ -214,7 +214,7 @@ fn a_missing_line_or_a_mismatch_is_an_error() {
 }
 
 #[test]
-fn versus_takes_report_and_only_data_or_assets() {
+fn versus_takes_report_and_only_data() {
     let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let two = ["--versus", "z", "--report", "m"];
     let Ok(Command::Run(o)) = parse(args(&two)) else { panic!() };
@@ -222,9 +222,11 @@ fn versus_takes_report_and_only_data_or_assets() {
     assert_eq!((v.zenz.to_str(), v.mitsume.to_str()), (Some("z"), Some("m")));
     assert!(o.against.is_none());
     let with = |extra: &[&'static str]| -> Vec<&'static str> { two.iter().chain(extra).copied().collect() };
-    assert!(parse(args(&with(&["--data", "d", "--assets", "e"]))).is_ok());
+    assert!(parse(args(&with(&["--data", "d"]))).is_ok());
+    // `--assets` (the zenz dictionary and models) was removed in M008 T011.
     for extra in [
-        &["--subset", "smoke"][..],
+        &["--assets", "e"][..],
+        &["--subset", "smoke"],
         &["--compare", "x"],
         &["--engine", "mitsume"],
         &["--against", "a"],
