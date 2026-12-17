@@ -36,7 +36,7 @@
 //! `fluentim_rule::RuleConfig::default()` is left as is; the defaults live in
 //! this layer.
 //!
-//! The input log keys are `log` (default `on`),
+//! The input log keys are `log` (default `off`),
 //! `log_xim`, `log_unknown_apps`, `log_english` (default `off`) and `log_exclude`
 //! (application names added to [`DEFAULT_LOG_EXCLUDE`]; the defaults cannot be
 //! removed). The four flags accept `on`/`off` and `true`/`false` and are shown as
@@ -204,7 +204,7 @@ pub struct LogSettings {
 
 impl Default for LogSettings {
     fn default() -> Self {
-        LogSettings { log: true, xim: false, unknown_apps: false, english: false, exclude: Vec::new() }
+        LogSettings { log: false, xim: false, unknown_apps: false, english: false, exclude: Vec::new() }
     }
 }
 

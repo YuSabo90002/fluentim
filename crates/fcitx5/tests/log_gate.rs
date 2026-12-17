@@ -40,7 +40,7 @@ fn e8_the_flag_values_are_fcitx5s() {
 
 #[test]
 fn e8_any_one_of_the_flags_stops_recording() {
-    let s = LogSettings::default();
+    let s = on();
     assert!(should_record(&s, &app(0)));
     assert!(should_record(&s, &app(HARMLESS)));
     for (name, flag) in [
@@ -54,7 +54,7 @@ fn e8_any_one_of_the_flags_stops_recording() {
         assert!(!should_record(&s, &app(flag)), "{name}");
         assert!(!should_record(&s, &app(flag | HARMLESS)), "{name} with Preedit and others");
         // The other settings never let a flagged field through.
-        let all_on = LogSettings { xim: true, unknown_apps: true, english: true, ..LogSettings::default() };
+        let all_on = LogSettings { xim: true, unknown_apps: true, english: true, ..on() };
         assert!(!should_record(&all_on, &app(flag | PREEDIT)), "{name} with every log_* on");
     }
     // Every other single bit of the 64 does not stop recording.
@@ -67,7 +67,7 @@ fn e8_any_one_of_the_flags_stops_recording() {
 
 #[test]
 fn e7_log_off_records_nothing() {
-    let off = LogSettings { log: false, xim: true, unknown_apps: true, ..LogSettings::default() };
+    let off = LogSettings { log: false, xim: true, unknown_apps: true, ..on() };
     for i in [app(0), info("", "dbus", 0), info("firefox", "xim", 0), info("kitty", "dbus", 0)] {
         assert!(!should_record(&off, &i), "{i:?}");
     }
@@ -75,10 +75,10 @@ fn e7_log_off_records_nothing() {
 
 #[test]
 fn e10_unknown_application_needs_log_unknown_apps() {
-    let s = LogSettings::default();
+    let s = on();
     assert!(!should_record(&s, &info("", "dbus", 0)));
     assert!(!should_record(&s, &info("", "wayland_v2", PREEDIT)));
-    let on = LogSettings { unknown_apps: true, ..LogSettings::default() };
+    let on = LogSettings { unknown_apps: true, ..on() };
     assert!(should_record(&on, &info("", "dbus", 0)));
     // Still never with a flagged field.
     assert!(!should_record(&on, &info("", "dbus", CAP_PASSWORD)));
@@ -86,11 +86,11 @@ fn e10_unknown_application_needs_log_unknown_apps() {
 
 #[test]
 fn e10_xim_needs_log_xim() {
-    let s = LogSettings::default();
+    let s = on();
     assert!(!should_record(&s, &info("gedit", "xim", 0)));
     assert!(should_record(&s, &info("gedit", "dbus", 0)));
     assert!(should_record(&s, &info("gedit", "wayland", 0)));
-    let on = LogSettings { xim: true, ..LogSettings::default() };
+    let on = LogSettings { xim: true, ..on() };
     assert!(should_record(&on, &info("gedit", "xim", 0)));
     // log_xim does not let an excluded application or an unknown one through.
     assert!(!should_record(&on, &info("xterm", "xim", 0)));
@@ -99,7 +99,7 @@ fn e10_xim_needs_log_xim() {
 
 #[test]
 fn e11_exclusion_is_by_name_after_the_last_slash_case_insensitive_exact() {
-    let s = LogSettings::default();
+    let s = on();
     for excluded in [
         "/usr/bin/Alacritty",
         "Kitty",
@@ -122,13 +122,13 @@ fn e11_exclusion_is_by_name_after_the_last_slash_case_insensitive_exact() {
 
 #[test]
 fn e11_log_exclude_adds_and_cannot_remove() {
-    let s = LogSettings { exclude: vec!["Slack".into(), "org.telegram.desktop".into()], ..LogSettings::default() };
+    let s = LogSettings { exclude: vec!["Slack".into(), "org.telegram.desktop".into()], ..on() };
     assert!(!should_record(&s, &info("slack", "dbus", 0)));
     assert!(!should_record(&s, &info("/opt/Slack/SLACK", "dbus", 0)));
     assert!(!should_record(&s, &info("org.telegram.desktop", "dbus", 0)));
     assert!(should_record(&s, &info("slackx", "dbus", 0)));
     // The defaults stay excluded whatever log_exclude says.
-    let only = LogSettings { exclude: vec!["firefox".into()], ..LogSettings::default() };
+    let only = LogSettings { exclude: vec!["firefox".into()], ..on() };
     assert!(!should_record(&only, &info("kitty", "dbus", 0)));
     assert!(!should_record(&only, &info("keepassxc", "dbus", 0)));
     assert!(!should_record(&only, &info("firefox", "dbus", 0)));
@@ -174,11 +174,25 @@ fn e11_default_list_has_every_name_of_the_contract() {
     for name in want {
         assert!(have.iter().any(|h| h == name), "{name} missing");
         assert!(is_excluded(name, &[]), "{name}");
-        assert!(!should_record(&LogSettings::default(), &info(name, "dbus", 0)), "{name}");
+        assert!(!should_record(&on(), &info(name, "dbus", 0)), "{name}");
     }
     // Every default is lower-case and has no path.
     for d in DEFAULT_LOG_EXCLUDE {
         assert_eq!(*d, d.to_lowercase());
         assert!(!d.contains('/') && !d.is_empty());
     }
+}
+
+/// The default settings with `log = on` (the default is off).
+fn on() -> LogSettings {
+    LogSettings { log: true, ..LogSettings::default() }
+}
+
+/// `log` is off by default: nothing is recorded until config.txt says `log = on`.
+#[test]
+fn the_default_records_nothing() {
+    let d = LogSettings::default();
+    assert!(!d.log);
+    assert!(!should_record(&d, &app(0)));
+    assert!(!should_record(&d, &app(HARMLESS)));
 }
