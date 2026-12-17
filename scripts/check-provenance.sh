@@ -53,7 +53,8 @@ fi
 if [ -f README.md ]; then
   # Mitsume (Apache-2.0) with its ggml (MIT) and Unicode-licensed table is
   # built into the IME (charter correction 2026-12-16).
-  for word in sweet-ime MIT Mozc SudachiDict Apache-2.0 zenz "CC BY-SA 4.0" "$UPSTREAM_COMMIT" \
+  # zenz (CC BY-SA 4.0) left the package in M008 T012.
+  for word in sweet-ime MIT Mozc SudachiDict Apache-2.0 "$UPSTREAM_COMMIT" \
     Mitsume ggml Unicode; do
     grep -qF -- "$word" README.md || bad "README.md does not mention '$word'"
   done

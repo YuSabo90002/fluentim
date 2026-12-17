@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::engine::Response;
+use crate::judge::Response;
 
 /// Period-class characters.
 pub const PERIODS: &[char] = &['。', '．', '？', '！', '?', '!'];

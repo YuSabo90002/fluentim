@@ -451,10 +451,9 @@ impl Judge for Timed {
 }
 
 /// E6 (INTENT, owner ruling "IME の設定で繰り返し同じ・同時実行しない"): across a
-/// `replace` from one judge to another (the converter switch: from Mitsume,
-/// the judge at start since M008 T010, to `converter = sweet` with xsmall), no
-/// two `judge` calls overlap in time, and every result after the swap comes
-/// from the new judge.
+/// `replace` from one judge to another (the worker's judge swap; the IME's
+/// converter switch it served was removed in M008 T012), no two `judge` calls
+/// overlap in time, and every result after the swap comes from the new judge.
 #[test]
 fn e6_judge_calls_never_overlap_across_a_replace() {
     let overlap = Arc::new(Overlap::default());
@@ -529,34 +528,9 @@ fn e6_judge_calls_never_overlap_across_a_replace() {
     }
 }
 
+/// M008 T012: Mitsume is the only converter; the zenz models and the model
+/// and converter switches are gone.
 #[test]
-fn zenz_model_names() {
-    use sweet_fcitx5::ZenzModel;
-    assert_eq!(ZenzModel::default(), ZenzModel::Xsmall);
-    assert_eq!(ZenzModel::Xsmall.dir_name(), "zenz-v3.1-xsmall");
-    assert_eq!(ZenzModel::Small.dir_name(), "zenz-v3.1-small");
-    assert_eq!(ZenzModel::Xsmall.key(), "xsmall");
-    assert_eq!(ZenzModel::Small.key(), "small");
-    // The public entry points a config reload calls.
-    let _: fn(ZenzModel) = sweet_fcitx5::select_model;
-    let _: fn(sweet_fcitx5::Converter, ZenzModel) = sweet_fcitx5::select_converter;
-    // The judge at start is the default converter's (M008 T010): Mitsume.
+fn the_judge_is_mitsume() {
     assert_eq!(sweet_fcitx5::Settings::default().converter, sweet_fcitx5::Converter::Mitsume);
-}
-
-/// Finding only (not part of Verify): with `FLUENTIM_TEST_PKG=<nix out>`, loads
-/// the installed small model with the installed dictionary and prints the
-/// load time.
-#[test]
-fn small_model_loads_from_the_package_when_given() {
-    let Ok(pkg) = std::env::var("FLUENTIM_TEST_PKG") else { return };
-    let share = std::path::Path::new(&pkg).join("share/fluentim");
-    let start = Instant::now();
-    let engine = fluentim_rule::Engine::load(
-        &share.join("system.dict"),
-        &share.join("zenz-v3.1-small"),
-        fluentim_rule::EngineOptions::default(),
-    );
-    assert!(engine.is_ok(), "small loads");
-    eprintln!("finding: zenz-v3.1-small loaded in {} ms", start.elapsed().as_millis());
 }

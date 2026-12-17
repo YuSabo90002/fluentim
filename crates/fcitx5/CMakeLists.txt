@@ -11,7 +11,7 @@ include(GNUInstallDirs)
 find_package(Fcitx5Core 5.0.0 REQUIRED)
 find_package(Threads REQUIRED)
 
-set(FLUENTIM_DATADIR "${CMAKE_INSTALL_FULL_DATADIR}/fluentim" CACHE PATH "Where system.dict, the zenz models and the Mitsume bundle (mitsume-v1-nano) are installed")
+set(FLUENTIM_DATADIR "${CMAKE_INSTALL_FULL_DATADIR}/fluentim" CACHE PATH "Where the Mitsume bundle (mitsume-v1-nano) is installed")
 
 if(DEFINED ENV{CARGO_TARGET_DIR})
     set(CARGO_TARGET_DIR "$ENV{CARGO_TARGET_DIR}")

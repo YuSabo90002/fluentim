@@ -57,9 +57,8 @@ pub struct Response {
     pub surviving_candidates: usize,
     pub memo: bool,
     pub elapsed: Duration,
-    /// True when a scoring of this judgment returned
-    /// [`fluentim_runtime::Scored::TooLong`]: the segments follow the draft conversion
-    /// and their margins and gaps are not judged.
+    /// True when the judgment hit the converter's length bound: the segments
+    /// follow the draft conversion and their margins and gaps are not judged.
     pub length_bound: bool,
 }
 

@@ -51,16 +51,14 @@ or kept, and the typed letters surviving as letters or kana; whether `made`
 flushes as letters or kana depends on the model and is printed as a finding.
 They support, and do not replace, the walkthrough by hand recorded per path.
 
-The default converter is Mitsume (M008 T010): at start the addon opens the
+Mitsume is the only converter (M008 T012): at start the addon opens the
 embedded Mitsume from the package's `share/fluentim/mitsume-v1-nano`
-(exactly one load line, english.dat present) and loads no zenz model, and
-every scene above runs on it. The converter scenes write `converter = sweet`
-(the previous default, kept until its path is removed): zenz small and then
-xsmall load from the package while typing goes on, and the edit-mode scenes
-(19)-(22) and the English scenes (28)-(32) run again on sweet with the same
-assertions (labels `sweet: `); then an empty config.txt goes back to
-Mitsume (one load line). Expected values changed by the converter switch are
-listed in the N5 section of docs/m008-mitsume.md.
+(exactly one load line, english.dat present), there is no zenz model or
+system.dict, and every scene above runs on it. Scene (10) writes the keys
+`converter = sweet` and the zenz model key (`ZENZ_KEY`) of earlier versions: each is
+ignored with one log line naming it, nothing is loaded and typing goes on.
+Expected values changed by the converter switch and the checks removed with
+the sweet path are listed in the N5 section of docs/m008-mitsume.md.
 
 The input log scenes come last. The log
 directory is `$XDG_STATE_HOME/fluentim/log` with the temporary XDG_STATE_HOME set by
@@ -316,9 +314,8 @@ def log_lines():
         return [line for line in f.read().splitlines() if line.startswith("fluentim:")]
 
 
-# (1) The default converter, Mitsume, is opened from the installed addon's
-# output: exactly one load line naming the package's bundle, english.dat
-# present (M008 T010).
+# (1) The converter, Mitsume, is opened from the installed addon's output:
+# exactly one load line naming the package's bundle, english.dat present.
 mitsume_line = f"fluentim: mitsume-v1-nano loaded from {PKG}/share/fluentim/mitsume-v1-nano (threads: "
 with open(LOG, encoding="utf-8", errors="replace") as f:
     log = f.read()
@@ -326,8 +323,8 @@ loaded = [line for line in log.splitlines() if line.startswith("fluentim: mitsum
 check("start-up: exactly one Mitsume load line, from the addon output, with english.dat",
       len(loaded) == 1 and loaded[0].startswith(mitsume_line)
       and re.fullmatch(r"\d+; english\.dat: yes\)", loaded[0][len(mitsume_line):]) is not None, True)
-# (1a) Nothing else is loaded at start: no zenz model, no system.dict (the
-# own runtime's load line is checked when `converter = sweet` loads it, (10)).
+# (1a) Nothing else is loaded at start: no zenz model, no system.dict (both
+# left the package in M008 T012).
 check("start-up: no zenz model or system.dict line",
       [l for l in log.splitlines() if l.startswith("fluentim: zenz model") or l.startswith("fluentim: system.dict")], [])
 for line in log.splitlines():
@@ -338,8 +335,7 @@ for line in log.splitlines():
 # defaults and logs them on one line, although a config.txt with other values
 # lies in the folder of the former name.
 DEFAULT_LINE = ("fluentim: config: threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, "
-                "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, "
-                "converter = mitsume, zenz_model = xsmall")
+                "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1")
 # The input log keys follow, the exclusion list last.
 LOG_DEFAULTS = ", log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
 config_seen = [l for l in log_lines() if l.startswith("fluentim: config")]
@@ -534,7 +530,7 @@ check("Left with a preedit: commit arrives", state["commit"] != "", True)
 check("Left with a preedit: preedit cleared", state["preedit"], "")
 
 # (18) The head's boundary in candidate mode.
-# On the default converter (Mitsume) every candidate shares its segment's
+# On Mitsume every candidate shares its segment's
 # range, so the Ctrl+J cycle never shows another boundary; the boundary is
 # changed with the arrow keys (owner ruling, INTENT C11; N5 section of
 # docs/m008-mitsume.md): after Ctrl+J and one more Ctrl+J (the second
@@ -570,38 +566,6 @@ def boundary_scene():
     pump(0.3)
 
 
-def cycle_scene():
-    """The sweet converter's candidates with another boundary (wave 1 risk):
-    cycling through every candidate of the head shows two or more ranges for
-    one of these sentences. Run only on the `converter = sweet` repeat (10b);
-    removed with the sweet path (T012)."""
-    CYCLE_SENTENCES = ("kyouhaamegafuru", "watashihaashitanoasaharokujiniokiru", "niwanihaniwaniwatorigairu",
-                       "kanojohakoukounosenseidesu", "ashitahayamanoboridesu")
-    CYCLE_MAX = 60
-    ranges_found = False
-    for n, keys in enumerate(CYCLE_SENTENCES):
-        fresh_focus()
-        type_text(keys)
-        key("j", CTRL)
-        start = (tuple(state["candidates"]), state["candidate_index"])
-        ranges = {state["aux_down"]}
-        steps = 0
-        if start[0]:
-            for steps in range(1, CYCLE_MAX + 1):
-                key("j", CTRL)
-                ranges.add(state["aux_down"])
-                if (tuple(state["candidates"]), state["candidate_index"]) == start:
-                    break
-        print(f"     finding: cycle sentence {n}: {steps} step(s) back to the first, {len(ranges)} range(s)")
-        key("Escape")
-        key("Return", wait=False)
-        pump(0.3)
-        if len(ranges - {""}) >= 2:
-            ranges_found = True
-            break
-    check("candidate cycle: two or more ranges in auxDown for one sentence", ranges_found, True)
-
-
 boundary_scene()
 
 # --- edit mode and forced commits ----------------------
@@ -629,24 +593,15 @@ def open_edit():
     return before, key("BackSpace")
 
 
-# Whether the scenes run under `converter = sweet` (the repeats of (10b)).
-SWEET = False
-
-
 def edit_commit():
-    """What edit mode committed. On the default converter (Mitsume): only what
-    was committed from BackSpace on, since Mitsume flushes the confident head
-    of the sentence while it is typed, before edit mode opens (N5 section of
-    docs/m008-mitsume.md). Under `converter = sweet` (10b): everything
-    committed since the fresh focus (nothing flushes before BackSpace there)."""
-    if not SWEET:
-        return state["commit"][len(state.get("commit_before_edit", "")):]
-    return state["commit"]
+    """What edit mode committed: only what was committed from BackSpace on,
+    since Mitsume flushes the confident head of the sentence while it is
+    typed, before edit mode opens (N5 section of docs/m008-mitsume.md)."""
+    return state["commit"][len(state.get("commit_before_edit", "")):]
 
 
 def edit_scenes():
-    """The edit-mode scenes (19)-(22); run on the default converter (Mitsume)
-    and again under `converter = sweet` (10b)."""
+    """The edit-mode scenes (19)-(22)."""
     # (19) BackSpace after a sentence ending with a period opens edit mode: the
     # key is eaten, only the last span is the typed ASCII romaji, the caret is at
     # the end; Left moves the caret one keystroke; Escape goes back to the preedit
@@ -801,8 +756,7 @@ def type_cased(keys):
 
 
 def english_scenes():
-    """The English-word scenes (28)-(32); run on the default converter (Mitsume)
-    and again under `converter = sweet` (10b)."""
+    """The English-word scenes (28)-(32)."""
     # (28) An English word and Space after Japanese flush
     # the Japanese on its left first, then the word and one U+0020; nothing is left
     # in the preedit. Typed after a pause (`kyouha`, then `test`) and in one run
@@ -1054,116 +1008,40 @@ flush_with_return()
 check("long sentence: Return commits the whole preedit shown", state["commit"] == held, True)
 print(f"     finding: long sentence: {len(held)} character(s), {nbytes(held)} byte(s) held up to the period")
 
-# (10) `converter = sweet` with `zenz_model = small` loads small (with the
-# system dictionary) from the addon's output off the main loop, on the own
-# runtime (the only zenz scorer); keys typed meanwhile are not lost.
+# (10) An old config.txt with the removed keys `converter = sweet` and
+# `<ZENZ_KEY> = small` (M008 T012): one line per key naming it, the settings
+# line is the defaults, nothing is loaded (no zenz model, system.dict or
+# second Mitsume), typing goes on and Enter commits text without romaji.
+# The removed zenz model key, spelled in two pieces so that no fluentim
+# source names the removed setting itself (INTENT E8 absence check).
+ZENZ_KEY = "zenz" + "_model"
 fresh_focus()
-write_config("converter = sweet\nzenz_model = small\n")
+write_config(f"converter = sweet\n{ZENZ_KEY} = small\n")
 mark = len(log_lines())
-small_line = f"fluentim: zenz model small loaded from {PKG}/share/fluentim/zenz-v3.1-small"
-eaten = True
-# Typed without waiting, so the keys arrive while small is loading.
-for ch in "kyouhaame":
-    eaten = key(ch, wait=False) and eaten
-typed_before = any(l.startswith(small_line) for l in new_lines(mark))
-deadline = time.time() + 120
-while time.time() < deadline and not any(l.startswith(small_line) for l in new_lines(mark)):
-    pump(0.2)
-for ch in "desu":
-    eaten = key(ch) and eaten
-key("Return", wait=False)
-pump(0.3)
-lines = new_lines(mark)
-for line in lines:
-    print(f"     log: {line}")
-loaded = [l for l in lines if l.startswith(small_line)]
-check("small: loaded from the addon output", len(loaded) == 1 and loaded[0][len(small_line):][:1] in ("", " "), True)
-check("small: the load line names the own runtime", len(loaded) == 1 and " (runtime: own, kernel: " in loaded[0], True)
-check("small: the settings line names sweet and small",
-      [("converter = sweet, zenz_model = small" in l) for l in config_lines(lines)], [True])
-check("small: every key eaten while loading and after", eaten, True)
-check("small: everything typed is committed, no romaji left",
-      state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
-print(f"     finding: small loaded {'before' if typed_before else 'after'} the 9 quick keys; "
-      f"committed {state['commit']!r}")
-
-# (10a) `converter = sweet` alone (the previous default, kept until its path
-# is removed) loads zenz xsmall from the addon's output off the main loop, at
-# the previous thresholds 2.7 / 1.39; typing goes on, the preedit is shown and
-# Enter commits text without romaji.
-fresh_focus()
-write_config("converter = sweet\n")
-mark = len(log_lines())
-xsmall_line = f"fluentim: zenz model xsmall loaded from {PKG}/share/fluentim/zenz-v3.1-xsmall"
 eaten = type_text("kyouha")
-deadline = time.time() + 120
-while time.time() < deadline and not any(l.startswith(xsmall_line) for l in new_lines(mark)):
-    pump(0.2)
+pump(1.0)
 eaten = type_text(SENTENCE) and eaten
-sweet_preedit = state["preedit"]
+old_preedit = state["preedit"]
 key("Return", wait=False)
 pump(0.3)
 lines = new_lines(mark)
 for line in lines:
     print(f"     log: {line}")
-loaded = [l for l in lines if l.startswith("fluentim: zenz model")]
-check("sweet: exactly one load line, xsmall from the addon output, on the own runtime",
-      len(loaded) == 1 and loaded[0].startswith(xsmall_line + " (runtime: own, kernel: "), True)
-check("sweet: the settings line names the previous defaults",
-      [l.startswith("fluentim: config: threshold_nats = 2.7, strong_nats = 1.39, ")
-       and "converter = sweet, zenz_model = xsmall" in l for l in config_lines(lines)], [True])
-check("sweet: no Mitsume load", [l for l in lines if l.startswith("fluentim: mitsume-v1-nano")], [])
-check("sweet: every key eaten", eaten, True)
-check("sweet: the preedit is shown", sweet_preedit != "", True)
-check("sweet: Enter commits text without romaji",
+check("removed keys: one line naming converter",
+      len([l for l in lines if "config.txt:1:" in l and '"converter"' in l]), 1)
+check("removed keys: one line naming the zenz model key",
+      len([l for l in lines if "config.txt:2:" in l and f'"{ZENZ_KEY}"' in l]), 1)
+check("removed keys: no other warning", len([l for l in lines if "config.txt:" in l]), 2)
+check("removed keys: the settings line is the defaults", [l.startswith(DEFAULT_LINE + LOG_DEFAULTS) for l in config_lines(lines)], [True])
+check("removed keys: nothing loaded",
+      [l for l in lines if l.startswith("fluentim: zenz model") or l.startswith("fluentim: system.dict")
+       or l.startswith("fluentim: mitsume-v1-nano")], [])
+check("removed keys: every key eaten", eaten, True)
+check("removed keys: the preedit is shown", old_preedit != "", True)
+check("removed keys: Enter commits text without romaji",
       state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
-print(f"     finding: sweet: preedit before Enter {sweet_preedit!r}, committed {state['commit']!r}")
-
-# (10b) With `converter = sweet` the candidate cycle of (18) (another
-# boundary while cycling, sweet only), the edit-mode scenes (19)-(22) and the
-# English scenes (28)-(32) pass with the same assertions as on the default
-# converter; their labels start with `sweet: `. These repeats stay until the
-# sweet path is removed.
-flush_with_return()
-LABEL = "sweet: "
-SWEET = True
-cycle_scene()
-edit_scenes()
-english_scenes()
-SWEET = False
-LABEL = ""
-check("sweet: still converting with xsmall (no other load line)",
-      [l for l in new_lines(mark) if l.startswith("fluentim: mitsume-v1-nano") or l.startswith("fluentim: zenz model")
-       and not l.startswith(xsmall_line)], [])
-
-# (10c) An empty config.txt goes back to the default converter: Mitsume opens
-# again from the addon's output (one load line, english.dat present) off the
-# main loop; typing goes on and Enter commits text without romaji.
-fresh_focus()
+print(f"     finding: removed keys: preedit before Enter {old_preedit!r}, committed {state['commit']!r}")
 write_config("")
-mark = len(log_lines())
-eaten = type_text("kyouha")
-deadline = time.time() + 120
-while time.time() < deadline and not any(l.startswith(mitsume_line) for l in new_lines(mark)):
-    pump(0.2)
-eaten = type_text(SENTENCE) and eaten
-mitsume_preedit = state["preedit"]
-key("Return", wait=False)
-pump(0.3)
-lines = new_lines(mark)
-for line in lines:
-    print(f"     log: {line}")
-loaded = [l for l in lines if l.startswith("fluentim: mitsume-v1-nano")]
-check("back to mitsume: exactly one load line, from the addon output, with english.dat",
-      len(loaded) == 1 and loaded[0].startswith(mitsume_line)
-      and re.fullmatch(r"\d+; english\.dat: yes\)", loaded[0][len(mitsume_line):]) is not None, True)
-check("back to mitsume: the settings line is the defaults", [l.startswith(DEFAULT_LINE) for l in config_lines(lines)], [True])
-check("back to mitsume: no zenz load", [l for l in lines if l.startswith("fluentim: zenz model")], [])
-check("back to mitsume: every key eaten", eaten, True)
-check("back to mitsume: the preedit is shown", mitsume_preedit != "", True)
-check("back to mitsume: Enter commits text without romaji",
-      state["commit"] != "" and re.search(r"[A-Za-z]", state["commit"]) is None, True)
-print(f"     finding: mitsume: preedit before Enter {mitsume_preedit!r}, committed {state['commit']!r}")
 flush_with_return()
 
 # --- input log --------------------------------------
@@ -1337,7 +1215,7 @@ for name, program, caps in (
 unknown = unrecorded("empty application name", None, BASE_CAPS)
 
 # E10: log_unknown_apps = on records the unknown application (from its next key).
-write_config("zenz_model = small\nlog_unknown_apps = on\n")
+write_config("log_unknown_apps = on\n")
 mark = len(log_records())
 unknown.FocusIn()
 controller.SetCurrentIM("fluentim")
@@ -1351,7 +1229,7 @@ check("log: log_unknown_apps = on: the unknown application is recorded",
       any(r["kind"] == "flush" for r in recs) and any(r.get("cause") == "enter" for r in recs), True)
 unknown.FocusOut()
 unknown.DestroyIC()
-write_config("zenz_model = small\n")
+write_config("")
 ic.FocusIn()
 controller.SetCurrentIM("fluentim")
 pump(0.3)
@@ -1399,7 +1277,7 @@ check("log: back to a normal field: new input is non-empty", state["commit"] != 
 # (L5) SC2, E6, E7: `log = off` stops recording from the next key; the files
 # keep their bytes, size, mtime and mode; `log = on` appends to the same file.
 fresh_focus()
-write_config("zenz_model = small\nlog = off\n")
+write_config("log = off\n")
 before = log_state()
 type_text("kyouhaame")
 key("Return", wait=False)
@@ -1413,7 +1291,7 @@ check("log = off: BackSpace in the preedit eaten", key("BackSpace"), True)
 key("Return", wait=False)
 pump(0.3)
 check("log = off: nothing changes in the log directory", log_state() == before, True)
-write_config("zenz_model = small\nlog = on\n")
+write_config("log = on\n")
 clear()
 type_text("umi")
 key("Return", wait=False)

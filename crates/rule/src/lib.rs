@@ -1,8 +1,5 @@
 //! fluentim-rule: the judgment layer and the core of the implicit-commit rule.
 //!
-//! - [`engine`] judges a reading with the system dictionary and the zenz model
-//!   ([`Engine::load`] takes the dictionary and model paths; [`Engine::load_with`]
-//!   also takes the own runtime's options).
 //! - [`judge`] holds the judgment seam: [`Request`], [`FixedSpan`], [`SpanCandidate`],
 //!   [`SegmentView`], [`Response`] and the [`Judge`] trait.
 //! - [`logic`] holds the pure helpers of the judgment.
@@ -21,14 +18,17 @@
 //! - [`values`]: the value checks of the
 //!   config.txt settings (hold `1..=4`, K at least 1, `punct`, nats).
 //!
-//! Also (the existing names, [`Engine::load`] and [`Judge::judge`] do
-//! not change): [`Judge::judge_spelled`], which judges with English spellings as
-//! candidates of their spans. Its default is `judge`; only [`Engine`]
-//! uses the spellings, and only when a caller passes them.
+//! Also (the existing names and [`Judge::judge`] do not change):
+//! [`Judge::judge_spelled`], which judges with English spellings as candidates
+//! of their spans. Its default is `judge`; a converter that uses the spellings
+//! overrides it (the Mitsume judge of fluentim-mitsume).
+//!
+//! The judges themselves live in the converters' crates (fluentim-mitsume);
+//! the sweet-engine converter with zenz that this crate held was removed in
+//! M008 T012.
 //!
 //! None of these modules reads or writes files, the network or processes.
 
-pub mod engine;
 pub mod judge;
 pub mod logic;
 pub mod punct;
@@ -36,7 +36,6 @@ pub mod rule;
 pub mod stable;
 pub mod values;
 
-pub use engine::{Engine, EngineOptions, EngineStats, HOMOPHONE_CAP, MEMO_CAP, SEGMENT_CANDS_CAP, ScoreCall};
 pub use judge::{FixedSpan, Judge, Request, Response, SegmentView, SpanCandidate};
 pub use rule::{
     COMMAS, Conditions, Counting, HoldReason, PERIODS, RuleConfig, flush_count, hold_reasons, is_period, right_counts,
@@ -44,9 +43,3 @@ pub use rule::{
 pub use punct::{Attached, PUNCT, Punct, attach_punct, is_punct, parse_punct};
 pub use stable::{Bound, bound, carry_survival, stable_counts};
 pub use values::{HOLD_MAX, check_hold, check_nats, parse_stable_k};
-
-/// `Engine` moves to the IME's worker thread.
-const _: () = {
-    const fn assert_send<T: Send>() {}
-    assert_send::<Engine>();
-};

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/engine", "crates/dictc", "crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval", "crates/runtime", "crates/mitsume"]
+members = ["crates/engine", "crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval", "crates/mitsume"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,14 +13,10 @@ memmap2 = "0.9"
 regex = "1"
 anyhow = "1"
 
-# The runtime's tests run whole forward passes of the pinned models; without
-# optimization they take minutes instead of seconds. Optimization never changes
-# the arithmetic: Rust does not contract or reorder float operations.
-[profile.dev.package.fluentim-runtime]
-opt-level = 3
-
-# The same for Mitsume (fluentim-mitsume, used by fluentim-eval): its tests
-# convert with the pinned mitsume-v1-nano bundle.
+# Mitsume's tests (fluentim-mitsume, sweet-fcitx5, fluentim-eval) convert with
+# the pinned mitsume-v1-nano bundle; without optimization they take minutes
+# instead of seconds. Optimization never changes the arithmetic: Rust does not
+# contract or reorder float operations.
 [profile.dev.package.mitsume-core]
 opt-level = 3
 

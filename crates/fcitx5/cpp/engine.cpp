@@ -100,7 +100,7 @@ public:
         : instance_(instance),
           factory_([this](fcitx::InputContext &ic) { return new SweetState(this, ic); }) {
         if (!sweet_init()) {
-            SWEET_WARN() << "the Mitsume bundle mitsume-v1-nano (the default converter) not found or not opened; fluentim will pass keys through (system.dict and the zenz models are looked up only for converter = sweet)";
+            SWEET_WARN() << "the Mitsume bundle mitsume-v1-nano (the converter) not found or not opened; fluentim will pass keys through";
         }
         instance_->inputContextManager().registerProperty("fluentimState", &factory_);
         dispatcher_.attach(&instance_->eventLoop());
