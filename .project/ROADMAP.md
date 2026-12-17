@@ -229,8 +229,8 @@ Open questions
 Goal: Mitsume becomes the default converter in the IME and the evaluation, replacing the sweet-engine dictionary, lattice/converter and zenz reranking, switched in only when the evaluation shows it not worse, with `english.dat` rebuilt from fluentim's SCOWL list, Mitsume's licence notices installed and the conversion-context judgment carried over at no lower quality.
 Depends on: [M006, M007]
 Surfaces: evaluation command, fcitx5 IME, installed package
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/008-mitsume-conversion
 Integrated: null
 
 Scope: in
