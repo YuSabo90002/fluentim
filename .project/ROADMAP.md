@@ -231,7 +231,7 @@ Depends on: [M006, M007]
 Surfaces: evaluation command, fcitx5 IME, installed package
 Status: shipped
 Archive: .project/archive/008-mitsume-conversion
-Integrated: null
+Integrated: 40de13406a9d282a6f954d3af846cf8882450ea2
 
 Scope: in
 - Running the pinned Mitsume (engine, weights and its Mozc OSS + SudachiDict lexicon) as the IME's converter by the embedded pinned mitsume-engine (mitsume-core, mitsume-ggml and ggml at the pinned revision) per the 2026-12-16 charter correction, selectable beside the old converter until the evaluation passes, then made default
@@ -271,18 +271,19 @@ Open questions
 
 ### M009 — frontend-licence-flip
 
-Goal: The fcitx5 addon, C ABI, crate names and environment variables carry no sweet-ime naming, `paths` lives in a fluentim crate, the last sweet-derived file (the sweet-engine crate) is deleted, and LICENSE, installed notices, provenance/Nix-output/privacy checks and docs are updated so no sweet-ime code or notice remains.
+Goal: The fcitx5 addon, C ABI, crate names and environment variables carry no sweet-ime naming, `paths` lives in the new `fluentim-paths` crate, the last sweet-derived file (the sweet-engine crate) is deleted, and LICENSE, installed notices, provenance/Nix-output/privacy checks and docs are updated so no sweet-ime code or notice remains.
 Depends on: [M008]
 Surfaces: fcitx5 IME, installed package, evaluation command
-Status: pending
+Status: active
 Archive: null
 Integrated: null
 
 Scope: in
 - Renaming the `sweet_*` C ABI functions, `cpp/sweet_ime.h`, `libsweet_fcitx5.a`/`sweet-fcitx5` and `SWEET_TEST_DBUS_CONFIG` to fluentim names, including the evaluation crate's use of the renamed settings crate
-- Moving `paths` into a fluentim crate and deleting the sweet-engine crate, its `build.rs` and remaining embedded tables
-- Rewriting LICENSE, `scripts/check-provenance.sh`, `scripts/check-nix-output.sh`, the `scripts/check-privacy.sh` engine-path references and the installed notices in one step; dropping the installed sweet-ime licence notice; keeping the MIT notice in README's history section
-- Updating README and docs for the own engine, Mitsume conversion, the evaluation command and the third-party data notices
+- Renaming the sweet-derived names the SC1 grep does not match (`SweetContext`, `SweetState`, `SweetCandidateWord`, `SweetNotifyFn`, `Converter::Sweet`); `Converter::Sweet` keeps its 2.7/1.39 values and evaluation output is unchanged
+- Moving `paths` into a new crate `fluentim-paths` (with a `scripts/check-privacy.sh` allowance for it) and deleting the sweet-engine crate, its `build.rs` and remaining embedded tables
+- Rewriting LICENSE, `scripts/check-provenance.sh`, `scripts/check-nix-output.sh`, the `scripts/check-privacy.sh` engine-path references and the installed notices in one step; LICENSE becomes MIT `Copyright (c) 2026 YuSabo90002` without the sweet-ime notice; dropping the installed sweet-ime licence notice; keeping the upstream MIT notice in README's history section
+- Updating README and docs for the own engine, Mitsume conversion, the evaluation command and the third-party data notices, including DOCS-AUDIT fix-doc items #12–#22, deleting the walkthrough's side-by-side sweet-ime comparison steps, and moving README line 7's sweet-ime sentence into the history section
 - The final program comparison against the recorded baseline
 
 Scope: out
@@ -290,14 +291,14 @@ Scope: out
 - Rebuilding third-party data (charter veto)
 
 Success criteria
-1. The charter SC1 `git grep` for sweet-ime identifiers prints only lines in README.md's history section, and the workspace has no sweet-derived crate, file, symbol, C ABI name or environment variable.
+1. The charter SC1 `git grep` with the 2026-12-17 exclusion, `git grep -n -i -E 'sweet[-_ ]?(ime|engine|zenz|dictc|cli|fcitx5)|\bsweet_|SWEET_' -- . ':!.claude' ':!.gsd-path' ':!AGENTS.md' ':!WORKFLOW.md' ':!.project' ':!eval/baseline'`, prints only lines in README.md's history section (the existing `### sweet-ime` subsection under `## 出典とライセンス`); committed reports under `eval/baseline/` are byte-unchanged; and the workspace has no sweet-derived crate, file, symbol (including `SweetContext`, `SweetState`, `SweetCandidateWord`, `SweetNotifyFn`, `Converter::Sweet`), C ABI name or environment variable.
 2. The evaluation command's non-latency output on the same machine is identical to M008's default, and its comparison against the recorded baseline shows wrong-commit rate not higher, AJIMEE accuracy not lower and judgment latency p95 not higher (charter SC3).
 3. In the fcitx5 IME installed from the renamed Nix package, the addon loads, converts and commits, and the D-Bus harness passes with the renamed environment variable.
-4. The installed package contains no `licenses/sweet-ime.txt` and keeps the Mitsume, Mozc, SudachiDict, Unicode, SCOWL notices and every other notice M008 ships (ggml MIT, zenz CC BY-SA 4.0 when still shipped); the rewritten provenance, Nix output and privacy checks pass.
+4. The installed package contains no `licenses/sweet-ime.txt` and keeps the Mitsume, Mozc, SudachiDict, Unicode, SCOWL notices and every other notice M008 ships (including ggml MIT); the rewritten provenance, Nix output and privacy checks pass.
 5. The flake builds for x86_64-linux with CPU only, and the installed package links no external inference library other than one a recorded charter correction permits (charter SC5).
 
 Risks
-- The SC1 grep pattern collides with history text and pipeline files; exclusions must stay exactly as the charter states
+- The SC1 grep pattern collides with history text, pipeline files and committed evaluation reports; exclusions must stay exactly as the charter states (including `':!eval/baseline'` from the 2026-12-17 correction)
 - Renaming the C ABI and library breaks the addon load silently if the CMake and C++ sides miss a symbol
 - Gate scripts are edited in the same milestone they verify; the strict privacy check must run against a tree that tracks `.project/` (LESSONS.md)
 - If M008 kept any sweet-engine path selectable as a fallback, its deletion here is the first time the IME runs without it

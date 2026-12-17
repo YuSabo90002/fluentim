@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: mitsume-conversion
-phase: shipped
+milestone: frontend-licence-flip
+phase: define
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: done
-branch: gsd-path/M008
+status: active
+branch: gsd-path/M009
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/008-mitsume-conversion
+archive: null
 integration_default: direct
 integration: direct
 integration_source: default
@@ -210,3 +210,7 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-17 — ship — build done; final review pending
 - 2026-12-17 — ship — final gate passed; shipping approval pending
 - 2026-12-17 — shipped — archive preflight passed; shipment recorded
+- 2026-12-17 — inspect — next milestone bound: gsd-path/M009 at base 40de13406a9d282a6f954d3af846cf8882450ea2; M008 integrated 40de13406a9d282a6f954d3af846cf8882450ea2 (ship 2e084bd1b1c721eb10ef899c031fa7e3b4602e54, archive .project/archive/008-mitsume-conversion, previous branch gsd-path/M008)
+- 2026-12-17 — inspect — inspection artifacts passed
+- 2026-12-17 — define — definition started
+- 2026-12-17 — define — program roadmap re-slice approved
