@@ -4,11 +4,11 @@
 #   bash scripts/check-nix-output.sh <out>
 #
 # Exits 0 when every required file is present, no installed path carries a
-# Sweet IME name (except share/fluentim/licenses/sweet-ime.txt) or the former
-# product name, there is no $out/bin, curl is not in the closure, the fcitx5
-# addon and input method are named `fluentim`, the Mitsume bundle
-# (share/fluentim/mitsume-v1-nano) holds the four pinned files with the SHA-256
-# values of nix/mitsume.nix's `modelHashes` plus english.dat, the nine notices
+# name of the upstream IME (no exemption since M009: its notice is no longer
+# installed) or the former product name, there is no $out/bin, curl is not in
+# the closure, the fcitx5 addon and input method are named `fluentim`, the
+# Mitsume bundle (share/fluentim/mitsume-v1-nano) holds the four pinned files with the SHA-256
+# values of nix/mitsume.nix's `modelHashes` plus english.dat, the eight notices
 # are installed (the Mitsume, ggml, Mozc and SudachiDict ones carrying their
 # licence texts, the Mozc and SudachiDict ones describing Mitsume's lexicon),
 # and neither system.dict nor a zenz-v3.1-* model is anywhere in the output
@@ -44,7 +44,6 @@ required=(
   lib/fcitx5/fluentim.so
   share/fcitx5/addon/fluentim.conf
   share/fcitx5/inputmethod/fluentim.conf
-  share/fluentim/licenses/sweet-ime.txt
   share/fluentim/licenses/english-words.txt
   share/fluentim/licenses/dictionary-oss.txt
   share/fluentim/licenses/sudachidict.txt
@@ -72,17 +71,17 @@ while IFS= read -r rel; do
 done < <(cd "$out" && find . -mindepth 1 \( -name system.dict -o -name 'zenz-v3.1-*' -o -name 'zenz*.txt' \) | sed 's|^\./||')
 
 former="sek""kai" # former product name
-# Names that would collide with an installed Sweet IME.
+upstream="sweet" # the upstream IME's name stem
+# Names that would collide with an installed upstream IME, compared
+# case-folded; every installed path is checked, with no exemption.
 while IFS= read -r rel; do
   [ -n "$rel" ] || continue
-  # The upstream MIT notice is an attribution file, not an install name that
-  # could collide with Sweet IME; it is the only exempt path.
-  [ "$rel" = "share/fluentim/licenses/sweet-ime.txt" ] && continue
-  case "$rel" in
-    *sweet-ime*|*sweetime*|*sweetui*|*sweet-settings*|*SweetIME*) bad "forbidden name in path: $rel" ;;
+  folded="$(printf '%s' "$rel" | tr '[:upper:]' '[:lower:]')"
+  case "$folded" in
+    *"$upstream"-ime*|*"$upstream"ime*|*"$upstream"ui*|*"$upstream"-settings*) bad "forbidden name in path: $rel" ;;
   esac
   # Nothing is installed under the former product name.
-  case "$(printf '%s' "$rel" | tr '[:upper:]' '[:lower:]')" in
+  case "$folded" in
     *"$former"*) bad "former product name in path: $rel" ;;
   esac
 done < <(cd "$out" && find . -mindepth 1 | sed 's|^\./||')

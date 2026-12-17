@@ -3,9 +3,9 @@ id: T002
 title: LICENSE を fluentim 自身の MIT（Copyright (c) 2026 YuSabo90002）にし、入れる sweet-ime.txt を外し、出所と Nix の出力の検査を書き直し、README の履歴の節に上流の表示を集め、README・docs・.github のひな形を直して、SC1 の grep が履歴の節の外で何も出さないことを確かめる
 wave: 2
 deps: [T001]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: e049ad245ec2c923edab9c5222003f66aa544da3
 worktree: null
 task_branch: null
 files:
@@ -73,3 +73,28 @@ Heavy: yes
 ## Log
 
 - 2026-12-17 — created by planner
+- 2026-12-17 — build_T002 implementation: LICENSE → MIT `Copyright (c) 2026 YuSabo90002`; nix/package.nix drops the `sweet-ime.txt` install, `../LICENSE` from the source fileset and the upstream name from `meta.description` (eight notices remain, `meta.license` unchanged); scripts/check-provenance.sh keeps checks 1/3/4 (import commit, parent, Source/Commit/Version lines, tree pin, README sources, no tracked dict/model), check 2 now requires the YuSabo90002 MIT LICENSE and rejects the upstream copyright line read from `git show <import>:LICENSE`, check 3 also requires the README history section (`### <upstream>` under `## 出典とライセンス`) to carry source URL, commit and upstream copyright line; the upstream name is split (`"sweet""-ime"`); scripts/check-nix-output.sh drops `sweet-ime.txt` from the required list and the exemption, header says eight notices, forbidden-name check now case-folds every installed path with no exemption (same names incl. SweetIME); README intro keeps only a pointer, line 7 sentence moved into `### sweet-ime`, licence section first line names fluentim's own MIT, side-by-side/sweet-dictc/sweet-ime.txt mentions reworded; docs/walkthrough.md steps 3 and 6, the Sweet IME line, flake comment, purpose sentence and result row removed, steps renumbered (refs 「導入」の 4.→3., 2.〜6.→2.〜4.), FLUENTIM_TEST_DBUS_CONFIG named (N2); docs/evaluation.md: sweet-zenz → 旧採点器, sweet-engine → 上流から引き継いだエンジン, `fluentim_fcitx5::…`/`PREVIOUS_THRESHOLD_NATS`, DOCS-AUDIT #15–#20 fixed, refusal line rewording recorded with reason (N2); docs/m006-mitsume.md #21; docs/m008-mitsume.md #22 plus name rewording and the two tsv lines (now deleted in M009, wave-1 warning); .github templates #12–#14.
+- 2026-12-17 — build_T002 cheap checks: both SC1 greps over the SC1 search space print 0 lines outside README lines 171–179 (`### sweet-ime` section, under `## 出典とライセンス`) — pass; `bash scripts/check-provenance.sh` → `check-provenance: ok`; `bash -n` on both edited scripts — ok; LICENSE greps (MIT License, YuSabo90002, no sweet) — ok; .github template greps — ok; docs greps from Verify (no 一時的なもの / インストールするパッケージには入りません, deleted upstream zenz scorer, fluentim_fcitx5::MITSUME_THRESHOLD_NATS, FLUENTIM_TEST_DBUS_CONFIG) — ok; Cargo.lock/Cargo.toml no sweet — ok; crates/engine absent — ok; eval/baseline unchanged vs 40de134 — ok; forbidden-name case logic flags sweet-ime.txt, SweetIME, sweetui — ok. No new files created. Full Verify not run locally per owner ruling 'T002 は手元の検査を省く'; the orchestrator's authoritative Verify is the evidence.
+- 2026-12-17 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・crates/engine/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: crates/paths/src にファイルやディレクトリを作る・書く・権限を変える API はない
+  check-privacy: ok code: crates/paths/src で環境変数を読むのは XDG_CONFIG_HOME・XDG_DATA_HOME・HOME だけ
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: すべて ok
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t002-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t002-verify' is dirty
+  ```
