@@ -47,6 +47,12 @@ pub struct SegmentView {
     pub unknown: bool,
     pub candidates: Vec<SpanCandidate>,
     pub unconstrained_differs: Option<bool>,
+    /// The per-segment statistic of the marginal judgment, in [0, 1]: the
+    /// matched pruned-DAG edge's fused marginal (or its `attn_marginal` under
+    /// the fallback), 0.0 when no edge matches, 1.0 for a decided span or a
+    /// non-trailing English spelling, 0.0 for a trailing spelling. Read only
+    /// under `Judgment::Marginal`.
+    pub marginal: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]

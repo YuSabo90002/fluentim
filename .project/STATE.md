@@ -1,15 +1,15 @@
 ---
 pipeline: gsd-path/v2
 project: fluentim
-milestone: frontend-licence-flip
+milestone: marginal-cutoff
 phase: shipped
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: done
-branch: gsd-path/M009
+branch: gsd-path/M010
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
-archive: .project/archive/009-frontend-licence-flip
+archive: .project/archive/010-marginal-cutoff
 integration_default: direct
 integration: direct
 integration_source: default
@@ -221,3 +221,13 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-17 — ship — build done; final review pending
 - 2026-12-17 — ship — final gate passed; shipping approval pending
 - 2026-12-17 — shipped — archive preflight passed; shipment recorded
+- 2026-12-17 — inspect — next milestone bound: gsd-path/M010 at base f83a39452e25563cef27906045c810b0e4f30728; M009 integrated f83a39452e25563cef27906045c810b0e4f30728 (ship 137259d248bbc05e37eeef46059e5c2a0761098a, archive .project/archive/009-frontend-licence-flip, previous branch gsd-path/M009)
+- 2026-12-17 — inspect — inspection artifacts passed
+- 2026-12-17 — define — definition started
+- 2026-12-17 — define — milestone intent approved
+- 2026-12-17 — plan — planning started
+- 2026-12-17 — plan — plan approved
+- 2026-12-17 — build — build started
+- 2026-12-18 — ship — build done; final review pending
+- 2026-12-18 — ship — final gate passed; shipping approval pending
+- 2026-12-18 — shipped — archive preflight passed; shipment recorded

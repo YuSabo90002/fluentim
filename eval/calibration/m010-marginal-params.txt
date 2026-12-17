@@ -1,0 +1,1241 @@
+command: fluentim-eval --engine mitsume --adapter ime --subset full --seed 20261211 --threads 8 --latency-passes 0 --threshold-nats 1.0 --strong-nats 3.0 --calibrate
+== selection ==
+corpus: ud-gsd train, typable lines: 3972
+seed: 20261211, salt: 0x43414c545241494e
+sample: 1000 lines (seeded_sample(seed ^ salt, 3972, 1000), sample order)
+line: train-s3
+line: train-s22
+line: train-s31
+line: train-s33
+line: train-s38
+line: train-s40
+line: train-s43
+line: train-s45
+line: train-s46
+line: train-s56
+line: train-s61
+line: train-s69
+line: train-s73
+line: train-s78
+line: train-s79
+line: train-s81
+line: train-s85
+line: train-s113
+line: train-s116
+line: train-s122
+line: train-s130
+line: train-s132
+line: train-s136
+line: train-s147
+line: train-s155
+line: train-s165
+line: train-s168
+line: train-s169
+line: train-s170
+line: train-s179
+line: train-s188
+line: train-s192
+line: train-s209
+line: train-s210
+line: train-s216
+line: train-s218
+line: train-s225
+line: train-s231
+line: train-s237
+line: train-s250
+line: train-s256
+line: train-s272
+line: train-s286
+line: train-s292
+line: train-s297
+line: train-s303
+line: train-s315
+line: train-s317
+line: train-s321
+line: train-s325
+line: train-s328
+line: train-s335
+line: train-s344
+line: train-s346
+line: train-s347
+line: train-s353
+line: train-s356
+line: train-s377
+line: train-s392
+line: train-s395
+line: train-s397
+line: train-s398
+line: train-s407
+line: train-s410
+line: train-s417
+line: train-s435
+line: train-s439
+line: train-s442
+line: train-s448
+line: train-s453
+line: train-s471
+line: train-s480
+line: train-s487
+line: train-s510
+line: train-s522
+line: train-s532
+line: train-s534
+line: train-s535
+line: train-s540
+line: train-s544
+line: train-s547
+line: train-s554
+line: train-s564
+line: train-s572
+line: train-s585
+line: train-s591
+line: train-s592
+line: train-s601
+line: train-s602
+line: train-s631
+line: train-s639
+line: train-s646
+line: train-s647
+line: train-s648
+line: train-s649
+line: train-s671
+line: train-s675
+line: train-s683
+line: train-s689
+line: train-s695
+line: train-s696
+line: train-s711
+line: train-s712
+line: train-s719
+line: train-s723
+line: train-s753
+line: train-s758
+line: train-s769
+line: train-s781
+line: train-s783
+line: train-s791
+line: train-s811
+line: train-s824
+line: train-s838
+line: train-s845
+line: train-s853
+line: train-s856
+line: train-s859
+line: train-s861
+line: train-s871
+line: train-s873
+line: train-s875
+line: train-s882
+line: train-s883
+line: train-s890
+line: train-s893
+line: train-s900
+line: train-s901
+line: train-s909
+line: train-s911
+line: train-s938
+line: train-s943
+line: train-s954
+line: train-s956
+line: train-s959
+line: train-s970
+line: train-s982
+line: train-s987
+line: train-s1011
+line: train-s1032
+line: train-s1033
+line: train-s1042
+line: train-s1050
+line: train-s1057
+line: train-s1072
+line: train-s1095
+line: train-s1096
+line: train-s1098
+line: train-s1107
+line: train-s1113
+line: train-s1115
+line: train-s1117
+line: train-s1131
+line: train-s1134
+line: train-s1137
+line: train-s1143
+line: train-s1149
+line: train-s1158
+line: train-s1161
+line: train-s1167
+line: train-s1169
+line: train-s1173
+line: train-s1181
+line: train-s1202
+line: train-s1209
+line: train-s1217
+line: train-s1219
+line: train-s1221
+line: train-s1254
+line: train-s1265
+line: train-s1277
+line: train-s1279
+line: train-s1284
+line: train-s1291
+line: train-s1293
+line: train-s1305
+line: train-s1306
+line: train-s1309
+line: train-s1317
+line: train-s1324
+line: train-s1330
+line: train-s1340
+line: train-s1342
+line: train-s1343
+line: train-s1350
+line: train-s1360
+line: train-s1366
+line: train-s1368
+line: train-s1376
+line: train-s1378
+line: train-s1379
+line: train-s1407
+line: train-s1415
+line: train-s1422
+line: train-s1424
+line: train-s1433
+line: train-s1438
+line: train-s1439
+line: train-s1443
+line: train-s1447
+line: train-s1452
+line: train-s1465
+line: train-s1467
+line: train-s1469
+line: train-s1489
+line: train-s1509
+line: train-s1512
+line: train-s1513
+line: train-s1525
+line: train-s1529
+line: train-s1535
+line: train-s1549
+line: train-s1550
+line: train-s1557
+line: train-s1559
+line: train-s1566
+line: train-s1571
+line: train-s1583
+line: train-s1585
+line: train-s1596
+line: train-s1597
+line: train-s1601
+line: train-s1606
+line: train-s1609
+line: train-s1617
+line: train-s1620
+line: train-s1621
+line: train-s1623
+line: train-s1625
+line: train-s1626
+line: train-s1629
+line: train-s1633
+line: train-s1645
+line: train-s1651
+line: train-s1666
+line: train-s1688
+line: train-s1692
+line: train-s1697
+line: train-s1706
+line: train-s1729
+line: train-s1739
+line: train-s1751
+line: train-s1752
+line: train-s1786
+line: train-s1800
+line: train-s1808
+line: train-s1811
+line: train-s1817
+line: train-s1819
+line: train-s1834
+line: train-s1853
+line: train-s1855
+line: train-s1860
+line: train-s1861
+line: train-s1865
+line: train-s1872
+line: train-s1877
+line: train-s1880
+line: train-s1888
+line: train-s1894
+line: train-s1898
+line: train-s1907
+line: train-s1914
+line: train-s1919
+line: train-s1923
+line: train-s1929
+line: train-s1930
+line: train-s1937
+line: train-s1939
+line: train-s1954
+line: train-s1956
+line: train-s1960
+line: train-s1966
+line: train-s1968
+line: train-s1969
+line: train-s1970
+line: train-s1971
+line: train-s1975
+line: train-s1981
+line: train-s1984
+line: train-s1992
+line: train-s1993
+line: train-s1997
+line: train-s1999
+line: train-s2001
+line: train-s2004
+line: train-s2009
+line: train-s2043
+line: train-s2049
+line: train-s2056
+line: train-s2059
+line: train-s2071
+line: train-s2077
+line: train-s2078
+line: train-s2095
+line: train-s2127
+line: train-s2130
+line: train-s2141
+line: train-s2148
+line: train-s2156
+line: train-s2158
+line: train-s2168
+line: train-s2170
+line: train-s2171
+line: train-s2172
+line: train-s2181
+line: train-s2186
+line: train-s2190
+line: train-s2195
+line: train-s2201
+line: train-s2205
+line: train-s2209
+line: train-s2215
+line: train-s2240
+line: train-s2241
+line: train-s2249
+line: train-s2258
+line: train-s2267
+line: train-s2272
+line: train-s2288
+line: train-s2303
+line: train-s2311
+line: train-s2314
+line: train-s2317
+line: train-s2322
+line: train-s2325
+line: train-s2328
+line: train-s2337
+line: train-s2342
+line: train-s2370
+line: train-s2373
+line: train-s2376
+line: train-s2387
+line: train-s2388
+line: train-s2391
+line: train-s2397
+line: train-s2425
+line: train-s2441
+line: train-s2453
+line: train-s2470
+line: train-s2472
+line: train-s2474
+line: train-s2488
+line: train-s2494
+line: train-s2500
+line: train-s2507
+line: train-s2508
+line: train-s2514
+line: train-s2523
+line: train-s2524
+line: train-s2543
+line: train-s2548
+line: train-s2554
+line: train-s2555
+line: train-s2556
+line: train-s2558
+line: train-s2563
+line: train-s2573
+line: train-s2599
+line: train-s2608
+line: train-s2616
+line: train-s2621
+line: train-s2622
+line: train-s2623
+line: train-s2634
+line: train-s2638
+line: train-s2647
+line: train-s2648
+line: train-s2652
+line: train-s2666
+line: train-s2671
+line: train-s2672
+line: train-s2676
+line: train-s2682
+line: train-s2699
+line: train-s2736
+line: train-s2740
+line: train-s2742
+line: train-s2747
+line: train-s2749
+line: train-s2766
+line: train-s2774
+line: train-s2788
+line: train-s2810
+line: train-s2813
+line: train-s2819
+line: train-s2827
+line: train-s2839
+line: train-s2851
+line: train-s2852
+line: train-s2868
+line: train-s2871
+line: train-s2875
+line: train-s2879
+line: train-s2883
+line: train-s2899
+line: train-s2908
+line: train-s2914
+line: train-s2924
+line: train-s2935
+line: train-s2936
+line: train-s2957
+line: train-s2965
+line: train-s2973
+line: train-s2980
+line: train-s2991
+line: train-s2999
+line: train-s3000
+line: train-s3003
+line: train-s3011
+line: train-s3014
+line: train-s3015
+line: train-s3023
+line: train-s3025
+line: train-s3028
+line: train-s3031
+line: train-s3040
+line: train-s3044
+line: train-s3054
+line: train-s3060
+line: train-s3074
+line: train-s3082
+line: train-s3085
+line: train-s3090
+line: train-s3110
+line: train-s3116
+line: train-s3117
+line: train-s3118
+line: train-s3140
+line: train-s3144
+line: train-s3149
+line: train-s3151
+line: train-s3159
+line: train-s3170
+line: train-s3179
+line: train-s3186
+line: train-s3190
+line: train-s3193
+line: train-s3200
+line: train-s3207
+line: train-s3225
+line: train-s3237
+line: train-s3243
+line: train-s3249
+line: train-s3253
+line: train-s3268
+line: train-s3269
+line: train-s3277
+line: train-s3282
+line: train-s3303
+line: train-s3307
+line: train-s3315
+line: train-s3329
+line: train-s3338
+line: train-s3345
+line: train-s3355
+line: train-s3357
+line: train-s3358
+line: train-s3360
+line: train-s3364
+line: train-s3365
+line: train-s3366
+line: train-s3369
+line: train-s3374
+line: train-s3391
+line: train-s3419
+line: train-s3425
+line: train-s3430
+line: train-s3441
+line: train-s3442
+line: train-s3443
+line: train-s3450
+line: train-s3453
+line: train-s3456
+line: train-s3460
+line: train-s3462
+line: train-s3471
+line: train-s3487
+line: train-s3489
+line: train-s3490
+line: train-s3493
+line: train-s3500
+line: train-s3503
+line: train-s3506
+line: train-s3507
+line: train-s3508
+line: train-s3510
+line: train-s3517
+line: train-s3522
+line: train-s3527
+line: train-s3546
+line: train-s3547
+line: train-s3555
+line: train-s3559
+line: train-s3564
+line: train-s3566
+line: train-s3582
+line: train-s3591
+line: train-s3599
+line: train-s3609
+line: train-s3612
+line: train-s3625
+line: train-s3629
+line: train-s3631
+line: train-s3634
+line: train-s3638
+line: train-s3641
+line: train-s3655
+line: train-s3656
+line: train-s3660
+line: train-s3661
+line: train-s3666
+line: train-s3668
+line: train-s3670
+line: train-s3673
+line: train-s3684
+line: train-s3687
+line: train-s3690
+line: train-s3691
+line: train-s3693
+line: train-s3696
+line: train-s3702
+line: train-s3706
+line: train-s3714
+line: train-s3718
+line: train-s3723
+line: train-s3727
+line: train-s3736
+line: train-s3737
+line: train-s3752
+line: train-s3754
+line: train-s3760
+line: train-s3768
+line: train-s3770
+line: train-s3775
+line: train-s3792
+line: train-s3801
+line: train-s3812
+line: train-s3815
+line: train-s3825
+line: train-s3832
+line: train-s3834
+line: train-s3844
+line: train-s3845
+line: train-s3850
+line: train-s3856
+line: train-s3877
+line: train-s3891
+line: train-s3905
+line: train-s3917
+line: train-s3920
+line: train-s3922
+line: train-s3951
+line: train-s3955
+line: train-s3956
+line: train-s3980
+line: train-s3990
+line: train-s3991
+line: train-s4005
+line: train-s4010
+line: train-s4058
+line: train-s4059
+line: train-s4083
+line: train-s4086
+line: train-s4088
+line: train-s4089
+line: train-s4098
+line: train-s4105
+line: train-s4114
+line: train-s4116
+line: train-s4119
+line: train-s4122
+line: train-s4135
+line: train-s4136
+line: train-s4145
+line: train-s4146
+line: train-s4153
+line: train-s4159
+line: train-s4167
+line: train-s4186
+line: train-s4191
+line: train-s4196
+line: train-s4199
+line: train-s4201
+line: train-s4211
+line: train-s4220
+line: train-s4229
+line: train-s4234
+line: train-s4239
+line: train-s4262
+line: train-s4279
+line: train-s4280
+line: train-s4282
+line: train-s4286
+line: train-s4289
+line: train-s4292
+line: train-s4298
+line: train-s4300
+line: train-s4303
+line: train-s4328
+line: train-s4331
+line: train-s4333
+line: train-s4356
+line: train-s4358
+line: train-s4361
+line: train-s4368
+line: train-s4370
+line: train-s4372
+line: train-s4374
+line: train-s4375
+line: train-s4376
+line: train-s4405
+line: train-s4418
+line: train-s4419
+line: train-s4430
+line: train-s4444
+line: train-s4449
+line: train-s4455
+line: train-s4458
+line: train-s4467
+line: train-s4470
+line: train-s4472
+line: train-s4480
+line: train-s4482
+line: train-s4486
+line: train-s4500
+line: train-s4507
+line: train-s4513
+line: train-s4517
+line: train-s4521
+line: train-s4527
+line: train-s4530
+line: train-s4538
+line: train-s4540
+line: train-s4549
+line: train-s4554
+line: train-s4561
+line: train-s4563
+line: train-s4565
+line: train-s4567
+line: train-s4579
+line: train-s4582
+line: train-s4586
+line: train-s4588
+line: train-s4596
+line: train-s4601
+line: train-s4624
+line: train-s4641
+line: train-s4643
+line: train-s4645
+line: train-s4648
+line: train-s4656
+line: train-s4679
+line: train-s4680
+line: train-s4681
+line: train-s4682
+line: train-s4684
+line: train-s4690
+line: train-s4693
+line: train-s4696
+line: train-s4704
+line: train-s4713
+line: train-s4715
+line: train-s4719
+line: train-s4720
+line: train-s4729
+line: train-s4732
+line: train-s4738
+line: train-s4748
+line: train-s4756
+line: train-s4781
+line: train-s4783
+line: train-s4795
+line: train-s4796
+line: train-s4797
+line: train-s4809
+line: train-s4823
+line: train-s4830
+line: train-s4838
+line: train-s4853
+line: train-s4857
+line: train-s4868
+line: train-s4878
+line: train-s4894
+line: train-s4902
+line: train-s4905
+line: train-s4908
+line: train-s4916
+line: train-s4922
+line: train-s4924
+line: train-s4931
+line: train-s4957
+line: train-s4960
+line: train-s4990
+line: train-s4992
+line: train-s4996
+line: train-s5015
+line: train-s5029
+line: train-s5040
+line: train-s5049
+line: train-s5050
+line: train-s5061
+line: train-s5122
+line: train-s5129
+line: train-s5133
+line: train-s5139
+line: train-s5141
+line: train-s5159
+line: train-s5163
+line: train-s5166
+line: train-s5185
+line: train-s5186
+line: train-s5192
+line: train-s5196
+line: train-s5212
+line: train-s5219
+line: train-s5221
+line: train-s5232
+line: train-s5235
+line: train-s5253
+line: train-s5254
+line: train-s5256
+line: train-s5258
+line: train-s5259
+line: train-s5261
+line: train-s5282
+line: train-s5284
+line: train-s5289
+line: train-s5293
+line: train-s5299
+line: train-s5301
+line: train-s5302
+line: train-s5303
+line: train-s5306
+line: train-s5312
+line: train-s5320
+line: train-s5331
+line: train-s5336
+line: train-s5343
+line: train-s5344
+line: train-s5349
+line: train-s5358
+line: train-s5366
+line: train-s5367
+line: train-s5371
+line: train-s5373
+line: train-s5383
+line: train-s5396
+line: train-s5398
+line: train-s5407
+line: train-s5421
+line: train-s5423
+line: train-s5426
+line: train-s5430
+line: train-s5440
+line: train-s5447
+line: train-s5456
+line: train-s5458
+line: train-s5471
+line: train-s5477
+line: train-s5478
+line: train-s5498
+line: train-s5502
+line: train-s5507
+line: train-s5508
+line: train-s5527
+line: train-s5531
+line: train-s5539
+line: train-s5546
+line: train-s5554
+line: train-s5558
+line: train-s5564
+line: train-s5568
+line: train-s5590
+line: train-s5599
+line: train-s5602
+line: train-s5615
+line: train-s5617
+line: train-s5618
+line: train-s5621
+line: train-s5625
+line: train-s5635
+line: train-s5639
+line: train-s5640
+line: train-s5641
+line: train-s5644
+line: train-s5646
+line: train-s5647
+line: train-s5673
+line: train-s5675
+line: train-s5690
+line: train-s5700
+line: train-s5723
+line: train-s5726
+line: train-s5727
+line: train-s5729
+line: train-s5745
+line: train-s5747
+line: train-s5749
+line: train-s5752
+line: train-s5755
+line: train-s5760
+line: train-s5763
+line: train-s5765
+line: train-s5773
+line: train-s5783
+line: train-s5796
+line: train-s5808
+line: train-s5810
+line: train-s5812
+line: train-s5814
+line: train-s5825
+line: train-s5828
+line: train-s5839
+line: train-s5844
+line: train-s5848
+line: train-s5861
+line: train-s5864
+line: train-s5872
+line: train-s5876
+line: train-s5885
+line: train-s5895
+line: train-s5896
+line: train-s5898
+line: train-s5902
+line: train-s5927
+line: train-s5928
+line: train-s5942
+line: train-s5947
+line: train-s5959
+line: train-s5969
+line: train-s5979
+line: train-s5983
+line: train-s5986
+line: train-s5988
+line: train-s5990
+line: train-s6010
+line: train-s6025
+line: train-s6043
+line: train-s6054
+line: train-s6055
+line: train-s6066
+line: train-s6074
+line: train-s6075
+line: train-s6081
+line: train-s6095
+line: train-s6098
+line: train-s6100
+line: train-s6108
+line: train-s6116
+line: train-s6119
+line: train-s6130
+line: train-s6140
+line: train-s6144
+line: train-s6176
+line: train-s6181
+line: train-s6186
+line: train-s6191
+line: train-s6193
+line: train-s6199
+line: train-s6209
+line: train-s6211
+line: train-s6221
+line: train-s6230
+line: train-s6252
+line: train-s6254
+line: train-s6258
+line: train-s6262
+line: train-s6274
+line: train-s6294
+line: train-s6299
+line: train-s6307
+line: train-s6316
+line: train-s6317
+line: train-s6323
+line: train-s6324
+line: train-s6331
+line: train-s6334
+line: train-s6336
+line: train-s6337
+line: train-s6347
+line: train-s6352
+line: train-s6355
+line: train-s6357
+line: train-s6365
+line: train-s6369
+line: train-s6374
+line: train-s6377
+line: train-s6378
+line: train-s6380
+line: train-s6383
+line: train-s6389
+line: train-s6392
+line: train-s6394
+line: train-s6396
+line: train-s6406
+line: train-s6423
+line: train-s6426
+line: train-s6432
+line: train-s6441
+line: train-s6442
+line: train-s6446
+line: train-s6449
+line: train-s6451
+line: train-s6454
+line: train-s6479
+line: train-s6494
+line: train-s6504
+line: train-s6505
+line: train-s6518
+line: train-s6519
+line: train-s6533
+line: train-s6539
+line: train-s6548
+line: train-s6554
+line: train-s6566
+line: train-s6587
+line: train-s6590
+line: train-s6601
+line: train-s6603
+line: train-s6605
+line: train-s6606
+line: train-s6621
+line: train-s6627
+line: train-s6636
+line: train-s6638
+line: train-s6640
+line: train-s6663
+line: train-s6674
+line: train-s6684
+line: train-s6687
+line: train-s6704
+line: train-s6708
+line: train-s6711
+line: train-s6713
+line: train-s6723
+line: train-s6731
+line: train-s6746
+line: train-s6754
+line: train-s6767
+line: train-s6781
+line: train-s6782
+line: train-s6783
+line: train-s6806
+line: train-s6817
+line: train-s6819
+line: train-s6822
+line: train-s6828
+line: train-s6833
+line: train-s6834
+line: train-s6838
+line: train-s6855
+line: train-s6857
+line: train-s6858
+line: train-s6859
+line: train-s6864
+line: train-s6872
+line: train-s6877
+line: train-s6887
+line: train-s6889
+line: train-s6893
+line: train-s6919
+line: train-s6921
+line: train-s6925
+line: train-s6934
+line: train-s6938
+line: train-s6941
+line: train-s6943
+line: train-s6951
+line: train-s6960
+line: train-s6964
+line: train-s6976
+line: train-s6980
+line: train-s6992
+line: train-s7006
+line: train-s7016
+line: train-s7018
+line: train-s7023
+line: train-s7025
+line: train-s7033
+line: train-s7049
+line: train-s7055
+line: train-s7061
+line: train-s7063
+line: train-s7077
+line: train-s7078
+line: train-s7084
+line: train-s7088
+line: train-s7094
+line: train-s7099
+line: train-s7100
+line: train-s7104
+line: train-s7111
+line: train-s7113
+line: train-s7119
+line: train-s7143
+line: train-s7145
+line: train-s7148
+line: train-s7156
+line: train-s7163
+== labels ==
+labels: the margin judgment replay of the sample; per reflected judgment that is not length-bound, after attach_punct, every segment but the last whose preceding text is a gold prefix; correct: the text through the segment is still a gold prefix
+judgments: 50734, length-bound: 0
+marginal source: fused 51258/51333, attn fallback 75/51333
+marginal unmatched: 0/310912
+bucket 0: samples 31939, correct 28833
+bucket 1: samples 30472, correct 28799
+bucket 2: samples 26450, correct 25214
+bucket 3+: samples 56833, correct 52410
+== fit ==
+bucket 0 steps: 48
+bucket 0 step 1: statistic 0.0025039862375706434 to 0.0025039862375706434, count 1, correct 0, fitted 0.000000
+bucket 0 step 2: statistic 0.0025427937507629395 to 0.0025427937507629395, count 1, correct 0, fitted 0.000000
+bucket 0 step 3: statistic 0.0026855096220970154 to 0.0026855096220970154, count 1, correct 0, fitted 0.000000
+bucket 0 step 4: statistic 0.002751864492893219 to 0.005399051588028669, count 12, correct 1, fitted 0.083333
+bucket 0 step 5: statistic 0.005922606680542231 to 0.01368070486932993, count 29, correct 3, fitted 0.103448
+bucket 0 step 6: statistic 0.014114432036876678 to 0.01752157136797905, count 19, correct 3, fitted 0.157895
+bucket 0 step 7: statistic 0.017674198374152184 to 0.02049032226204872, count 12, correct 2, fitted 0.166667
+bucket 0 step 8: statistic 0.020587915554642677 to 0.030825544148683548, count 63, correct 13, fitted 0.206349
+bucket 0 step 9: statistic 0.030836747959256172 to 0.0490335188806057, count 83, correct 19, fitted 0.228916
+bucket 0 step 10: statistic 0.04906173422932625 to 0.056940946727991104, count 38, correct 9, fitted 0.236842
+bucket 0 step 11: statistic 0.05694473162293434 to 0.06026484817266464, count 15, correct 5, fitted 0.333333
+bucket 0 step 12: statistic 0.060938529670238495 to 0.16571588814258575, count 413, correct 148, fitted 0.358354
+bucket 0 step 13: statistic 0.16614368557929993 to 0.20251969993114471, count 157, correct 57, fitted 0.363057
+bucket 0 step 14: statistic 0.20267221331596375 to 0.2072010040283203, count 21, correct 8, fitted 0.380952
+bucket 0 step 15: statistic 0.20744818449020386 to 0.2311650514602661, count 68, correct 26, fitted 0.382353
+bucket 0 step 16: statistic 0.231449693441391 to 0.27392590045928955, count 164, correct 75, fitted 0.457317
+bucket 0 step 17: statistic 0.27415111660957336 to 0.32947996258735657, count 241, correct 119, fitted 0.493776
+bucket 0 step 18: statistic 0.3295809328556061 to 0.3297472596168518, count 2, correct 1, fitted 0.500000
+bucket 0 step 19: statistic 0.3298354744911194 to 0.38165515661239624, count 341, correct 196, fitted 0.574780
+bucket 0 step 20: statistic 0.38165995478630066 to 0.44958460330963135, count 624, correct 437, fitted 0.700321
+bucket 0 step 21: statistic 0.44959497451782227 to 0.45001786947250366, count 7, correct 5, fitted 0.714286
+bucket 0 step 22: statistic 0.45036977529525757 to 0.47173938155174255, count 278, correct 204, fitted 0.733813
+bucket 0 step 23: statistic 0.47174328565597534 to 0.4872531592845917, count 163, correct 120, fitted 0.736196
+bucket 0 step 24: statistic 0.4872967004776001 to 0.5002859234809875, count 194, correct 147, fitted 0.757732
+bucket 0 step 25: statistic 0.500304102897644 to 0.5100387930870056, count 167, correct 139, fitted 0.832335
+bucket 0 step 26: statistic 0.5101163983345032 to 0.5466334819793701, count 748, correct 627, fitted 0.838235
+bucket 0 step 27: statistic 0.5467468500137329 to 0.564993143081665, count 367, correct 310, fitted 0.844687
+bucket 0 step 28: statistic 0.5650153160095215 to 0.6042489409446716, count 941, correct 812, fitted 0.862912
+bucket 0 step 29: statistic 0.6042611002922058 to 0.7271058559417725, count 3087, correct 2717, fitted 0.880143
+bucket 0 step 30: statistic 0.7271496653556824 to 0.7307307124137878, count 99, correct 88, fitted 0.888889
+bucket 0 step 31: statistic 0.7308339476585388 to 0.7462263703346252, count 375, correct 334, fitted 0.890667
+bucket 0 step 32: statistic 0.7463045120239258 to 0.8918805122375488, count 3961, correct 3559, fitted 0.898510
+bucket 0 step 33: statistic 0.8919129371643066 to 0.9229773283004761, count 1137, correct 1036, fitted 0.911170
+bucket 0 step 34: statistic 0.9230359196662903 to 0.9251010417938232, count 80, correct 73, fitted 0.912500
+bucket 0 step 35: statistic 0.925103485584259 to 0.9407000541687012, count 650, correct 597, fitted 0.918462
+bucket 0 step 36: statistic 0.9407349824905396 to 0.9613929986953735, count 1137, correct 1053, fitted 0.926121
+bucket 0 step 37: statistic 0.9613936543464661 to 0.9664222002029419, count 389, correct 365, fitted 0.938303
+bucket 0 step 38: statistic 0.9664320945739746 to 0.9820644855499268, count 1261, correct 1194, fitted 0.946868
+bucket 0 step 39: statistic 0.9821035861968994 to 0.9822942614555359, count 20, correct 19, fitted 0.950000
+bucket 0 step 40: statistic 0.9822967648506165 to 0.9891608357429504, count 822, correct 781, fitted 0.950122
+bucket 0 step 41: statistic 0.9891660213470459 to 0.9902541637420654, count 175, correct 167, fitted 0.954286
+bucket 0 step 42: statistic 0.9902580976486206 to 0.9942340850830078, count 714, correct 682, fitted 0.955182
+bucket 0 step 43: statistic 0.9942353963851929 to 0.9946322441101074, count 105, correct 101, fitted 0.961905
+bucket 0 step 44: statistic 0.9946340918540955 to 0.997542142868042, count 1095, correct 1063, fitted 0.970776
+bucket 0 step 45: statistic 0.9975427985191345 to 0.9979596138000488, count 271, correct 265, fitted 0.977860
+bucket 0 step 46: statistic 0.9979597926139832 to 0.9980363249778748, count 51, correct 50, fitted 0.980392
+bucket 0 step 47: statistic 0.9980393052101135 to 0.9987577199935913, count 532, correct 523, fitted 0.983083
+bucket 0 step 48: statistic 0.9987596273422241 to 1.0, count 10808, correct 10680, fitted 0.988157
+bucket 1 steps: 46
+bucket 1 step 1: statistic 0.0031239923555403948 to 0.0031239923555403948, count 1, correct 0, fitted 0.000000
+bucket 1 step 2: statistic 0.004117812030017376 to 0.004117812030017376, count 1, correct 0, fitted 0.000000
+bucket 1 step 3: statistic 0.005724034737795591 to 0.005724034737795591, count 1, correct 0, fitted 0.000000
+bucket 1 step 4: statistic 0.006833474151790142 to 0.006833474151790142, count 1, correct 0, fitted 0.000000
+bucket 1 step 5: statistic 0.007449465803802013 to 0.007449465803802013, count 1, correct 0, fitted 0.000000
+bucket 1 step 6: statistic 0.00759965181350708 to 0.00759965181350708, count 1, correct 0, fitted 0.000000
+bucket 1 step 7: statistic 0.007836272940039635 to 0.007836272940039635, count 2, correct 0, fitted 0.000000
+bucket 1 step 8: statistic 0.008108410984277725 to 0.008108410984277725, count 1, correct 0, fitted 0.000000
+bucket 1 step 9: statistic 0.008307048119604588 to 0.008307048119604588, count 1, correct 0, fitted 0.000000
+bucket 1 step 10: statistic 0.009219512343406677 to 0.009219512343406677, count 1, correct 0, fitted 0.000000
+bucket 1 step 11: statistic 0.009581631980836391 to 0.009581631980836391, count 1, correct 0, fitted 0.000000
+bucket 1 step 12: statistic 0.009738082997500896 to 0.009738082997500896, count 1, correct 0, fitted 0.000000
+bucket 1 step 13: statistic 0.010197690688073635 to 0.010197690688073635, count 1, correct 0, fitted 0.000000
+bucket 1 step 14: statistic 0.012249239720404148 to 0.05906759202480316, count 76, correct 16, fitted 0.210526
+bucket 1 step 15: statistic 0.0592021681368351 to 0.0985698401927948, count 50, correct 14, fitted 0.280000
+bucket 1 step 16: statistic 0.0995977520942688 to 0.1064964234828949, count 9, correct 3, fitted 0.333333
+bucket 1 step 17: statistic 0.10676131397485733 to 0.14564236998558044, count 56, correct 22, fitted 0.392857
+bucket 1 step 18: statistic 0.1457134336233139 to 0.14707471430301666, count 7, correct 3, fitted 0.428571
+bucket 1 step 19: statistic 0.14711038768291473 to 0.22684849798679352, count 118, correct 54, fitted 0.457627
+bucket 1 step 20: statistic 0.227117121219635 to 0.23179684579372406, count 6, correct 3, fitted 0.500000
+bucket 1 step 21: statistic 0.23221075534820557 to 0.24507753551006317, count 31, correct 17, fitted 0.548387
+bucket 1 step 22: statistic 0.2460629642009735 to 0.30781498551368713, count 128, correct 71, fitted 0.554688
+bucket 1 step 23: statistic 0.30807751417160034 to 0.38069066405296326, count 250, correct 161, fitted 0.644000
+bucket 1 step 24: statistic 0.3809688687324524 to 0.4076765775680542, count 149, correct 107, fitted 0.718121
+bucket 1 step 25: statistic 0.40822815895080566 to 0.4132702648639679, count 27, correct 20, fitted 0.740741
+bucket 1 step 26: statistic 0.4134673774242401 to 0.41987016797065735, count 48, correct 37, fitted 0.770833
+bucket 1 step 27: statistic 0.41999444365501404 to 0.49682527780532837, count 556, correct 432, fitted 0.776978
+bucket 1 step 28: statistic 0.4968949854373932 to 0.5018163323402405, count 51, correct 42, fitted 0.823529
+bucket 1 step 29: statistic 0.5018277764320374 to 0.5259712934494019, count 382, correct 341, fitted 0.892670
+bucket 1 step 30: statistic 0.5262747406959534 to 0.748412549495697, count 3989, correct 3634, fitted 0.911005
+bucket 1 step 31: statistic 0.748484194278717 to 0.7583029866218567, count 172, correct 158, fitted 0.918605
+bucket 1 step 32: statistic 0.7583144903182983 to 0.8882668614387512, count 2877, correct 2663, fitted 0.925617
+bucket 1 step 33: statistic 0.8882802128791809 to 0.9472141861915588, count 2021, correct 1894, fitted 0.937160
+bucket 1 step 34: statistic 0.9472203254699707 to 0.9519416093826294, count 212, correct 199, fitted 0.938679
+bucket 1 step 35: statistic 0.9519560933113098 to 0.960843026638031, count 474, correct 447, fitted 0.943038
+bucket 1 step 36: statistic 0.9608489871025085 to 0.9744678735733032, count 932, correct 879, fitted 0.943133
+bucket 1 step 37: statistic 0.9744698405265808 to 0.9757090210914612, count 106, correct 101, fitted 0.952830
+bucket 1 step 38: statistic 0.9757332801818848 to 0.9815503358840942, count 556, correct 531, fitted 0.955036
+bucket 1 step 39: statistic 0.9815656542778015 to 0.9934595227241516, count 1648, correct 1576, fitted 0.956311
+bucket 1 step 40: statistic 0.993464469909668 to 0.9937281012535095, count 59, correct 57, fitted 0.966102
+bucket 1 step 41: statistic 0.9937317967414856 to 0.99460768699646, count 231, correct 224, fitted 0.969697
+bucket 1 step 42: statistic 0.9946088790893555 to 0.9951297640800476, count 136, correct 132, fitted 0.970588
+bucket 1 step 43: statistic 0.9951358437538147 to 0.9956484436988831, count 156, correct 152, fitted 0.974359
+bucket 1 step 44: statistic 0.9956492781639099 to 0.9964767098426819, count 280, correct 276, fitted 0.985714
+bucket 1 step 45: statistic 0.9964809417724609 to 0.9967430233955383, count 111, correct 110, fitted 0.990991
+bucket 1 step 46: statistic 0.9967445135116577 to 1.0, count 14554, correct 14423, fitted 0.990999
+bucket 2 steps: 32
+bucket 2 step 1: statistic 0.0030011446215212345 to 0.0030011446215212345, count 1, correct 0, fitted 0.000000
+bucket 2 step 2: statistic 0.006817949004471302 to 0.008756505325436592, count 3, correct 1, fitted 0.333333
+bucket 2 step 3: statistic 0.011341627687215805 to 0.03996921703219414, count 24, correct 8, fitted 0.333333
+bucket 2 step 4: statistic 0.04073334112763405 to 0.05308006703853607, count 15, correct 5, fitted 0.333333
+bucket 2 step 5: statistic 0.053757429122924805 to 0.2592594027519226, count 233, correct 109, fitted 0.467811
+bucket 2 step 6: statistic 0.26060909032821655 to 0.2713988125324249, count 14, correct 8, fitted 0.571429
+bucket 2 step 7: statistic 0.2721647620201111 to 0.2761971056461334, count 7, correct 4, fitted 0.571429
+bucket 2 step 8: statistic 0.27804049849510193 to 0.35279911756515503, count 117, correct 69, fitted 0.589744
+bucket 2 step 9: statistic 0.35290393233299255 to 0.35528138279914856, count 5, correct 3, fitted 0.600000
+bucket 2 step 10: statistic 0.35533180832862854 to 0.3875012695789337, count 111, correct 68, fitted 0.612613
+bucket 2 step 11: statistic 0.38750770688056946 to 0.3897426426410675, count 8, correct 5, fitted 0.625000
+bucket 2 step 12: statistic 0.39106059074401855 to 0.413881778717041, count 89, correct 61, fitted 0.685393
+bucket 2 step 13: statistic 0.41391849517822266 to 0.424506813287735, count 42, correct 31, fitted 0.738095
+bucket 2 step 14: statistic 0.42452409863471985 to 0.43042638897895813, count 27, correct 20, fitted 0.740741
+bucket 2 step 15: statistic 0.43052491545677185 to 0.49883610010147095, count 328, correct 258, fitted 0.786585
+bucket 2 step 16: statistic 0.4989969730377197 to 0.5047383904457092, count 59, correct 50, fitted 0.847458
+bucket 2 step 17: statistic 0.5047518014907837 to 0.5068849921226501, count 33, correct 29, fitted 0.878788
+bucket 2 step 18: statistic 0.5069217681884766 to 0.5076307654380798, count 10, correct 9, fitted 0.900000
+bucket 2 step 19: statistic 0.5077097415924072 to 0.5488613247871399, count 475, correct 429, fitted 0.903158
+bucket 2 step 20: statistic 0.5489169359207153 to 0.7472668886184692, count 2716, correct 2480, fitted 0.913108
+bucket 2 step 21: statistic 0.7474785447120667 to 0.8347761034965515, count 1340, correct 1254, fitted 0.935821
+bucket 2 step 22: statistic 0.8347867131233215 to 0.85406094789505, count 343, correct 321, fitted 0.935860
+bucket 2 step 23: statistic 0.854091465473175 to 0.9723131656646729, count 3540, correct 3316, fitted 0.936723
+bucket 2 step 24: statistic 0.9723297357559204 to 0.9727673530578613, count 33, correct 31, fitted 0.939394
+bucket 2 step 25: statistic 0.9727813601493835 to 0.992583155632019, count 1961, correct 1877, fitted 0.957165
+bucket 2 step 26: statistic 0.9925845861434937 to 0.9938857555389404, count 216, correct 208, fitted 0.962963
+bucket 2 step 27: statistic 0.9938926696777344 to 0.9939642548561096, count 29, correct 28, fitted 0.965517
+bucket 2 step 28: statistic 0.9939645528793335 to 0.9957525730133057, count 374, correct 362, fitted 0.967914
+bucket 2 step 29: statistic 0.9957666397094727 to 0.9960218667984009, count 73, correct 71, fitted 0.972603
+bucket 2 step 30: statistic 0.9960232973098755 to 0.9978497624397278, count 758, correct 746, fitted 0.984169
+bucket 2 step 31: statistic 0.997852087020874 to 0.9994962811470032, count 1551, correct 1536, fitted 0.990329
+bucket 2 step 32: statistic 0.9994965195655823 to 1.0, count 11915, correct 11817, fitted 0.991775
+bucket 3+ steps: 30
+bucket 3+ step 1: statistic 0.005067391786724329 to 0.24655681848526, count 1083, correct 444, fitted 0.409972
+bucket 3+ step 2: statistic 0.2465968281030655 to 0.28075334429740906, count 223, correct 121, fitted 0.542601
+bucket 3+ step 3: statistic 0.2810975909233093 to 0.39025992155075073, count 805, correct 450, fitted 0.559006
+bucket 3+ step 4: statistic 0.3903277814388275 to 0.42703261971473694, count 301, correct 169, fitted 0.561462
+bucket 3+ step 5: statistic 0.42704251408576965 to 0.4336830675601959, count 65, correct 39, fitted 0.600000
+bucket 3+ step 6: statistic 0.43368762731552124 to 0.44203007221221924, count 67, correct 42, fitted 0.626866
+bucket 3+ step 7: statistic 0.44212979078292847 to 0.4917583763599396, count 674, correct 446, fitted 0.661721
+bucket 3+ step 8: statistic 0.4920543432235718 to 0.4992913603782654, count 103, correct 75, fitted 0.728155
+bucket 3+ step 9: statistic 0.4993104636669159 to 0.5027672052383423, count 77, correct 59, fitted 0.766234
+bucket 3+ step 10: statistic 0.5027958154678345 to 0.503653347492218, count 23, correct 18, fitted 0.782609
+bucket 3+ step 11: statistic 0.5037174820899963 to 0.5103264451026917, count 162, correct 127, fitted 0.783951
+bucket 3+ step 12: statistic 0.5103281140327454 to 0.5118526220321655, count 36, correct 29, fitted 0.805556
+bucket 3+ step 13: statistic 0.5119449496269226 to 0.544025182723999, count 775, correct 633, fitted 0.816774
+bucket 3+ step 14: statistic 0.5440276265144348 to 0.653917670249939, count 4017, correct 3314, fitted 0.824994
+bucket 3+ step 15: statistic 0.6539581418037415 to 0.6543472409248352, count 18, correct 15, fitted 0.833333
+bucket 3+ step 16: statistic 0.6543663144111633 to 0.6616001129150391, count 355, correct 305, fitted 0.859155
+bucket 3+ step 17: statistic 0.6616533994674683 to 0.7006076574325562, count 1538, correct 1326, fitted 0.862159
+bucket 3+ step 18: statistic 0.7006114721298218 to 0.7064042091369629, count 241, correct 213, fitted 0.883817
+bucket 3+ step 19: statistic 0.7064163684844971 to 0.7169467210769653, count 448, correct 399, fitted 0.890625
+bucket 3+ step 20: statistic 0.7169537544250488 to 0.9246432185173035, count 8783, correct 7876, fitted 0.896732
+bucket 3+ step 21: statistic 0.9246541857719421 to 0.9489216208457947, count 1900, correct 1714, fitted 0.902105
+bucket 3+ step 22: statistic 0.9489251971244812 to 0.9499269723892212, count 82, correct 74, fitted 0.902439
+bucket 3+ step 23: statistic 0.9499309659004211 to 0.9522050023078918, count 154, correct 143, fitted 0.928571
+bucket 3+ step 24: statistic 0.9522127509117126 to 0.9538367390632629, count 97, correct 92, fitted 0.948454
+bucket 3+ step 25: statistic 0.9538576602935791 to 0.9739419221878052, count 1765, correct 1679, fitted 0.951275
+bucket 3+ step 26: statistic 0.9739494919776917 to 0.9741432666778564, count 22, correct 21, fitted 0.954545
+bucket 3+ step 27: statistic 0.9741503000259399 to 0.9933715462684631, count 3891, correct 3774, fitted 0.969931
+bucket 3+ step 28: statistic 0.9933722615242004 to 0.9942097067832947, count 234, correct 229, fitted 0.978632
+bucket 3+ step 29: statistic 0.9942108988761902 to 0.9993510246276855, count 4203, correct 4137, fitted 0.984297
+bucket 3+ step 30: statistic 0.9993512630462646 to 1.0, count 24691, correct 24447, fitted 0.990118
+== reliability ==
+bucket 0 bin 0.0-0.1: count 417, mean statistic 0.0478, observed rate 0.2614, fitted rate 0.2548
+bucket 0 bin 0.1-0.2: count 409, mean statistic 0.1503, observed rate 0.3570, fitted rate 0.3600
+bucket 0 bin 0.2-0.3: count 387, mean statistic 0.2519, observed rate 0.4574, fitted rate 0.4465
+bucket 0 bin 0.3-0.4: count 628, mean statistic 0.3577, observed rate 0.5860, fitted rate 0.5904
+bucket 0 bin 0.4-0.5: count 1093, mean statistic 0.4546, observed rate 0.7237, fitted rate 0.7238
+bucket 0 bin 0.5-0.6: count 2136, mean statistic 0.5522, observed rate 0.8493, fitted rate 0.8481
+bucket 0 bin 0.6-0.7: count 2513, mean statistic 0.6494, observed rate 0.8834, fitted rate 0.8795
+bucket 0 bin 0.7-0.8: count 2512, mean statistic 0.7503, observed rate 0.8937, fitted rate 0.8920
+bucket 0 bin 0.8-0.9: count 2872, mean statistic 0.8518, observed rate 0.8945, fitted rate 0.8997
+bucket 0 bin 0.9-1.0: count 18972, mean statistic 0.9867, observed rate 0.9695, fitted rate 0.9698
+bucket 1 bin 0.0-0.1: count 142, mean statistic 0.0497, observed rate 0.2254, fitted rate 0.2160
+bucket 1 bin 0.1-0.2: count 150, mean statistic 0.1510, observed rate 0.4400, fitted rate 0.4263
+bucket 1 bin 0.2-0.3: count 180, mean statistic 0.2547, observed rate 0.5444, fitted rate 0.5313
+bucket 1 bin 0.3-0.4: count 375, mean statistic 0.3565, observed rate 0.6587, fitted rate 0.6587
+bucket 1 bin 0.4-0.5: count 707, mean statistic 0.4544, observed rate 0.7666, fitted rate 0.7732
+bucket 1 bin 0.5-0.6: count 1710, mean statistic 0.5526, observed rate 0.9175, fitted rate 0.9058
+bucket 1 bin 0.6-0.7: count 1806, mean statistic 0.6490, observed rate 0.9042, fitted rate 0.9110
+bucket 1 bin 0.7-0.8: count 1913, mean statistic 0.7516, observed rate 0.9211, fitted rate 0.9183
+bucket 1 bin 0.8-0.9: count 2369, mean statistic 0.8533, observed rate 0.9249, fitted rate 0.9274
+bucket 1 bin 0.9-1.0: count 21120, mean statistic 0.9892, observed rate 0.9782, fitted rate 0.9786
+bucket 2 bin 0.0-0.1: count 93, mean statistic 0.0558, observed rate 0.4624, fitted rate 0.4020
+bucket 2 bin 0.1-0.2: count 99, mean statistic 0.1519, observed rate 0.4545, fitted rate 0.4678
+bucket 2 bin 0.2-0.3: count 142, mean statistic 0.2538, observed rate 0.5211, fitted rate 0.5149
+bucket 2 bin 0.3-0.4: count 238, mean statistic 0.3597, observed rate 0.5966, fitted rate 0.6155
+bucket 2 bin 0.4-0.5: count 459, mean statistic 0.4547, observed rate 0.7669, fitted rate 0.7683
+bucket 2 bin 0.5-0.6: count 1317, mean statistic 0.5529, observed rate 0.9066, fitted rate 0.9060
+bucket 2 bin 0.6-0.7: count 1363, mean statistic 0.6493, observed rate 0.9208, fitted rate 0.9131
+bucket 2 bin 0.7-0.8: count 1414, mean statistic 0.7528, observed rate 0.9208, fitted rate 0.9261
+bucket 2 bin 0.8-0.9: count 1880, mean statistic 0.8546, observed rate 0.9394, fitted rate 0.9363
+bucket 2 bin 0.9-1.0: count 19445, mean statistic 0.9904, observed rate 0.9792, fitted rate 0.9797
+bucket 3+ bin 0.0-0.1: count 307, mean statistic 0.0615, observed rate 0.5147, fitted rate 0.4100
+bucket 3+ bin 0.1-0.2: count 552, mean statistic 0.1519, observed rate 0.3605, fitted rate 0.4100
+bucket 3+ bin 0.2-0.3: count 537, mean statistic 0.2515, observed rate 0.4953, fitted rate 0.4900
+bucket 3+ bin 0.3-0.4: count 802, mean statistic 0.3515, observed rate 0.5586, fitted rate 0.5593
+bucket 3+ bin 0.4-0.5: count 1136, mean statistic 0.4576, observed rate 0.6391, fitted rate 0.6445
+bucket 3+ bin 0.5-0.6: count 3197, mean statistic 0.5565, observed rate 0.8308, fitted rate 0.8192
+bucket 3+ bin 0.6-0.7: count 3775, mean statistic 0.6514, observed rate 0.8336, fitted rate 0.8432
+bucket 3+ bin 0.7-0.8: count 3777, mean statistic 0.7477, observed rate 0.9200, fitted rate 0.8950
+bucket 3+ bin 0.8-0.9: count 4719, mean statistic 0.8543, observed rate 0.8860, fitted rate 0.8967
+bucket 3+ bin 0.9-1.0: count 38031, mean statistic 0.9906, observed rate 0.9769, fitted rate 0.9781
+== dev ==
+corpus: ud-gsd dev, lines: 284
+level 0.5 rho 0.3295809328556061,0.227117121219635,0.26060909032821655,0.2465968281030655: wrong-commit rate 4.43%, hold rate 13.92%, keystrokes until flush mean 2.485, implicit flushes 5556, qualifies: no
+level 0.6 rho 0.38165995478630066,0.30807751417160034,0.35290393233299255,0.42704251408576965: wrong-commit rate 4.43%, hold rate 18.07%, keystrokes until flush mean 2.500, implicit flushes 5351, qualifies: no
+level 0.7 rho 0.38165995478630066,0.3809688687324524,0.41391849517822266,0.4920543432235718: wrong-commit rate 4.63%, hold rate 24.78%, keystrokes until flush mean 2.512, implicit flushes 5050, qualifies: no
+level 0.8 rho 0.500304102897644,0.4968949854373932,0.4989969730377197,0.5103281140327454: wrong-commit rate 4.80%, hold rate 28.61%, keystrokes until flush mean 2.897, implicit flushes 4496, qualifies: no
+level 0.85 rho 0.5650153160095215,0.5018277764320374,0.5047518014907837,0.6543663144111633: wrong-commit rate 5.04%, hold rate 44.62%, keystrokes until flush mean 2.913, implicit flushes 4009, qualifies: no
+level 0.9 rho 0.8919129371643066,0.5262747406959534,0.5069217681884766,0.9246541857719421: wrong-commit rate 4.43%, hold rate 42.60%, keystrokes until flush mean 3.529, implicit flushes 3362, qualifies: no
+level 0.92 rho 0.9407349824905396,0.7583144903182983,0.7474785447120667,0.9499309659004211: wrong-commit rate 4.71%, hold rate 73.59%, keystrokes until flush mean 3.829, implicit flushes 1509, qualifies: no
+level 0.94 rho 0.9664320945739746,0.9519560933113098,0.9727813601493835,0.9522127509117126: wrong-commit rate 3.00%, hold rate 82.47%, keystrokes until flush mean 4.699, implicit flushes 832, qualifies: no
+level 0.95 rho 0.9821035861968994,0.9744698405265808,0.9727813601493835,0.9538576602935791: wrong-commit rate 2.76%, hold rate 83.99%, keystrokes until flush mean 5.801, implicit flushes 689, qualifies: yes
+level 0.96 rho 0.9942353963851929,0.993464469909668,0.9925845861434937,0.9741503000259399: wrong-commit rate 1.96%, hold rate 86.40%, keystrokes until flush mean 9.497, implicit flushes 511, qualifies: yes
+level 0.97 rho 0.9946340918540955,0.9946088790893555,0.9957666397094727,0.9933722615242004: wrong-commit rate 1.05%, hold rate 90.81%, keystrokes until flush mean 7.620, implicit flushes 381, qualifies: yes
+level 0.975 rho 0.9975427985191345,0.9956492781639099,0.9960232973098755,0.9933722615242004: wrong-commit rate 0.86%, hold rate 91.19%, keystrokes until flush mean 8.290, implicit flushes 347, qualifies: yes
+level 0.98 rho 0.9979597926139832,0.9956492781639099,0.9960232973098755,0.9942108988761902: wrong-commit rate 0.89%, hold rate 91.51%, keystrokes until flush mean 8.077, implicit flushes 337, qualifies: yes
+level 0.985 rho 0.9987596273422241,0.9956492781639099,0.997852087020874,0.9993512630462646: wrong-commit rate 0.99%, hold rate 92.65%, keystrokes until flush mean 6.126, implicit flushes 304, qualifies: yes
+level 0.99 rho 2.0,0.9964809417724609,0.997852087020874,0.9993512630462646: wrong-commit rate 0.74%, hold rate 93.93%, keystrokes until flush mean 8.402, implicit flushes 271, qualifies: yes
+level 0.9925 rho 2.0,2.0,2.0,2.0: wrong-commit rate 0.00%, hold rate 100.00%, keystrokes until flush mean 0.000, implicit flushes 0, qualifies: yes
+level 0.995 rho 2.0,2.0,2.0,2.0: wrong-commit rate 0.00%, hold rate 100.00%, keystrokes until flush mean 0.000, implicit flushes 0, qualifies: yes
+level 0.9975 rho 2.0,2.0,2.0,2.0: wrong-commit rate 0.00%, hold rate 100.00%, keystrokes until flush mean 0.000, implicit flushes 0, qualifies: yes
+level 0.999 rho 2.0,2.0,2.0,2.0: wrong-commit rate 0.00%, hold rate 100.00%, keystrokes until flush mean 0.000, implicit flushes 0, qualifies: yes
+level 1.0 rho 2.0,2.0,2.0,2.0: wrong-commit rate 0.00%, hold rate 100.00%, keystrokes until flush mean 0.000, implicit flushes 0, qualifies: yes
+margin reference (threshold-nats 1.0 strong-nats 3.0 hold 3): wrong-commit rate 2.94%, hold rate 47.68%, keystrokes until flush mean 16.000, implicit flushes 2383
+rule: among levels whose dev wrong-commit rate <= the margin judgment's dev wrong-commit rate, the lowest dev hold rate; ties: the higher level; when no level qualifies: the lowest dev wrong-commit rate, ties: the higher level
+chosen: level 0.95 rho 0.9821035861968994,0.9744698405265808,0.9727813601493835,0.9538576602935791 dev wrong-commit rate 2.76%, dev hold rate 83.99% (the lowest dev hold rate among levels with a dev wrong-commit rate <= the margin judgment's 2.94%)

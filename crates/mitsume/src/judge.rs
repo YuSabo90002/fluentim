@@ -28,6 +28,11 @@
 //! [`MitsumeConfidence`]: the gap (as [`MitsumeJudge`]) or the segment's
 //! matched `attn_marginal` ([`match_marginals`]).
 //! It neither counts toward `convert calls` nor hashes.
+//!
+//! Every [`SegmentView`] built here carries the marginal judgment's
+//! statistic in `marginal` ([`match_statistic`]: the matched edge's fused
+//! marginal, or its `attn_marginal` when the conversion has no fused
+//! marginals, 0.0 unmatched); `fused_marginal` is not hashed.
 
 use std::time::Duration;
 
@@ -200,6 +205,7 @@ pub fn segment_views_by(
         MitsumeConfidence::Gap => (Vec::new(), 0),
         MitsumeConfidence::Marginal => match_marginals(&c.segments, &c.dag),
     };
+    let statistic = match_statistic(&c.segments, &c.dag, false);
     let views = c
         .segments
         .iter()
@@ -224,6 +230,7 @@ pub fn segment_views_by(
                 unknown: false,
                 candidates: seg.alternatives.iter().map(|(t, _)| SpanCandidate { start, end, surface: t.clone() }).collect(),
                 unconstrained_differs: None,
+                marginal: statistic.values[i],
             })
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
@@ -248,6 +255,51 @@ pub fn match_marginals(segments: &[MitsumeSegment], dag: &[DagEdge]) -> (Vec<f64
         })
         .collect();
     (conf, unmatched)
+}
+
+/// The marginal judgment's per-segment statistic of one conversion
+/// ([`match_statistic`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Statistic {
+    /// One value per segment of candidate 0, in order.
+    pub values: Vec<f64>,
+    /// Segments without a matching DAG edge (value 0.0).
+    pub unmatched: usize,
+    /// Whether the conversion has fused marginals: a non-empty pruned DAG
+    /// whose every edge has `fused_marginal`.
+    pub fused: bool,
+}
+
+/// Whether a conversion's pruned DAG `dag` carries fused marginals: it is
+/// non-empty and every edge has `fused_marginal`.
+pub fn has_fused(dag: &[DagEdge]) -> bool {
+    !dag.is_empty() && dag.iter().all(|e| e.fused_marginal.is_some())
+}
+
+/// The marginal judgment's statistic of each segment of `segments` (the
+/// segments of candidate 0), matched to the first edge of `dag` (in DAG
+/// order) with the segment's start, end and surface, as in
+/// [`match_marginals`]: the edge's `fused_marginal` when the conversion has
+/// fused marginals ([`Statistic::fused`]) and `attn` is false, its
+/// `attn_marginal` otherwise (the recorded fallback, or the attn source);
+/// 0.0 for a segment without a matching edge, counted in
+/// [`Statistic::unmatched`]. Not part of the `result hash`.
+pub fn match_statistic(segments: &[MitsumeSegment], dag: &[DagEdge], attn: bool) -> Statistic {
+    let fused = has_fused(dag);
+    let use_fused = fused && !attn;
+    let mut unmatched = 0usize;
+    let values = segments
+        .iter()
+        .map(|s| match dag.iter().find(|e| e.start == s.start && e.end == s.end && e.surface == s.surface) {
+            Some(e) if use_fused => e.fused_marginal.map_or(f64::NAN, f64::from),
+            Some(e) => f64::from(e.attn_marginal),
+            None => {
+                unmatched += 1;
+                0.0
+            }
+        })
+        .collect();
+    Statistic { values, unmatched, fused }
 }
 
 fn spans(views: &[SegmentView]) -> Vec<SpanCandidate> {

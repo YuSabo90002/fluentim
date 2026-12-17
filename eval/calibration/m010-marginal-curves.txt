@@ -1,0 +1,168 @@
+== header ==
+tool: fluentim-eval
+commit: dac9cf197f2fe8f97abab76c598fb5615fe0804b-dirty
+machine: AMD Ryzen 7 9800X3D 8-Core Processor
+isa: x86_64
+feature path: avx+avx2+f16c+fma
+emulation: none
+runtime: mitsume
+model: mitsume-v1-nano
+mitsume engine: 2eb502377e1b4fcb04fdd3fa20f801dca2b86772
+mitsume model revision: 439969321d08f1a198bb0ce77cb933d98b35bd3f
+mitsume backend: pruner(ggml-cpu(1t)+direct(avx2)) | lm.shared(bidir=false, direct-cpu(avx2-f16c,f16))
+seed: 20261211
+subset: full
+args: --engine mitsume --adapter ime --subset full --seed 20261211 --threads 8 --latency-passes 0 --threshold-nats 1.0 --strong-nats 3.0 --curves --calibration eval/calibration/m010-marginal-params.txt
+== data ==
+ud-gsd train sentences: 7050
+ud-gsd train excluded: 3078
+ud-gsd train excluded by missing-reading: 1
+ud-gsd train excluded by digits: 1828
+ud-gsd train excluded by latin: 455
+ud-gsd train excluded by symbol: 224
+ud-gsd train excluded by non-kana-reading: 0
+ud-gsd train excluded by stem-mismatch: 0
+ud-gsd train excluded by pron-mismatch: 570
+ud-gsd train excluded by untypable: 0
+ud-gsd train bunsetsu: 29398
+ud-gsd dev sentences: 507
+ud-gsd dev excluded: 223
+ud-gsd dev excluded by missing-reading: 0
+ud-gsd dev excluded by digits: 129
+ud-gsd dev excluded by latin: 40
+ud-gsd dev excluded by symbol: 21
+ud-gsd dev excluded by non-kana-reading: 0
+ud-gsd dev excluded by stem-mismatch: 0
+ud-gsd dev excluded by pron-mismatch: 33
+ud-gsd dev excluded by untypable: 0
+ud-gsd dev bunsetsu: 2106
+ud-gsd test sentences: 543
+ud-gsd test excluded: 215
+ud-gsd test excluded by missing-reading: 1
+ud-gsd test excluded by digits: 94
+ud-gsd test excluded by latin: 37
+ud-gsd test excluded by symbol: 29
+ud-gsd test excluded by non-kana-reading: 0
+ud-gsd test excluded by stem-mismatch: 0
+ud-gsd test excluded by pron-mismatch: 54
+ud-gsd test excluded by untypable: 0
+ud-gsd test bunsetsu: 2446
+ita recitation lines: 324, untypable: 0
+ita emotion lines: 100, untypable: 0
+ajimee items: 200, typable readings: 184
+mozc oss rows: 500
+mozc regression rows: 183
+keystroke lines: 5192, round-trip failures: 0
+reading sample: 48/50 agree (96.00%)
+== typing ==
+corpus: ud-gsd test, lines: 328
+keystrokes: 24812, judgments: 16157, dropped: 0
+implicit flushes: 2579
+wrong-commit rate: 2.79%
+lines with a wrong commit: 72/328 (21.95%)
+hold rate: 52.73%
+tokens flushed on a gold prefix: 2735/6686
+keystrokes until flush: mean 16.019, p50 15.000, p95 26.000
+length-bound holds: 0
+== conversion ==
+ajimee items: 200, judged: 184, untypable: 16
+ajimee exact match: 167/184 (90.76%)
+ajimee MinCER: 1.12%
+ajimee caveat: Mitsume's author reports removing AJIMEE-Bench items from its training data by 12-character match, but that data includes Wikipedia, which AJIMEE-Bench also draws on, so these numbers are for comparison between runs, not absolute accuracy
+mozc rows: 683, judged: 393, untypable: 5, other commands: 285
+mozc excluded command Conversion Expected 12: 1
+mozc excluded command Conversion Expected 19: 1
+mozc excluded command Conversion Expected 2: 47
+mozc excluded command Conversion Expected 3: 2
+mozc excluded command Conversion Expected 5: 1
+mozc excluded command Conversion Expected 9: 91
+mozc excluded command Conversion Expected 99: 50
+mozc excluded command Conversion Expected 999: 23
+mozc excluded command Prediction Expected: 67
+mozc excluded command Suggestion Not Expected: 2
+mozc oss Conversion Expected: 186/216 (86.11%)
+mozc oss Conversion Match: 49/53 (92.45%)
+mozc oss Conversion Not Match: 37/37 (100.00%)
+mozc oss accuracy: 272/306 (88.89%)
+mozc regression Conversion Expected: 68/87 (78.16%)
+mozc regression Conversion Match: 0/0 (0.00%)
+mozc regression Conversion Not Match: 0/0 (0.00%)
+mozc regression accuracy: 68/87 (78.16%)
+mozc Conversion Expected: 254/303 (83.83%)
+mozc Conversion Match: 49/53 (92.45%)
+mozc Conversion Not Match: 37/37 (100.00%)
+mozc accuracy: 340/393 (86.51%)
+== distributions ==
+segments: 96306
+margin: count 96306, min 0.000, p10 0.825, p50 6.532, p90 11.584, max 24.054
+margin non-finite: 0 (+inf 0, -inf 0, nan 0)
+homophone gap: count 15276, min 0.000, p10 0.141, p50 1.566, p90 4.498, max 26.674
+homophone gap non-finite: 81030 (+inf 81030, -inf 0, nan 0)
+== curves ==
+margin 0.0: wrong-commit rate 2.97%, hold rate 29.09%, keystrokes until flush mean 14.673, implicit flushes 3972
+margin 0.25: wrong-commit rate 2.96%, hold rate 29.98%, keystrokes until flush mean 14.796, implicit flushes 3817
+margin 0.5: wrong-commit rate 2.78%, hold rate 37.16%, keystrokes until flush mean 15.171, implicit flushes 3383
+margin 0.75: wrong-commit rate 2.73%, hold rate 45.10%, keystrokes until flush mean 15.444, implicit flushes 2964
+margin 1.0: wrong-commit rate 2.79%, hold rate 52.73%, keystrokes until flush mean 16.019, implicit flushes 2579
+margin 1.25: wrong-commit rate 2.68%, hold rate 59.15%, keystrokes until flush mean 15.682, implicit flushes 2240
+margin 1.5: wrong-commit rate 2.58%, hold rate 65.26%, keystrokes until flush mean 15.551, implicit flushes 1941
+margin 1.75: wrong-commit rate 2.10%, hold rate 68.26%, keystrokes until flush mean 16.890, implicit flushes 1668
+margin 2.0: wrong-commit rate 2.08%, hold rate 71.91%, keystrokes until flush mean 16.105, implicit flushes 1491
+margin 2.25: wrong-commit rate 2.03%, hold rate 74.47%, keystrokes until flush mean 16.214, implicit flushes 1332
+margin 2.5: wrong-commit rate 2.00%, hold rate 76.11%, keystrokes until flush mean 17.503, implicit flushes 1199
+margin 2.7: wrong-commit rate 2.12%, hold rate 78.55%, keystrokes until flush mean 16.935, implicit flushes 1086
+margin 3.0: wrong-commit rate 2.07%, hold rate 80.48%, keystrokes until flush mean 17.061, implicit flushes 967
+margin 3.5: wrong-commit rate 1.83%, hold rate 82.89%, keystrokes until flush mean 17.715, implicit flushes 764
+margin 4.0: wrong-commit rate 1.63%, hold rate 85.60%, keystrokes until flush mean 19.139, implicit flushes 615
+margin 5.0: wrong-commit rate 1.47%, hold rate 90.10%, keystrokes until flush mean 19.212, implicit flushes 409
+margin 6.0: wrong-commit rate 1.08%, hold rate 92.69%, keystrokes until flush mean 18.374, implicit flushes 279
+margin 7.0: wrong-commit rate 1.91%, hold rate 95.11%, keystrokes until flush mean 22.311, implicit flushes 157
+margin 8.0: wrong-commit rate 2.83%, hold rate 96.58%, keystrokes until flush mean 19.269, implicit flushes 106
+margin 10.0: wrong-commit rate 1.92%, hold rate 98.08%, keystrokes until flush mean 19.538, implicit flushes 52
+marginal 0.5: wrong-commit rate 4.51%, hold rate 23.69%, keystrokes until flush mean 2.545, implicit flushes 6280
+marginal 0.6: wrong-commit rate 4.57%, hold rate 30.34%, keystrokes until flush mean 2.507, implicit flushes 5973
+marginal 0.7: wrong-commit rate 4.66%, hold rate 30.34%, keystrokes until flush mean 2.510, implicit flushes 5864
+marginal 0.8: wrong-commit rate 4.86%, hold rate 40.48%, keystrokes until flush mean 2.795, implicit flushes 5202
+marginal 0.85: wrong-commit rate 5.07%, hold rate 48.82%, keystrokes until flush mean 2.749, implicit flushes 4675
+marginal 0.9: wrong-commit rate 4.73%, hold rate 45.51%, keystrokes until flush mean 3.621, implicit flushes 3655
+marginal 0.92: wrong-commit rate 3.65%, hold rate 72.34%, keystrokes until flush mean 3.955, implicit flushes 1672
+marginal 0.94: wrong-commit rate 3.03%, hold rate 85.12%, keystrokes until flush mean 4.317, implicit flushes 824
+marginal 0.95: wrong-commit rate 2.60%, hold rate 85.24%, keystrokes until flush mean 6.136, implicit flushes 732
+marginal 0.96: wrong-commit rate 2.49%, hold rate 88.18%, keystrokes until flush mean 7.104, implicit flushes 523
+marginal 0.97: wrong-commit rate 2.39%, hold rate 91.14%, keystrokes until flush mean 6.084, implicit flushes 418
+marginal 0.975: wrong-commit rate 2.62%, hold rate 91.47%, keystrokes until flush mean 7.115, implicit flushes 382
+marginal 0.98: wrong-commit rate 2.40%, hold rate 91.68%, keystrokes until flush mean 6.959, implicit flushes 375
+marginal 0.985: wrong-commit rate 2.05%, hold rate 92.96%, keystrokes until flush mean 5.705, implicit flushes 342
+marginal 0.99: wrong-commit rate 1.94%, hold rate 93.93%, keystrokes until flush mean 8.188, implicit flushes 309
+marginal 0.9925: wrong-commit rate 20.00%, hold rate 99.84%, keystrokes until flush mean 7.769, implicit flushes 5
+marginal 0.995: wrong-commit rate 20.00%, hold rate 99.84%, keystrokes until flush mean 7.769, implicit flushes 5
+marginal 0.9975: wrong-commit rate 20.00%, hold rate 99.84%, keystrokes until flush mean 7.769, implicit flushes 5
+marginal 0.999: wrong-commit rate 20.00%, hold rate 99.84%, keystrokes until flush mean 7.769, implicit flushes 5
+marginal 1.0: wrong-commit rate 20.00%, hold rate 99.84%, keystrokes until flush mean 7.769, implicit flushes 5
+attn 0.05: wrong-commit rate 5.08%, hold rate 34.21%, keystrokes until flush mean 2.699, implicit flushes 5320
+attn 0.1: wrong-commit rate 5.38%, hold rate 47.34%, keystrokes until flush mean 3.530, implicit flushes 4422
+attn 0.2: wrong-commit rate 5.43%, hold rate 52.81%, keystrokes until flush mean 3.823, implicit flushes 3553
+attn 0.3: wrong-commit rate 5.31%, hold rate 56.79%, keystrokes until flush mean 4.318, implicit flushes 3051
+attn 0.4: wrong-commit rate 5.08%, hold rate 58.91%, keystrokes until flush mean 4.360, implicit flushes 2738
+attn 0.5: wrong-commit rate 4.94%, hold rate 62.86%, keystrokes until flush mean 5.738, implicit flushes 2328
+attn 0.6: wrong-commit rate 4.55%, hold rate 68.04%, keystrokes until flush mean 5.334, implicit flushes 1911
+attn 0.7: wrong-commit rate 3.99%, hold rate 72.98%, keystrokes until flush mean 5.168, implicit flushes 1502
+attn 0.8: wrong-commit rate 3.15%, hold rate 78.65%, keystrokes until flush mean 5.798, implicit flushes 1110
+attn 0.9: wrong-commit rate 2.85%, hold rate 83.81%, keystrokes until flush mean 7.093, implicit flushes 772
+attn 0.95: wrong-commit rate 2.13%, hold rate 88.24%, keystrokes until flush mean 7.360, implicit flushes 517
+attn 0.98: wrong-commit rate 2.77%, hold rate 92.97%, keystrokes until flush mean 10.708, implicit flushes 289
+attn 0.99: wrong-commit rate 1.84%, hold rate 95.70%, keystrokes until flush mean 9.641, implicit flushes 163
+attn 1.0: wrong-commit rate 20.00%, hold rate 99.84%, keystrokes until flush mean 7.769, implicit flushes 5
+marginal chosen (rho 0.9821035861968994,0.9744698405265808,0.9727813601493835,0.9538576602935791): wrong-commit rate 2.60%, hold rate 85.24%, keystrokes until flush mean 6.136, implicit flushes 732
+marginal chosen + gap: wrong-commit rate 2.33%, hold rate 85.52%, keystrokes until flush mean 6.396, implicit flushes 686
+marginal chosen homophones off: wrong-commit rate 2.60%, hold rate 85.24%, keystrokes until flush mean 6.136, implicit flushes 732
+marginal chosen stable_k 2: wrong-commit rate 2.60%, hold rate 85.24%, keystrokes until flush mean 6.198, implicit flushes 730
+marginal source: fused 91870/92674, attn fallback 804/92674
+marginal unmatched: 0/643423
+better: margin (W(52.73%): marginal 4.51%, margin 2.73%, attn 5.08%; ties go to margin)
+== mitsume ==
+adapter: ime
+convert calls: 33849
+english.dat: sha256 c9408026f96c22dea857b3d20c5ad837e12478d48446d40f580a65b3242c7913
+quality threads: 1
+result hash: 8cfb5bd630fe3225

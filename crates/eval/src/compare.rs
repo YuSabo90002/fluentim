@@ -16,7 +16,8 @@
 //!
 //! A Mitsume report reruns with its recorded args, which name every option
 //! it uses, and `--mitsume-assets` from the current command line; no
-//! `--hold` means hold 3 and no `--typing-split` the test split. A Mitsume
+//! `--hold` means hold 3, no `--typing-split` the test split and no
+//! `--judgment` the margin judgment ([`cli::RECORDED_JUDGMENT`]). A Mitsume
 //! report whose `args:` has `--adapter ime` was judged by the IME's Mitsume
 //! judge (`fluentim_mitsume::ImeJudge`) and reruns with it; an `args:`
 //! without `--adapter` means the M006 adapter (`MitsumeJudge`), so every
@@ -73,7 +74,8 @@ fn is_mitsume(report: &str) -> anyhow::Result<bool> {
 }
 
 /// The options to rerun `report` (a Mitsume report): its recorded args (no
-/// `--hold` hold 3, no split the test split), `data` and `mitsume_assets`
+/// `--hold` hold 3, no split the test split, no `--judgment` the margin
+/// judgment), `data` and `mitsume_assets`
 /// from the current command line, no latency pass. A zenz report
 /// (`runtime: own`) fails with [`ZENZ_REMOVED`]; any other report fails as
 /// in [`ensure_own`].
@@ -85,7 +87,14 @@ pub fn rerun_options(report: &str, current: &Options) -> anyhow::Result<Options>
         args.split_whitespace().next() == Some("--engine") && args.split_whitespace().nth(1) == Some("mitsume"),
         "a runtime: mitsume report whose args do not start with --engine mitsume: {args}"
     );
-    let argv = ["--hold", &cli::RECORDED_HOLD.to_string(), "--typing-split", "test"]
+    let argv = [
+        "--hold",
+        &cli::RECORDED_HOLD.to_string(),
+        "--typing-split",
+        "test",
+        "--judgment",
+        cli::judgment_label(cli::RECORDED_JUDGMENT),
+    ]
         .into_iter()
         .map(str::to_string)
         .chain(args.split_whitespace().map(str::to_string))

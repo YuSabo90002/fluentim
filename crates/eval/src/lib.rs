@@ -3,6 +3,7 @@
 //! quality_regression_test, ITA corpus).
 
 pub mod against;
+pub mod calibrate;
 pub mod cli;
 pub mod compare;
 pub mod composer_check;
@@ -376,8 +377,10 @@ pub fn ime_section(calls: u64, english_dat: &str, quality_threads: usize, hash: 
 /// latency ==`, judged by `judge` (the quality instance) on `corpora` with
 /// `o`'s `InputConfig`: the quality sections (`== typing ==` ending with
 /// `length-bound holds:`), `--slices` and `--ablation` ([`extra_sections`]),
-/// then [`ime_section`] with the quality passes' convert calls and result
-/// hash and `english_dat`.
+/// with `--curves --calibration <file>` the `== curves ==` section
+/// ([`ime_curves_section`]), then [`ime_section`] with the quality passes' convert calls and result
+/// hash and `english_dat`, followed under `--judgment marginal` by
+/// [`marginal_lines`] (the statistic is always computed, printed only then).
 pub fn ime_body(
     o: &Options,
     judge: &mut fluentim_mitsume::ImeJudge,
@@ -385,12 +388,79 @@ pub fn ime_body(
     english_dat: &str,
 ) -> anyhow::Result<Vec<Section>> {
     let cfg = o.input_config();
+    let params = match (&o.calibration, o.curves) {
+        (Some(path), true) => Some(calibrate::read_params_file(path)?),
+        _ => None,
+    };
     let (mut sections, verdicts) = quality_pass(judge, cfg, corpora, true, conversion::AJIMEE_CAVEAT_MITSUME)?;
     let calls = judge.take_calls();
     let hash = judge.hasher();
+    let marginal = judge.take_marginal_counts();
     sections.extend(extra_sections(o, judge, corpora, &verdicts)?);
-    sections.push(ime_section(calls, english_dat, o.quality_threads, hash));
+    if let Some(params) = &params {
+        sections.push(ime_curves_section(judge, cfg, &corpora.lines, params)?);
+    }
+    let mut section = ime_section(calls, english_dat, o.quality_threads, hash);
+    if o.judgment == fluentim_rule::Judgment::Marginal {
+        for l in marginal_lines(&marginal) {
+            section.line(l);
+        }
+    }
+    sections.push(section);
     Ok(sections)
+}
+
+/// The `== curves ==` section of `--adapter ime --curves --calibration
+/// <file>` ([`cutoff::ime_section`]): the configurations of
+/// [`cutoff::ime_fused_configs`] replayed on `lines` with the fused
+/// statistic, then those of [`cutoff::ime_attn_configs`] with
+/// `attn_marginal` ([`fluentim_mitsume::MarginalSource::Attn`]), each set
+/// with shared inference ([`cutoff::replay_configs`], one per-line
+/// [`cutoff::JudgeCache`]; the cache key has no statistic source, so the
+/// sources do not share a cache). `marginal source:` and `marginal
+/// unmatched:` count the fused replay's conversions. The judge is left on
+/// the fused source.
+pub fn ime_curves_section(
+    judge: &mut fluentim_mitsume::ImeJudge,
+    cfg: InputConfig,
+    lines: &[corpus::TypedLine],
+    params: &calibrate::Params,
+) -> anyhow::Result<Section> {
+    let fused_cfgs = cutoff::ime_fused_configs(cfg, params);
+    let attn_cfgs = cutoff::ime_attn_configs(cfg);
+    judge.take_marginal_counts();
+    judge.set_marginal_source(mitsume::MarginalSource::Fused);
+    eprintln!("fluentim-eval: curves: {} fused configurations on {} lines", fused_cfgs.len(), lines.len());
+    let (fused, reuse) = cutoff::replay_configs(judge, &fused_cfgs, lines, true)?;
+    cutoff::report_reuse(reuse);
+    let counts = judge.take_marginal_counts();
+    judge.set_marginal_source(mitsume::MarginalSource::Attn);
+    eprintln!("fluentim-eval: curves: {} attn configurations on {} lines", attn_cfgs.len(), lines.len());
+    let attn = cutoff::replay_configs(judge, &attn_cfgs, lines, true);
+    judge.set_marginal_source(mitsume::MarginalSource::Fused);
+    let (attn, reuse) = attn?;
+    cutoff::report_reuse(reuse);
+    judge.take_marginal_counts();
+    cutoff::ime_section(&cutoff::ime_curves_of(fused, attn, params.rho, counts)?)
+}
+
+/// The two `== mitsume ==` lines of a `--judgment marginal` run, after
+/// `result hash:`, from the quality passes' counts
+/// ([`fluentim_mitsume::ImeJudge::take_marginal_counts`]):
+/// `marginal source: fused <conversions - attn_fallback>/<conversions>, attn
+/// fallback <attn_fallback>/<conversions>` and `marginal unmatched:
+/// <unmatched>/<segments>`.
+pub fn marginal_lines(c: &fluentim_mitsume::MarginalCounts) -> [String; 2] {
+    [
+        format!(
+            "marginal source: fused {}/{}, attn fallback {}/{}",
+            c.conversions - c.attn_fallback,
+            c.conversions,
+            c.attn_fallback,
+            c.conversions
+        ),
+        format!("marginal unmatched: {}/{}", c.unmatched, c.segments),
+    ]
 }
 
 /// [`run_mitsume`] with `--adapter ime`: the quality passes judged by a

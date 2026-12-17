@@ -22,13 +22,22 @@
 //! `MITSUME_STRONG_NATS` (owner ruling 2026-12-16, the homophone hold carried
 //! onto Mitsume). The previous default's 2.7 / 1.39 (`PREVIOUS_THRESHOLD_NATS`,
 //! `PREVIOUS_STRONG_NATS`) are only named by `converter_thresholds`.
+//!
+//! M010 T003 (INTENT SC4, E10, E11, N4; owner ruling C8 「judgment のキーを足す
+//! (推奨)」): `judgment = margin | marginal` selects the cut-off judgment and
+//! is the summary's first key; no line gives `DEFAULT_JUDGMENT`, an invalid
+//! value gives one warning and the default, and `threshold_nats`/`hold` load
+//! with no warning under both values. `MARGINAL_RHO` is the committed
+//! calibration's `chosen:` rho, and the default is `Marginal` only when the
+//! committed `eval/calibration/m010-default-check.txt` ends `verdict: pass`.
 
 use std::num::NonZeroU32;
 
 use fluentim_input::{Comma, InputConfig, Punct};
+use fluentim_rule::Judgment;
 use fluentim_fcitx5::config::DEFAULT_LOG_EXCLUDE;
 use fluentim_fcitx5::{
-    Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Settings,
+    Converter, DEFAULT_JUDGMENT, LogSettings, MARGINAL_RHO, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Settings,
     parse_config,
 };
 
@@ -51,6 +60,7 @@ fn recorded() -> (u32, usize) {
 
 /// Every key written with a non-default valid value.
 const ALL_SET: &str = "\
+judgment = marginal
 threshold_nats = 2.5
 strong_nats = 0.5
 hold = 2
@@ -66,6 +76,7 @@ stable_k = 4
 fn all_set() -> Settings {
     let mut s = Settings::default();
     let r = &mut s.input.rule;
+    r.judgment = Judgment::Marginal;
     r.threshold_nats = 2.5;
     r.strong_nats = 0.5;
     r.hold = 2;
@@ -137,7 +148,7 @@ fn e6_unknown_key_is_ignored_with_one_warning() {
         let (s, w) = parse_config(&text);
         assert_eq!(s, all_set(), "{key}");
         assert_eq!(w.len(), 1, "{key}: {w:?}");
-        assert!(w[0].contains("config.txt:11:"), "{w:?}");
+        assert!(w[0].contains("config.txt:12:"), "{w:?}");
         assert!(w[0].contains(key), "{w:?}");
         assert!(!w[0].contains('\n'));
     }
@@ -160,6 +171,9 @@ fn e6_invalid_value_resets_only_that_key_with_one_warning() {
         ("strong_nats", "NaN"),
         ("stable_k", ""),
         ("hold", "x"),
+        ("judgment", "foo"),
+        ("judgment", "Marginal"),
+        ("judgment", ""),
     ];
     let default = Settings::default();
     for (key, value) in cases {
@@ -168,7 +182,7 @@ fn e6_invalid_value_resets_only_that_key_with_one_warning() {
         let text = format!("{ALL_SET}{key} = {value}\n");
         let (s, w) = parse_config(&text);
         assert_eq!(w.len(), 1, "{key} = {value}: {w:?}");
-        assert!(w[0].contains("config.txt:11:") && w[0].contains(key), "{w:?}");
+        assert!(w[0].contains("config.txt:12:") && w[0].contains(key), "{w:?}");
         assert!(!w[0].contains('\n'));
         let want = default.value(key).unwrap();
         assert_eq!(s.value(key).unwrap(), want, "{key} = {value}");
@@ -212,7 +226,7 @@ fn summary_names_every_key_and_value() {
 
 /// The line of the defaults in effect (the D-Bus check's `DEFAULT_LINE` without the
 /// `fluentim: config: ` prefix).
-const DEFAULT_SUMMARY: &str = "threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, \
+const DEFAULT_SUMMARY: &str = "judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, \
 reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1";
 
 /// The input log keys of the default summary, after [`DEFAULT_SUMMARY`].
@@ -333,12 +347,12 @@ fn log_flag(s: &LogSettings, key: &str) -> bool {
 #[test]
 fn m008_log_keys_follow_stable_k_in_order() {
     let keys = fluentim_fcitx5::config::KEYS;
-    assert_eq!(keys.len(), 15);
-    assert_eq!(&keys[..10], &[
-        "threshold_nats", "strong_nats", "hold", "homophones", "reselected", "disagreement", "unknown_word",
+    assert_eq!(keys.len(), 16);
+    assert_eq!(&keys[..11], &[
+        "judgment", "threshold_nats", "strong_nats", "hold", "homophones", "reselected", "disagreement", "unknown_word",
         "punct", "comma", "stable_k",
     ]);
-    assert_eq!(&keys[10..], &["log", "log_xim", "log_unknown_apps", "log_english", "log_exclude"]);
+    assert_eq!(&keys[11..], &["log", "log_xim", "log_unknown_apps", "log_english", "log_exclude"]);
 }
 
 #[test]
@@ -418,7 +432,7 @@ fn m008_summary_has_the_five_keys_and_the_whole_list() {
         )),
         "{line}"
     );
-    // The ten keys before keep their values and order.
+    // The eleven keys before keep their values and order.
     assert!(line.starts_with(DEFAULT_SUMMARY), "{line}");
 }
 
@@ -461,7 +475,7 @@ fn without_threshold_or_strong_line_the_mitsume_values_hold() {
         let (s, _) = parse_config(text);
         assert_eq!(s.input.rule.threshold_nats, MITSUME_THRESHOLD_NATS, "{text:?}");
         assert_eq!(s.input.rule.strong_nats, MITSUME_STRONG_NATS, "{text:?}");
-        assert!(s.summary().starts_with(&format!("threshold_nats = {MITSUME_THRESHOLD_NATS:?}, strong_nats = {MITSUME_STRONG_NATS:?}, ")), "{}", s.summary());
+        assert!(s.summary().starts_with(&format!("judgment = margin, threshold_nats = {MITSUME_THRESHOLD_NATS:?}, strong_nats = {MITSUME_STRONG_NATS:?}, ")), "{}", s.summary());
     }
     // A line wins, even when it writes the previous default's values.
     for (text, want) in [("threshold_nats = 3.5\n", 3.5), ("threshold_nats = 2.7\n", 2.7)] {
@@ -519,4 +533,98 @@ fn mitsume_defaults_are_the_dev_sweep_choice() {
     // The printed text is the constants' own formatting, digit for digit.
     assert_eq!(words[2], format!("{MITSUME_THRESHOLD_NATS:?}"));
     assert_eq!(words[4], format!("{MITSUME_STRONG_NATS:?}"));
+}
+
+// --- the cut-off judgment (M010 T003) ---------------------------------
+
+/// `Settings::default().input.rule` carries the default judgment and always
+/// the calibrated `rho`, so `judgment = marginal` uses `MARGINAL_RHO`.
+#[test]
+fn sc4_default_judgment_and_rho() {
+    let r = Settings::default().input.rule;
+    assert_eq!(r.judgment, DEFAULT_JUDGMENT);
+    assert_eq!(r.rho, MARGINAL_RHO);
+    assert!(!r.marginal_with_gap);
+    assert_eq!(fluentim_fcitx5::config::KEYS[0], "judgment");
+    assert_eq!(Settings::default().value("judgment").unwrap(), "margin");
+}
+
+/// SC4: both values select their judgment and show in the summary's first
+/// field; the rest of the line is unchanged (N4).
+#[test]
+fn sc4_judgment_selects_either_value() {
+    for (v, j) in [("margin", Judgment::Margin), ("marginal", Judgment::Marginal)] {
+        let (s, w) = parse_config(&format!("judgment = {v}\n"));
+        assert!(w.is_empty(), "{v}: {w:?}");
+        assert_eq!(s.input.rule.judgment, j);
+        assert_eq!(s.input.rule.rho, MARGINAL_RHO, "{v}");
+        let line = s.summary();
+        assert!(line.starts_with(&format!("judgment = {v}, threshold_nats = ")), "{line}");
+        let rest = DEFAULT_SUMMARY.split_once(", ").unwrap().1;
+        assert_eq!(line, format!("judgment = {v}, {rest}, {}", default_log_summary()));
+    }
+}
+
+/// E11: no line gives the default; an invalid value gives exactly one warning
+/// naming the line and the key, and the default, while other keys keep theirs.
+#[test]
+fn e11_missing_or_invalid_judgment_gives_the_default() {
+    let (s, w) = parse_config("hold = 2\n");
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(s.input.rule.judgment, DEFAULT_JUDGMENT);
+    for bad in ["foo", "Margin", "gap", "", "marginal marginal"] {
+        let (s, w) = parse_config(&format!("hold = 2\njudgment = marginal\njudgment = {bad}\n"));
+        assert_eq!(w.len(), 1, "{bad:?}: {w:?}");
+        assert!(w[0].starts_with("config.txt:3:") && w[0].contains("\"judgment\""), "{w:?}");
+        assert!(w[0].contains("既定値 margin"), "{w:?}");
+        assert!(!w[0].contains('\n'));
+        assert_eq!(s.input.rule.judgment, DEFAULT_JUDGMENT, "{bad:?}");
+        assert_eq!(s.input.rule.hold, 2, "{bad:?}");
+    }
+}
+
+/// E10, N4: `threshold_nats` and `hold` load with no warning under both
+/// values, and an existing file without `judgment` loads as before.
+#[test]
+fn e10_threshold_and_hold_load_under_both_judgments() {
+    for v in ["margin", "marginal"] {
+        let (s, w) = parse_config(&format!("judgment = {v}\nthreshold_nats = 2.5\nhold = 2\n"));
+        assert!(w.is_empty(), "{v}: {w:?}");
+        assert_eq!((s.input.rule.threshold_nats, s.input.rule.hold), (2.5, 2), "{v}");
+        assert!(s.summary().contains("threshold_nats = 2.5, strong_nats = 3.0, hold = 2"), "{}", s.summary());
+    }
+    let (s, w) = parse_config("threshold_nats = 2.5\nhold = 2\nstrong_nats = 0.5\n");
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(s.input.rule.judgment, DEFAULT_JUDGMENT);
+}
+
+/// AC2: `MARGINAL_RHO` is the `rho` of the committed calibration's `chosen:`
+/// line (its last line), digit for digit, never a hand-picked value.
+#[test]
+fn marginal_rho_is_the_calibration_choice() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../eval/calibration/m010-marginal-params.txt");
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let chosen: Vec<&str> = text.lines().filter(|l| l.starts_with("chosen: level ")).collect();
+    assert_eq!(chosen.len(), 1, "{chosen:?}");
+    assert_eq!(text.lines().last(), Some(chosen[0]), "the chosen line is the last line");
+    let words: Vec<&str> = chosen[0].split(' ').collect();
+    assert!(words.len() > 5 && words[3] == "rho", "{}", chosen[0]);
+    let printed: Vec<&str> = words[4].split(',').collect();
+    assert_eq!(printed.len(), 4, "{}", chosen[0]);
+    for (p, r) in printed.iter().zip(MARGINAL_RHO) {
+        assert_eq!(p.parse::<f64>().unwrap_or_else(|e| panic!("{p}: {e}")), r, "{}", chosen[0]);
+        assert_eq!(*p, format!("{r:?}"));
+    }
+}
+
+/// AC3, SC2, N5, E13: the default is `Marginal` exactly when the committed
+/// same-machine `--default-check` (`eval/calibration/m010-default-check.txt`)
+/// exists and ends `verdict: pass`; otherwise `Margin` stays default.
+#[test]
+fn default_judgment_follows_the_recorded_default_check() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../eval/calibration/m010-default-check.txt");
+    let pass = std::fs::read_to_string(path).is_ok_and(|t| t.lines().last() == Some("verdict: pass"));
+    let want = if pass { Judgment::Marginal } else { Judgment::Margin };
+    assert_eq!(DEFAULT_JUDGMENT, want);
+    assert_eq!(Settings::default().input.rule.judgment, want);
 }

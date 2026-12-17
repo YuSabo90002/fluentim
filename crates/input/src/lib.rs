@@ -11,7 +11,10 @@
 //! - a judgment: the leading segments that meet the decision conditions
 //!   ([`fluentim_rule::hold_reasons`]) and have `hold` input segments to their right,
 //!   counted with [`Counting::Eng`] ([`fluentim_rule::flush_count`]); not while a period
-//!   is in the reading;
+//!   is in the reading. Under [`Judgment::Marginal`] the leading segments whose
+//!   statistic reaches the threshold of their right-context depth
+//!   ([`fluentim_rule::marginal_hold_reasons`], depth counted as `hold` is counted
+//!   above) flush with no `hold` requirement, and the last segment never flushes;
 //! - the keystroke (Char or Space) after a period-class character: everything up to
 //!   the period;
 //! - Enter, the moving keys, [`InputMachine::commit_all`] and [`InputMachine::reset`]:
@@ -208,8 +211,8 @@ use std::num::NonZeroU32;
 
 pub use fluentim_rule::Punct;
 use fluentim_rule::{
-    Bound, Counting, FixedSpan, Request, Response, RuleConfig, SegmentView, SpanCandidate, attach_punct, bound,
-    carry_survival, flush_count, hold_reasons, is_period, is_punct, right_counts, stable_counts,
+    Bound, Counting, FixedSpan, Judgment, Request, Response, RuleConfig, SegmentView, SpanCandidate, attach_punct, bound,
+    carry_survival, flush_count, hold_reasons, is_period, is_punct, marginal_hold_reasons, right_counts, stable_counts,
 };
 use kana::Composer;
 
@@ -1044,8 +1047,24 @@ impl InputMachine {
         // An approval flushes the segment at once (E6, INTENT Corrections C4, C5), so the
         // set is always empty.
         let reselected = BTreeSet::new();
-        let met: Vec<bool> =
-            hold_reasons(&judged, &self.cfg.rule, &reselected, &none).iter().map(|r| r.is_empty()).collect();
+        // Survival of each segment's boundaries over reflected judgments
+        // (stored below only when the judgment is reflected in normal input).
+        let bounds: Vec<Bound> = judged
+            .segments
+            .iter()
+            .map(|s| bound(self.flushed + s.start, self.flushed + s.end, &s.reading))
+            .collect();
+        let survival = carry_survival(&self.survival, &bounds);
+        // Input segments to the right of each segment (`hold` and the marginal
+        // judgment's depth count them the same way).
+        let n = judged.segments.len();
+        let right_done =
+            if self.cfg.stable_k.get() == 1 { right_counts(n, Counting::Eng) } else { stable_counts(&survival, self.cfg.stable_k) };
+        let reasons = match self.cfg.rule.judgment {
+            Judgment::Margin => hold_reasons(&judged, &self.cfg.rule, &reselected, &none),
+            Judgment::Marginal => marginal_hold_reasons(&judged, &self.cfg.rule, &reselected, &none, &right_done),
+        };
+        let met: Vec<bool> = reasons.iter().map(|r| r.is_empty()).collect();
         let segs: Vec<Seg> = judged
             .segments
             .iter()
@@ -1113,29 +1132,20 @@ impl InputMachine {
             self.enforce_limit();
             return true;
         }
-        // Survival of each segment's boundaries over reflected judgments.
-        let bounds: Vec<Bound> = judged
-            .segments
-            .iter()
-            .map(|s| bound(self.flushed + s.start, self.flushed + s.end, &s.reading))
-            .collect();
-        let survival = carry_survival(&self.survival, &bounds);
         self.survival = bounds.into_iter().zip(survival.iter().copied()).collect();
         self.segs = segs;
         self.judged = Some(self.generation);
         self.respell(false);
         // With a period in the reading, everything up to it is already decided and flushes
         // on the next keystroke, so the rule flushes nothing now.
-        let n = self.segs.len();
         let k = if self.period_end().is_some() {
             0
         } else {
-            let right_done = if self.cfg.stable_k.get() == 1 {
-                right_counts(n, Counting::Eng)
-            } else {
-                stable_counts(&survival, self.cfg.stable_k)
-            };
-            flush_count(&met, &right_done, self.cfg.rule.hold)
+            match self.cfg.rule.judgment {
+                Judgment::Margin => flush_count(&met, &right_done, self.cfg.rule.hold),
+                // The leading met run, with no `hold`; never the last segment.
+                Judgment::Marginal => met.iter().take_while(|&&m| m).count().min(n.saturating_sub(1)),
+            }
         };
         // Punctuation at the head of the reading has no preceding segment
         // in the preedit and flushes without waiting for the next segment.

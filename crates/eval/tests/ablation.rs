@@ -87,6 +87,7 @@ impl Judge for TripJudge {
                     unknown: c == 'て',
                     candidates: vec![SpanCandidate { start, end, surface: c.to_string() }],
                     unconstrained_differs: None,
+                    marginal: 0.0,
                 }
             })
             .collect();

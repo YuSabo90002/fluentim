@@ -17,7 +17,7 @@ fn seg(start: usize, end: usize, surface: &str) -> MitsumeSegment {
 }
 
 fn edge(start: usize, end: usize, surface: &str, attn: f32) -> DagEdge {
-    DagEdge { start, end, surface: surface.to_string(), marginal: 0.5, attn_marginal: attn }
+    DagEdge { start, end, surface: surface.to_string(), marginal: 0.5, attn_marginal: attn, fused_marginal: None }
 }
 
 /// Answers every conversion with `c` (the reading is ignored).

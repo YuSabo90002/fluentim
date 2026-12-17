@@ -67,8 +67,8 @@ fn punct_prefix(s: &str) -> usize {
 /// 3. Consecutive punctuation all attaches to the preceding segment.
 /// 4. A run with no preceding segment becomes `lead`.
 /// 5. The receiving segment keeps its `margin`, `agree`, `homophone_gap`, `unknown`,
-///    `candidates` and `unconstrained_differs`; those of a merged punctuation-only
-///    segment are dropped.
+///    `candidates`, `unconstrained_differs` and `marginal`; those of a merged
+///    punctuation-only segment are dropped.
 /// 6. A segment whose surface does not start with its reading's run, and characters
 ///    outside [`PUNCT`], are not moved.
 pub fn attach_punct(segments: &[SegmentView]) -> Attached {

@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::judge::Response;
+use crate::judge::{Response, SegmentView};
 
 /// Period-class characters.
 pub const PERIODS: &[char] = &['。', '．', '？', '！', '?', '!'];
@@ -36,6 +36,31 @@ impl Default for Conditions {
     }
 }
 
+/// Which cut-off judgment decides the implicit flush.
+///
+/// [`Judgment::Margin`]: a segment meets the threshold condition when its
+/// `margin` reaches `threshold_nats`, and the leading met run flushes while
+/// each segment has `hold` input segments to its right ([`hold_reasons`],
+/// [`flush_count`]). [`Judgment::Marginal`]: a segment meets the threshold
+/// condition when its per-segment statistic `marginal` reaches the threshold
+/// of its right-context depth, `rho[min(d, 3)]`, and the leading met run
+/// flushes with no `hold` requirement; the last segment of the response never
+/// meets it ([`marginal_hold_reasons`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Judgment {
+    Margin,
+    Marginal,
+}
+
+/// The number of right-context depth buckets of [`RuleConfig::rho`]: depths
+/// 0, 1, 2 and 3 or more.
+pub const RHO_BUCKETS: usize = 4;
+
+/// The [`RuleConfig::rho`] index of right-context depth `d`: `min(d, 3)`.
+pub fn depth_bucket(d: usize) -> usize {
+    d.min(RHO_BUCKETS - 1)
+}
+
 /// Rule parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RuleConfig {
@@ -48,12 +73,32 @@ pub struct RuleConfig {
     /// Right context used by the homophone condition.
     pub right_context: usize,
     pub conditions: Conditions,
+    /// The cut-off judgment ([`Judgment`]).
+    pub judgment: Judgment,
+    /// Under [`Judgment::Marginal`], the raw-statistic threshold of each
+    /// right-context depth bucket 0, 1, 2 and 3 or more, indexed by
+    /// [`depth_bucket`]; a value above 1.0 means "never at that depth".
+    /// Unused under [`Judgment::Margin`].
+    pub rho: [f64; 4],
+    /// Under [`Judgment::Marginal`], also require `margin >= threshold_nats`.
+    pub marginal_with_gap: bool,
 }
 
 impl Default for RuleConfig {
-    /// Threshold 3.0, strong 1.39, hold 3, right context 3, all conditions on.
+    /// Threshold 3.0, strong 1.39, hold 3, right context 3, all conditions on,
+    /// the margin judgment, rho 1.0 at every depth, no gap under the marginal
+    /// judgment.
     fn default() -> Self {
-        RuleConfig { threshold_nats: 3.0, strong_nats: 1.39, hold: 3, right_context: 3, conditions: Conditions::default() }
+        RuleConfig {
+            threshold_nats: 3.0,
+            strong_nats: 1.39,
+            hold: 3,
+            right_context: 3,
+            conditions: Conditions::default(),
+            judgment: Judgment::Margin,
+            rho: [1.0; 4],
+            marginal_with_gap: false,
+        }
     }
 }
 
@@ -81,6 +126,51 @@ pub fn hold_reasons(
     reselected: &BTreeSet<String>,
     instant: &BTreeSet<String>,
 ) -> Vec<Vec<HoldReason>> {
+    reasons_by(resp, cfg, reselected, instant, |_, v, instant| instant || v.margin >= cfg.threshold_nats)
+}
+
+/// [`hold_reasons`] under [`Judgment::Marginal`], whatever `cfg.judgment`
+/// says: segment `i` meets the threshold condition when its reading is
+/// `instant`, or when `marginal >= cfg.rho[depth_bucket(depth[i])]` (and,
+/// with `cfg.marginal_with_gap`, also `margin >= cfg.threshold_nats`). The
+/// last segment of `resp` never meets it, and neither does a segment without
+/// a `depth` entry. A NaN `marginal` never reaches a threshold. Every other
+/// condition (homophones, reselected, disagreement, unknown word, length
+/// bound) is exactly as in [`hold_reasons`].
+///
+/// `depth[i]` is the caller's right-context count of segment `i`
+/// ([`right_counts`] with [`Counting::Eng`], or [`crate::stable_counts`]).
+pub fn marginal_hold_reasons(
+    resp: &Response,
+    cfg: &RuleConfig,
+    reselected: &BTreeSet<String>,
+    instant: &BTreeSet<String>,
+    depth: &[usize],
+) -> Vec<Vec<HoldReason>> {
+    let n = resp.segments.len();
+    reasons_by(resp, cfg, reselected, instant, |i, v, instant| {
+        if i + 1 >= n {
+            return false;
+        }
+        if instant {
+            return true;
+        }
+        let Some(&d) = depth.get(i) else {
+            return false;
+        };
+        v.marginal >= cfg.rho[depth_bucket(d)] && (!cfg.marginal_with_gap || v.margin >= cfg.threshold_nats)
+    })
+}
+
+/// The hold reasons of each segment of `resp`, with `met(i, segment,
+/// instant)` deciding the threshold condition.
+fn reasons_by(
+    resp: &Response,
+    cfg: &RuleConfig,
+    reselected: &BTreeSet<String>,
+    instant: &BTreeSet<String>,
+    met: impl Fn(usize, &SegmentView, bool) -> bool,
+) -> Vec<Vec<HoldReason>> {
     if resp.length_bound {
         return resp.segments.iter().map(|_| vec![HoldReason::LengthBound]).collect();
     }
@@ -92,7 +182,7 @@ pub fn hold_reasons(
         .map(|(i, v)| {
             let instant = instant.contains(&v.reading);
             let mut reasons = Vec::new();
-            if !instant && !(v.margin >= cfg.threshold_nats) {
+            if !met(i, v, instant) {
                 reasons.push(HoldReason::Threshold);
             }
             let right_available = cfg.right_context.min(n - 1 - i);

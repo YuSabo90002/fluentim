@@ -35,6 +35,13 @@ pub struct Mock {
     pub spell_margin: Option<f64>,
     /// `Response.length_bound` of every judgment (as if the scorer refused the prompt).
     pub length_bound: bool,
+    /// `SegmentView.marginal` by segment reading (the marginal judgment's statistic);
+    /// a reading not listed gets `fallback_marginal`.
+    pub marginals: Vec<(String, f64)>,
+    pub fallback_marginal: f64,
+    /// Marginal statistic of a segment cut at a spelling's range (`None`: as other
+    /// segments).
+    pub spell_marginal: Option<f64>,
 }
 
 impl Mock {
@@ -50,12 +57,21 @@ impl Mock {
             spell_first: Vec::new(),
             spell_margin: None,
             length_bound: false,
+            marginals: Vec::new(),
+            fallback_marginal: 0.0,
+            spell_marginal: None,
         }
     }
 
     /// Adds other candidates (reading, surface) to the segments they overlap.
     pub fn with_alts(mut self, alts: &[(&str, &str)]) -> Mock {
         self.alts.extend(alts.iter().map(|&(r, s)| (r.to_string(), s.to_string())));
+        self
+    }
+
+    /// Sets the marginal statistic of the segments with these readings.
+    pub fn with_marginals(mut self, marginals: &[(&str, f64)]) -> Mock {
+        self.marginals.extend(marginals.iter().map(|&(r, m)| (r.to_string(), m)));
         self
     }
 
@@ -138,6 +154,9 @@ impl Mock {
                     if let Some(m) = self.spell_margin {
                         v.margin = m;
                     }
+                    if let Some(m) = self.spell_marginal {
+                        v.marginal = m;
+                    }
                     if self.spell_first.contains(&sp.surface) {
                         let kana = SpanCandidate { start: v.start, end: v.end, surface: v.surface.clone() };
                         v.candidates.retain(|x| *x != c && *x != kana);
@@ -177,6 +196,12 @@ impl Mock {
             agree: true,
             homophone_gap: 10.0,
             unknown: false,
+            marginal: self
+                .marginals
+                .iter()
+                .filter(|(r, _)| *r == reading[start..end])
+                .last()
+                .map_or(self.fallback_marginal, |m| m.1),
             candidates,
             unconstrained_differs: None,
         }

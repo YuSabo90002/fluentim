@@ -102,6 +102,19 @@ fn main() -> ExitCode {
             Err(e) => error(e),
         };
     }
+    if opts.calibrate {
+        // The parameter file on stdout; exit 0, or 1 on an error.
+        return match fluentim_eval::calibrate::run(&opts) {
+            Ok(text) => {
+                if write_out(&text).is_err() {
+                    eprintln!("fluentim-eval: error: cannot write the calibration");
+                    return ExitCode::from(1);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => error(e),
+        };
+    }
     if opts.sweep.is_some() {
         // Exit 0 with a chosen point, 1 with `chosen: none` or an error.
         return match fluentim_eval::run_sweep(&opts) {

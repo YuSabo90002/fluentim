@@ -8,7 +8,7 @@ pub const DEFAULT_SEED: u64 = 20261211;
 pub const DEFAULT_THREADS: usize = 8;
 pub const DEFAULT_LATENCY_PASSES: usize = 3;
 
-pub const USAGE: &str = "usage: fluentim-eval [--engine mitsume] [--adapter ime] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--mitsume-assets <dir>] [--curves] [--slices] [--ablation] [--compare <file>] | fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report> | fluentim-eval --default-check <previous default report> --baseline <recorded baseline> --report <mitsume report>";
+pub const USAGE: &str = "usage: fluentim-eval [--engine mitsume] [--adapter ime] [--subset full|reduced|smoke] [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--latency-passes <n>] [--threshold-nats <x>] [--strong-nats <y>] [--judgment margin|marginal] [--rho <r0>,<r1>,<r2>,<r3>] [--hold <h>] [--typing-split test|dev] [--data <dir>] [--mitsume-assets <dir>] [--curves] [--calibration <params file>] [--slices] [--ablation] [--compare <file>] | fluentim-eval --calibrate [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--threshold-nats <x>] [--strong-nats <y>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>] | fluentim-eval --engine mitsume [--adapter ime] --subset full --typing-split dev --sweep --reference <dev report> [--seed <u64>] [--threads <n>] [--quality-threads <n>] [--hold <h>] [--data <dir>] [--mitsume-assets <dir>] | fluentim-eval --against <quality baseline> --latency-against <latency baseline> --report <report> | fluentim-eval --versus <zenz report> --report <mitsume report> | fluentim-eval --composer-check <previous report> --latency-old <old composer report> --report <own composer report> | fluentim-eval --default-check <previous default report> --baseline <recorded baseline> --report <mitsume report>";
 
 /// The converter a run evaluates (`--engine`). With no `--engine` a run is
 /// `--engine mitsume --adapter ime` (the IME's default converter since M008
@@ -60,7 +60,23 @@ pub const RECORDED_QUALITY_THREADS: usize = 1;
 pub const IME_ONLY: [&str; 1] = ["--strong-nats"];
 
 /// The flags that take no value.
-pub const FLAGS: [&str; 4] = ["--curves", "--slices", "--ablation", "--sweep"];
+pub const FLAGS: [&str; 5] = ["--curves", "--slices", "--ablation", "--sweep", "--calibrate"];
+
+/// The options `--calibrate` refuses (usage errors), besides a non-zero
+/// `--latency-passes`: the calibration always replays the UD GSD train
+/// sample and the dev split with the margin judgment as its reference.
+pub const CALIBRATE_REFUSES: [&str; 10] = [
+    "--typing-split",
+    "--curves",
+    "--calibration",
+    "--compare",
+    "--sweep",
+    "--reference",
+    "--slices",
+    "--ablation",
+    "--judgment",
+    "--rho",
+];
 
 /// The UD GSD split the typing replay types (`--typing-split`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +127,44 @@ pub fn ime_hold() -> usize {
     fluentim_fcitx5::Settings::default().input.rule.hold
 }
 
+/// The cut-off judgment a report without `--judgment` in its `args:` was
+/// replayed with (every report made before M010): `--compare` reruns such a
+/// report with the margin judgment, whatever the current default.
+pub const RECORDED_JUDGMENT: fluentim_rule::Judgment = fluentim_rule::Judgment::Margin;
+
+/// The IME's default cut-off judgment and marginal-judgment thresholds
+/// (`judgment`, `rho`).
+pub fn ime_judgment() -> (fluentim_rule::Judgment, [f64; 4]) {
+    let r = fluentim_fcitx5::Settings::default().input.rule;
+    (r.judgment, r.rho)
+}
+
+/// `--judgment`'s value: `margin` or `marginal`.
+pub fn judgment_label(j: fluentim_rule::Judgment) -> &'static str {
+    match j {
+        fluentim_rule::Judgment::Margin => "margin",
+        fluentim_rule::Judgment::Marginal => "marginal",
+    }
+}
+
+/// `--rho <r0>,<r1>,<r2>,<r3>`: exactly four finite values of at least 0.
+fn rho(v: &str) -> Result<[f64; 4], UsageError> {
+    let bad = || UsageError(format!("--rho: expected four finite numbers of at least 0 separated by commas, got {v}"));
+    let parts: Vec<&str> = v.split(',').collect();
+    if parts.len() != 4 {
+        return Err(bad());
+    }
+    let mut out = [0.0; 4];
+    for (o, p) in out.iter_mut().zip(parts) {
+        let x: f64 = p.trim().parse().map_err(|_| bad())?;
+        if !x.is_finite() || x < 0.0 {
+            return Err(bad());
+        }
+        *o = x;
+    }
+    Ok(out)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
     /// The converter evaluated (`--engine`).
@@ -125,6 +179,12 @@ pub struct Options {
     /// The replay's and latency passes' `hold` (`--hold`), 1..=4
     /// ([`fluentim_rule::check_hold`]).
     pub hold: usize,
+    /// The replay's and latency passes' cut-off judgment (`--judgment`);
+    /// always the margin judgment with the M006 adapter.
+    pub judgment: fluentim_rule::Judgment,
+    /// The marginal judgment's thresholds by right-context depth 0, 1, 2, ≥3
+    /// (`--rho`, only with the marginal judgment).
+    pub rho: [f64; 4],
     /// The UD GSD split of the typing replay (`--typing-split`); `Dev` only
     /// with the full subset.
     pub typing_split: TypingSplit,
@@ -140,6 +200,14 @@ pub struct Options {
     pub compare: Option<PathBuf>,
     /// `--curves`: print the `== curves ==` section ([`crate::cutoff`]).
     pub curves: bool,
+    /// `--calibration <params file>`: with `--curves` and `--adapter ime`,
+    /// the calibration parameter file whose fit and `chosen:` line the IME
+    /// curves use ([`crate::calibrate::read_params`]). As given on the
+    /// command line (part of `args:`).
+    pub calibration: Option<PathBuf>,
+    /// `--calibrate`: print the calibration parameter file instead of a
+    /// report ([`crate::calibrate`]).
+    pub calibrate: bool,
     /// The Mitsume judge (`--adapter`, Mitsume only).
     pub adapter: Adapter,
     /// `--slices`: print the `== slices ==` section ([`crate::slices`]).
@@ -210,6 +278,8 @@ impl Default for Options {
             threshold_nats: ime_thresholds().0,
             strong_nats: ime_thresholds().1,
             hold: ime_hold(),
+            judgment: ime_judgment().0,
+            rho: ime_judgment().1,
             typing_split: TypingSplit::Test,
             subset: Subset::Full,
             seed: DEFAULT_SEED,
@@ -219,6 +289,8 @@ impl Default for Options {
             data: None,
             compare: None,
             curves: false,
+            calibration: None,
+            calibrate: false,
             adapter: Adapter::Ime,
             slices: false,
             ablation: false,
@@ -284,6 +356,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
                 "--curves" => o.curves = true,
                 "--slices" => o.slices = true,
                 "--ablation" => o.ablation = true,
+                "--calibrate" => o.calibrate = true,
                 _ => sweep = true,
             }
             seen.push(arg);
@@ -299,6 +372,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--threshold-nats",
             "--strong-nats",
             "--hold",
+            "--judgment",
+            "--rho",
             "--typing-split",
             "--subset",
             "--seed",
@@ -317,6 +392,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--baseline",
             "--adapter",
             "--reference",
+            "--calibration",
         ];
         if FLAGS.contains(&name.as_str()) {
             return Err(UsageError(format!("{name} takes no value")));
@@ -352,6 +428,14 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
                 o.hold = fluentim_rule::check_hold(h)
                     .map_err(|_| UsageError(format!("--hold: expected 1 to {}, got {value}", fluentim_rule::HOLD_MAX)))?;
             }
+            "--judgment" => {
+                o.judgment = match value.as_str() {
+                    "margin" => fluentim_rule::Judgment::Margin,
+                    "marginal" => fluentim_rule::Judgment::Marginal,
+                    _ => return Err(UsageError(format!("--judgment: expected margin or marginal, got {value}"))),
+                }
+            }
+            "--rho" => o.rho = rho(&value)?,
             "--typing-split" => {
                 o.typing_split = match value.as_str() {
                     "test" => TypingSplit::Test,
@@ -380,6 +464,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
             "--latency-passes" => o.latency_passes = number(&name, &value)?,
             "--data" => o.data = Some(PathBuf::from(value)),
             "--compare" => o.compare = Some(PathBuf::from(value)),
+            "--calibration" => o.calibration = Some(PathBuf::from(value)),
             "--against" => quality = Some(PathBuf::from(value)),
             "--latency-against" => latency = Some(PathBuf::from(value)),
             "--report" => report = Some(PathBuf::from(value)),
@@ -443,6 +528,17 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
     {
         return Err(UsageError(format!("{other} cannot be used with --engine mitsume without --adapter ime")));
     }
+    if o.adapter == Adapter::M006 {
+        if seen.iter().any(|n| n == "--judgment") && o.judgment == fluentim_rule::Judgment::Marginal {
+            return Err(UsageError(
+                "--judgment marginal cannot be used with --engine mitsume without --adapter ime".to_string(),
+            ));
+        }
+        o.judgment = fluentim_rule::Judgment::Margin;
+    }
+    if seen.iter().any(|n| n == "--rho") && o.judgment != fluentim_rule::Judgment::Marginal {
+        return Err(UsageError("--rho needs --judgment marginal".to_string()));
+    }
     let (threshold, strong) = default_thresholds(o.engine, o.adapter);
     if !seen.iter().any(|n| n == "--threshold-nats") {
         o.threshold_nats = threshold;
@@ -450,10 +546,36 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
     if !seen.iter().any(|n| n == "--strong-nats") {
         o.strong_nats = strong;
     }
-    if o.engine == EngineChoice::Mitsume && o.adapter == Adapter::Ime {
-        if o.curves {
-            return Err(UsageError("--curves cannot be used with --adapter ime".to_string()));
+    if o.calibrate {
+        if o.adapter != Adapter::Ime {
+            return Err(UsageError("--calibrate cannot be used with --engine mitsume without --adapter ime".to_string()));
         }
+        if let Some(other) = seen.iter().find(|n| CALIBRATE_REFUSES.contains(&n.as_str())) {
+            return Err(UsageError(format!("{other} cannot be used with --calibrate")));
+        }
+        if sweep {
+            return Err(UsageError("--sweep cannot be used with --calibrate".to_string()));
+        }
+        if seen.iter().any(|n| n == "--latency-passes") && o.latency_passes != 0 {
+            return Err(UsageError("--calibrate times nothing: --latency-passes must be 0".to_string()));
+        }
+        if o.subset != Subset::Full {
+            return Err(UsageError("--calibrate needs --subset full".to_string()));
+        }
+        o.latency_passes = 0;
+        o.judgment = fluentim_rule::Judgment::Margin;
+        o.rho = fluentim_rule::RuleConfig::default().rho;
+        return Ok(Command::Run(o));
+    }
+    if o.calibration.is_some() && !o.curves {
+        return Err(UsageError("--calibration needs --curves".to_string()));
+    }
+    if o.engine == EngineChoice::Mitsume && o.adapter == Adapter::Ime {
+        if o.curves && o.calibration.is_none() {
+            return Err(UsageError("--curves with --adapter ime needs --calibration <params file>".to_string()));
+        }
+    } else if o.calibration.is_some() {
+        return Err(UsageError("--calibration cannot be used with --engine mitsume without --adapter ime".to_string()));
     }
     match (sweep, reference) {
         (true, Some(r)) => {
@@ -463,7 +585,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, UsageEr
                         .to_string(),
                 ));
             }
-            for other in ["--compare", "--curves", "--slices", "--ablation"] {
+            for other in ["--compare", "--curves", "--calibration", "--slices", "--ablation"] {
                 if seen.iter().any(|n| n == other) {
                     return Err(UsageError(format!("{other} cannot be used with --sweep")));
                 }
@@ -497,8 +619,14 @@ impl Options {
     /// --seed <n> --threads <t> --latency-passes <l> --threshold-nats <x>
     /// --strong-nats <y>`, then the same optional options as above.
     ///
-    /// Either adapter: ` --curves` comes after them when `--curves` is on,
-    /// then ` --slices` and ` --ablation` when on. A `--sweep` command is
+    /// With the marginal judgment, ` --judgment marginal --rho
+    /// <r0>,<r1>,<r2>,<r3>` (each `{:?}`) comes after `--strong-nats` and
+    /// `--quality-threads` and before `--hold` and `--typing-split`; the
+    /// margin judgment adds nothing ([`RECORDED_JUDGMENT`]).
+    ///
+    /// Either adapter: ` --curves` comes after them when `--curves` is on
+    /// (with `--adapter ime` followed by ` --calibration <file>`, the file as
+    /// given), then ` --slices` and ` --ablation` when on. A `--sweep` command is
     /// [`Options::sweep_command`], not an `args:` line.
     pub fn canonical_args(&self) -> String {
         let adapter = if self.adapter == Adapter::Ime { " --adapter ime" } else { "" };
@@ -517,16 +645,23 @@ impl Options {
         if self.quality_threads != RECORDED_QUALITY_THREADS {
             args.push_str(&format!(" --quality-threads {}", self.quality_threads));
         }
+        if self.judgment == fluentim_rule::Judgment::Marginal {
+            let [r0, r1, r2, r3] = self.rho;
+            args.push_str(&format!(" --judgment marginal --rho {r0:?},{r1:?},{r2:?},{r3:?}"));
+        }
         self.push_hold_and_split(&mut args);
         self.push_curves(&mut args);
         args
     }
 
-    /// Appends ` --curves`, ` --slices` and ` --ablation` when on, in that
-    /// order.
+    /// Appends ` --curves` (and ` --calibration <file>`), ` --slices` and
+    /// ` --ablation` when on, in that order.
     fn push_curves(&self, args: &mut String) {
         if self.curves {
             args.push_str(" --curves");
+            if let Some(c) = &self.calibration {
+                args.push_str(&format!(" --calibration {}", c.display()));
+            }
         }
         if self.slices {
             args.push_str(" --slices");
@@ -544,6 +679,14 @@ impl Options {
         Some(format!("{} --sweep --reference {}", self.canonical_args(), r.display()))
     }
 
+    /// The arguments of a `--calibrate` run in canonical order:
+    /// [`Options::canonical_args`] (the margin judgment, `--latency-passes
+    /// 0`) followed by ` --calibrate`. `fluentim-eval <this>` reprints the
+    /// parameter file byte for byte.
+    pub fn calibrate_command(&self) -> Option<String> {
+        self.calibrate.then(|| format!("{} --calibrate", self.canonical_args()))
+    }
+
     /// Appends ` --hold <h>` when `hold` is not 3, then ` --typing-split dev`
     /// for the dev split.
     fn push_hold_and_split(&self, args: &mut String) {
@@ -555,13 +698,15 @@ impl Options {
         }
     }
 
-    /// The IME's input settings with this run's judgment thresholds and
-    /// `hold`.
+    /// The IME's input settings with this run's judgment thresholds,
+    /// `hold`, cut-off judgment and `rho`.
     pub fn input_config(&self) -> fluentim_input::InputConfig {
         let mut cfg = fluentim_fcitx5::Settings::default().input;
         cfg.rule.threshold_nats = self.threshold_nats;
         cfg.rule.strong_nats = self.strong_nats;
         cfg.rule.hold = self.hold;
+        cfg.rule.judgment = self.judgment;
+        cfg.rule.rho = self.rho;
         cfg
     }
 }

@@ -327,6 +327,7 @@ comma = attach    # 「、」「，」の扱い（period にすると句点と�
 
 | key | 値の範囲 | 既定値 | 意味 |
 |-----|----------|--------|------|
+| `judgment` | `margin`・`marginal` | `margin`（[M010 の記録](m010-marginal.md)） | 切り時の判定。`margin` は文節の確信度（1 番目と 2 番目の差、nats）が `threshold_nats` 以上で、右に `hold` 個の文節がそろえば流す。`marginal` は文節ごとの周辺確率を、右の文脈の深さ（0・1・2・3 以上）ごとに較正した閾値（`eval/calibration/m010-marginal-params.txt` の `chosen:` の rho）と比べて流し、決まった `hold` は使わない。`marginal` のときも `threshold_nats` と `hold` は書いてよく、使わず、ログにも出さない |
 | `threshold_nats` | 有限で 0 以上の数 | `1.0`（Mitsume の dev の格子探索が選んだ値） | 文節の確信度の閾値（nats） |
 | `strong_nats` | 有限で 0 以上の数 | `3.0`（同じ格子探索が選んだ値） | 同音異義語の差がこれ以下なら強い同音異義語として保留する（nats） |
 | `hold` | 1〜4 の整数 | `3`（測定で決めた値） | 文節を流すのに右に要る入力の文節の数 |
@@ -348,7 +349,7 @@ comma = attach    # 「、」「，」の扱い（period にすると句点と�
 - 読み直すたびに、fcitx5 のログ（`fcitx5 -rd` の端末）に、効いている値の 1 行が出ます。打った文字はログに出ません。
 
 ```text
-fluentim: config: threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
+fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
 ```
 
 ### 書き間違えたとき
