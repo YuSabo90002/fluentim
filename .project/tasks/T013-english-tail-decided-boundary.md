@@ -3,9 +3,9 @@ id: T013
 title: 入力側の english_tail が、打っている途中の綴りのために判定が入れた決定の区切りを英単語の探し始めに使わないようにし、kyouhatest + Space が左の日本語のあと test を流すことを Mitsume に依らないテストで確かめる
 wave: 4
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T013
+base: efdbc2976ad99aef5b20e3028244240d04dbf9f6
 worktree: null
 task_branch: null
 files:
@@ -52,3 +52,30 @@ Heavy: yes
 ## Log
 
 - 2026-12-17 — created by planner (build repair after INTENT C11/C12: composer fix before the default flip; appended as T013 so T011/T012 and the non-wave PLAN.md sections keep their ids and bytes).
+- 2026-12-17 — build_T013: implementation. `crates/input/src/lib.rs`: `Seg` gains `spelled_cut` (decided, and first decided by a judgment whose ticket had an English spelling starting at its end; a decided segment with the same range and surface carries the flag from the previous judgment, and edit mode keeps it with `decided`); `english_tail`'s decided-boundary re-scan skips ends with `spelled_cut` (comment and module docs updated). So a boundary decided before the spelling existed still starts a word (C5 `kyouhais` → `今日はis `, `kyouhatest` → `今日はtest `), while one the judge decided for the spelling being typed does not. `english_word`, `SHORT_KANA`, the judge, thresholds and the addon untouched; `support/mod.rs` unchanged (two Mock instances express the situation). New `crates/input/tests/english_decided_boundary.rs`: Mock with nothing decided for `kyouhate`, then Mock `きょう`→橋 SURE + `はてs` spelling segment (`spell_first` `hates`) for `st` → preedit `橋hatest` (`橋〔hates〕t`), Space → asserts `橋はtest `. Pre-fix run (lib.rs at base, new test only): FAILED, `left: "橋hatest "` vs `right: "橋はtest "` (the bug reproduced); post-fix: passes. `nix develop -c cargo test --locked -p fluentim-input`: all test binaries ok (english_space.rs unchanged, passing).
+- 2026-12-17 — build_T013: NEEDS-ORCHESTRATOR: intent-to-add crates/input/tests/english_decided_boundary.rs (new file; Verify's `test -f`, nix build and dispatch_driver verify need it known to Git). Verify not yet run.
+- 2026-12-17 — orchestrator: Orchestrator answer: ran `git add -N crates/input/tests/english_decided_boundary.rs` (new declared file, intent-to-add so the Nix flake sees it; same as earlier tasks).
+- 2026-12-17 — build_T013: Verify via `dispatch_driver.py verify --task-id T013`: status pass, exit 0 (not evidence; landing reruns). Covered: english_decided_boundary + english_space tests, full `cargo test -p fluentim-input`, `nix build .#fluentim`, D-Bus harness "ALL PASSED", both `--compare` (own-x86_64-xsmall-reduced, mitsume-v1-nano-x86_64-reduced) identical, dev sweep reproduces `eval/baseline/m008-mitsume-dev-sweep.txt` (cmp). A first attempt was killed by the coder's own 10-minute background limit before output (tool limit, not a Verify result); rerun as above.
+- 2026-12-17 — orchestrator Verify (sidecar gsd-path-verify/task-t013-verify): pass, exit 0; output tail:
+  ```
+  fluentim-eval: curves line 266/284
+  fluentim-eval: curves line 267/284
+  fluentim-eval: curves line 268/284
+  fluentim-eval: curves line 269/284
+  fluentim-eval: curves line 270/284
+  fluentim-eval: curves line 271/284
+  fluentim-eval: curves line 272/284
+  fluentim-eval: curves line 273/284
+  fluentim-eval: curves line 274/284
+  fluentim-eval: curves line 275/284
+  fluentim-eval: curves line 276/284
+  fluentim-eval: curves line 277/284
+  fluentim-eval: curves line 278/284
+  fluentim-eval: curves line 279/284
+  fluentim-eval: curves line 280/284
+  fluentim-eval: curves line 281/284
+  fluentim-eval: curves line 282/284
+  fluentim-eval: curves line 283/284
+  fluentim-eval: curves line 284/284
+  fluentim-eval: sweep: 37965 inference calls, 2920007 reused
+  ```

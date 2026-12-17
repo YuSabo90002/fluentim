@@ -147,7 +147,8 @@
 //!
 //! A letter run is the keystrokes (ASCII letters, with digits and `-` between them)
 //! that run to the end from the start of the preedit, a Space, a punctuation key or the
-//! end of a decided segment. Its last English word ([`english_word`]) is one segment;
+//! end of a decided segment (not one the judgment decided for the English spelling
+//! right after it, INTENT C11). Its last English word ([`english_word`]) is one segment;
 //! the romaji-readable part before it stays Japanese. Classes come from the lowercase
 //! spelling only ([`classify`]); the case of the keystrokes only restores the text.
 //!
@@ -376,6 +377,11 @@ struct Seg {
     /// Met the decision conditions in its judgment (period forcing is applied on top,
     /// from the current reading).
     decided: bool,
+    /// Decided for the English spelling being typed: it was first decided by a judgment
+    /// whose ticket had an English segment starting at `end` (the judge cut the reading
+    /// there for the spelling). Its end does not start a letter run
+    /// ([`InputMachine::english_tail`], INTENT C11).
+    spelled_cut: bool,
     /// Candidates starting at `start`, as (end, surface), in the engine's order.
     cands: Vec<(usize, String)>,
 }
@@ -1050,6 +1056,13 @@ impl InputMachine {
                 reading: self.reading[s.start..s.end].to_string(),
                 surface: s.surface.clone(),
                 decided,
+                // A segment decided before keeps what its first decision was cut for.
+                spelled_cut: decided
+                    && self
+                        .segs
+                        .iter()
+                        .find(|o| o.decided && o.start == s.start && o.end == s.end && o.surface == s.surface)
+                        .map_or_else(|| ticket.spellings.iter().any(|sp| sp.start == s.end), |o| o.spelled_cut),
                 cands: s
                     .candidates
                     .iter()
@@ -1090,6 +1103,7 @@ impl InputMachine {
                         self.segs.iter().find(|o| o.start == s.start && o.end == s.end && o.surface == s.surface)
                     {
                         s.decided = o.decided;
+                        s.spelled_cut = o.spelled_cut;
                     }
                     s
                 })
@@ -1958,8 +1972,8 @@ impl InputMachine {
     /// The last English segment of the letter run that ends at the keystroke position
     /// `ke`, as (keystroke start, reading start, class). The run starts
     /// at the start of the keystrokes, after a Space or a punctuation key (any key that
-    /// is not a letter, a digit or `-`) or at the end of a segment decided by a judgment,
-    /// and begins
+    /// is not a letter, a digit or `-`) or at the end of a segment decided by a judgment
+    /// (not one decided for the English spelling after it, `Seg::spelled_cut`), and begins
     /// with a letter. The class comes from the lowercase spelling only.
     fn english_tail(&self, ke: usize) -> Option<(usize, usize, WordClass)> {
         let keys = self.keys.get(..ke)?;
@@ -1969,8 +1983,9 @@ impl InputMachine {
             .take_while(|&(_, c)| c.is_ascii_alphanumeric() || c == '-')
             .last()
             .map(|(i, _)| i)?;
-        // Segments decided by a reflected judgment (not those forced by a period).
-        let ends: Vec<usize> = self.segs.iter().filter(|s| s.decided).map(|s| s.end).collect();
+        // Segments decided by a reflected judgment (not those forced by a period), except
+        // a boundary the judgment put there for the spelling being typed (INTENT C11).
+        let ends: Vec<usize> = self.segs.iter().filter(|s| s.decided && !s.spelled_cut).map(|s| s.end).collect();
         if !ends.is_empty()
             && let Some(p) = (start + 1..ke).rev().find(|&p| self.clean_cut(p).is_some_and(|r| ends.contains(&r)))
         {
