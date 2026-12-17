@@ -232,7 +232,7 @@ reselected = true, disagreement = true, unknown_word = true, punct = attach, com
 /// The input log keys of the default summary, after [`DEFAULT_SUMMARY`].
 fn default_log_summary() -> String {
     format!(
-        "log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}",
+        "log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}",
         DEFAULT_LOG_EXCLUDE.join(",")
     )
 }
@@ -358,7 +358,7 @@ fn m008_log_keys_follow_stable_k_in_order() {
 #[test]
 fn m008_log_defaults() {
     let d = Settings::default().log;
-    assert_eq!(d, LogSettings { log: true, xim: false, unknown_apps: false, english: false, exclude: vec![] });
+    assert_eq!(d, LogSettings { log: false, xim: false, unknown_apps: false, english: false, exclude: vec![] });
     assert_eq!(parse_config("").0.log, d);
 }
 
@@ -382,7 +382,7 @@ fn m008_e7_flags_take_on_off_true_false() {
 fn m008_e7_invalid_flag_falls_back_with_one_warning() {
     for key in LOG_FLAGS {
         for value in ["yes", "ON", "1", "", "of"] {
-            let text = format!("hold = 2\n{key} = {}\n{key} = {value}\nstable_k = 3\n", if key == "log" { "off" } else { "on" });
+            let text = format!("hold = 2\n{key} = on\n{key} = {value}\nstable_k = 3\n");
             let (s, w) = parse_config(&text);
             assert_eq!(w.len(), 1, "{key} = {value}: {w:?}");
             assert!(w[0].contains("config.txt:3:") && w[0].contains(key), "{w:?}");

@@ -86,11 +86,12 @@ fn app() -> ContextInfo {
     ContextInfo { program: "org.example.editor".into(), frontend: "dbus".into(), capabilities: 0 }
 }
 
+/// The default settings with `log = on` (the default is off).
 fn on() -> LogSettings {
-    LogSettings::default()
+    LogSettings { log: true, ..LogSettings::default() }
 }
 
-/// A recorder that records (decided with the default settings, empty preedit).
+/// A recorder that records (decided with `log = on` and the other defaults, empty preedit).
 fn recording(ctx: u64, w: &mut Writer) -> Recorder {
     let mut r = Recorder::new(ctx);
     r.decide(&on(), &app(), false, w, T);

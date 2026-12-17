@@ -60,7 +60,8 @@ ignored with one log line naming it, nothing is loaded and typing goes on.
 Expected values changed by the converter switch and the checks removed with
 the sweet path are listed in the N5 section of docs/m008-mitsume.md.
 
-The input log scenes come last. The log
+The input log scenes come last; they write `log = on` first (the default is off,
+and the scenes before them check that nothing was recorded). The log
 directory is `$XDG_STATE_HOME/fluentim/log` with the temporary XDG_STATE_HOME set by
 run-dbus-harness.sh (never the author's). The scenes record with the harness's
 application, focus out with an empty preedit, keep nothing for password,
@@ -337,7 +338,7 @@ for line in log.splitlines():
 DEFAULT_LINE = ("fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, "
                 "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1")
 # The input log keys follow, the exclusion list last.
-LOG_DEFAULTS = ", log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
+LOG_DEFAULTS = ", log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
 config_seen = [l for l in log_lines() if l.startswith("fluentim: config")]
 check("no config.txt: one line of the defaults",
       len(config_seen) == 1 and config_seen[0].startswith(DEFAULT_LINE + LOG_DEFAULTS)
@@ -1144,8 +1145,12 @@ def flushed_text(recs):
     return "".join(r["surface"] or "" for r in recs if r["kind"] == "flush")
 
 
-# The defaults (Mitsume, the judge in use) for the log scenes.
-write_config("")
+# Every scene above typed with the defaults, where `log` is off: nothing was
+# recorded and the log directory was never made.
+check("log: the default (log = off) records nothing", (log_files(), os.path.isdir(LOGDIR)), ([], False))
+
+# The defaults (Mitsume, the judge in use) with the log turned on for the log scenes.
+write_config("log = on\n")
 
 # (L1) SC1, E3: typing, Enter, a reselected candidate and a BackSpace passed to
 # the application are recorded in a 0700 directory and a 0600 daily file; the
@@ -1257,7 +1262,7 @@ for name, program, caps in (
 unknown = unrecorded("empty application name", None, BASE_CAPS)
 
 # E10: log_unknown_apps = on records the unknown application (from its next key).
-write_config("log_unknown_apps = on\n")
+write_config("log = on\nlog_unknown_apps = on\n")
 mark = len(log_records())
 unknown.FocusIn()
 controller.SetCurrentIM("fluentim")
@@ -1271,7 +1276,7 @@ check("log: log_unknown_apps = on: the unknown application is recorded",
       any(r["kind"] == "flush" for r in recs) and any(r.get("cause") == "enter" for r in recs), True)
 unknown.FocusOut()
 unknown.DestroyIC()
-write_config("")
+write_config("log = on\n")
 ic.FocusIn()
 controller.SetCurrentIM("fluentim")
 pump(0.3)

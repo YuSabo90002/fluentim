@@ -46,7 +46,7 @@ comma = period    # 「、」「，」までを句点と同じに次の打鍵で
 
 | key | 値 | 既定値 | 意味 |
 |-----|----|--------|------|
-| `log` | `on`・`off`・`true`・`false` | `on` | 記録するか |
+| `log` | `on`・`off`・`true`・`false` | `off` | 記録するか。既定では記録しない |
 | `log_xim` | `on`・`off`・`true`・`false` | `off` | XIM でつながったアプリも記録する |
 | `log_unknown_apps` | `on`・`off`・`true`・`false` | `off` | アプリ名が分からない場面も記録する |
 | `log_english` | `on`・`off`・`true`・`false` | `off` | 英語の語の表記と打鍵も残す（off は文字数だけ） |
@@ -59,7 +59,7 @@ comma = period    # 「、」「，」までを句点と同じに次の打鍵で
 読み直すたびに、fcitx5 のログ（`fcitx5 -rd` の端末）に、効いている値が 1 行出ます。打った文字はログに出ません。
 
 ```text
-fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,…
+fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,…
 ```
 
 `log_exclude` には、既定と足した分を合わせた除外リスト全体が出ます。

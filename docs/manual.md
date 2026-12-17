@@ -92,12 +92,12 @@ preedit の末尾が決まった文節（句点の後など）のときの `Back
 ```text
 # ~/.config/fluentim/config.txt
 comma = period    # 「、」までを句点と同じに次の打鍵で流す
-log = off         # 入力ログを残さない
+log = on          # 入力ログを残す（既定は残さない）
 ```
 
 ## 9. 入力ログ
 
-fluentim は、後で打ち心地を測るために、流した文節などの事象を手元の `~/.local/state/fluentim/log/` にだけ記録します。外へは送りません。パスワード欄・端末などでは記録しません。止めるには config.txt に `log = off` と書きます。中身・置き場・消し方は[入力ログ](input-log.md)を見てください。
+fluentim は、後で打ち心地を測るために、流した文節などの事象を手元の `~/.local/state/fluentim/log/` にだけ記録できます。**既定では記録しません。** 記録するときは config.txt に `log = on` と書きます。外へは送りません。パスワード欄・端末などでは、`log = on` でも記録しません。中身・置き場・消し方は[入力ログ](input-log.md)を見てください。
 
 ## 10. キーの一覧
 

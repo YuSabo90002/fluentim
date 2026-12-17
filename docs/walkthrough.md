@@ -349,7 +349,7 @@ comma = attach    # 「、」「，」の扱い（period にすると句点と�
 - 読み直すたびに、fcitx5 のログ（`fcitx5 -rd` の端末）に、効いている値の 1 行が出ます。打った文字はログに出ません。
 
 ```text
-fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, log = on, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
+fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
 ```
 
 ### 書き間違えたとき
@@ -487,7 +487,7 @@ fluentim が入力の事象を手元の置き場（`$XDG_STATE_HOME/fluentim/log
   export FCITX_ADDON_DIRS="$HOME/.nix-profile/lib/fcitx5:${FCITX_ADDON_DIRS:-}"; export XDG_DATA_DIRS="$HOME/.nix-profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"; fcitx5 -rd
   ```
 
-  config.txt は消しておくか、既定値だけにします（`log` の key がなければ記録します）。
+  config.txt には `log = on` の 1 行だけを書きます（`log` の key がなければ記録しません）。
 - **置き場の見方**: 置き場を見る端末をもう 1 つ開き、次の行で見ます。どの行もログの中身を出しません（`jq -r .kind` は種類の名前だけを出します）。
 
   ```sh
@@ -586,7 +586,7 @@ fluentim が入力の事象を手元の置き場（`$XDG_STATE_HOME/fluentim/log
 2. **止める**: config.txt（`${XDG_CONFIG_HOME:-$HOME/.config}/fluentim/config.txt`）に `log = off` を書いて保存し、GNOME Text Editor で 1 キー押します。`fcitx5 -rd` の端末に、`log = off` を含む設定の 1 行（`fluentim: config: … log = off, …`）が出ることを見ます。再読込は保存の後の次のキーで起き、そのキーから新しい値で決まります。保存してからそのキーまでの間も、どの欄の事象も書きません。
 3. **打つ**: 「短い文＋Enter」と「流した直後の BackSpace」を打ち、別の窓へフォーカスを移して戻ります。1. の値（行数・大きさ・更新時刻・権限）がどれも変わらないことを見ます。置き場の前の日のファイルも消えず変わりません（`ls -l "$L"` を前後で比べる）。
 4. **戻す**: `log = on` に戻して保存し、1 キー押してから「短い文＋Enter」を打ちます。同じ日のファイルに追記が続き（行数と大きさが増え、前の行はそのまま）、権限が 600 のままであることを見ます。`log = false` を書くと同じに止まり、`log = true` で同じに戻ることも見ます。
-5. **不正な値**: `log = maybe` を書いて保存し、1 キー押します。fcitx5 のログに `config.txt:` と `log` を含む警告が 1 行出て（例 `fluentim: config.txt:1: key "log" の値が不正なので既定値 on にしました: on・off・true・false のどれかでなければなりません（"maybe"）`。打った内容は出ません）、`log = on` として記録が続くことを見ます。
+5. **不正な値**: `log = maybe` を書いて保存し、1 キー押します。fcitx5 のログに `config.txt:` と `log` を含む警告が 1 行出て（例 `fluentim: config.txt:1: key "log" の値が不正なので既定値 off にしました: on・off・true・false のどれかでなければなりません（"maybe"）`。打った内容は出ません）、既定の `log = off` として記録が止まることを見ます。
 6. **除外リストの見え方**: `log_exclude = signal` を書いて保存し、1 キー押します。設定の 1 行の `log_exclude = …` に、既定の除外リスト（`foot,footclient,…,proton-pass`）の後ろに `signal` が足された全体がカンマ区切りで出ることを見ます。既定の名前は消せません。
 7. 結果（書いた値・行数と大きさと更新時刻と権限の前後・警告の有無）を記録欄の書式「### YYYY-MM-DD 入力ログ <場面>」（`<場面>` は `config.txt`）で残します。終わったら config.txt を元に戻します。
 
