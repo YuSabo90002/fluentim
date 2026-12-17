@@ -5,7 +5,7 @@ milestone: mitsume-conversion
 phase: build
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
-status: active
+status: blocked
 branch: gsd-path/M008
                     # the router rebinds before any next-milestone file change
                     # the bound branch is never main; ship integrates it there
@@ -202,3 +202,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-17 — plan — planning started
 - 2026-12-17 — plan — plan approved
 - 2026-12-17 — build — build started
+- 2026-12-17 — build — T011 landing blocked: regression Verifies of T001, T003, T006, T010 rerun --compare on zenz reports that T011 removes by design; T011 lacks supersedes (plan defect); attempt preserved, task back to pending
