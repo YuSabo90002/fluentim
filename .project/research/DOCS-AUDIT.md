@@ -750,8 +750,8 @@ Scope reason: every `.claude/` path above except `.claude/CLAUDE.md` belongs to 
 
 | Queue # | Ruling | User's words | Planned |
 |---------|--------|--------------|---------|
-| 1 | fix-code | fix-code（M009 で消すまで待ち行列）（推奨） | no |
-| 2 | fix-code | fix-code（M009 で消すまで待ち行列）（推奨） | no |
+| 1 | fix-code | fix-code（M009 で消すまで待ち行列）（推奨） | T001 |
+| 2 | fix-code | fix-code（M009 で消すまで待ち行列）（推奨） | T001 |
 | 3 | accept-drift | accept-drift（記録はリポジトリ外）（推奨） | n/a (accept-drift) |
 | 4 | fix-doc | fix-doc（測った値に直す）（推奨） | T005 |
 | 5 | fix-doc | fix-doc（実際のやり方を書く）（推奨） | T005 |
@@ -761,6 +761,17 @@ Scope reason: every `.claude/` path above except `.claude/CLAUDE.md` belongs to 
 | 9 | fix-doc | fix-doc（M008 で文書を直す）(推奨) | T012 |
 | 10 | fix-doc | fix-doc（M008 で文書を直す）(推奨) | T012 |
 | 11 | fix-doc | fix-doc（M008 で文書を直す）(推奨) | T012 |
+| 12 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 13 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 14 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 15 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 16 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 17 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 18 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 19 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 20 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 21 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
+| 22 | fix-doc | 比べる手順は消し、11 件は fix-doc で M009 に含める (推奨) — sweet-ime と並べる手順は、並べる相手がもうないので消します。11 件は文書の方を直します。ROADMAP の「README と docs を直す」の範囲内です。 | T002 |
 
 ## Remediation queue
 
