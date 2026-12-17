@@ -1,5 +1,5 @@
-//! The log directory resolves like
-//! sweet-engine's `xdg_dir`, and nothing is written inside a git repository.
+//! The log directory resolves like `fluentim-paths` (the XDG Base Directory
+//! rule), and nothing is written inside a git repository.
 //!
 //! The environment is process-wide (and `append` reads `TZ`), so every test
 //! holds `LOCK`.

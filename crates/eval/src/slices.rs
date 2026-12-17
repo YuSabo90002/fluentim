@@ -25,7 +25,7 @@
 //! - `katakana`: a katakana letter (U+30A1–U+30FA);
 //! - `width`: a full-width ASCII letter or digit (０-９, Ａ-Ｚ, ａ-ｚ).
 //!
-//! The slices that read sweet-engine data (`release-phrases`,
+//! The slices that read the earlier dictionary's data (`release-phrases`,
 //! `greeting-phrases`, `casual-phrases`, `katakana-names` and one slice per
 //! dropped table of INTENT E4) existed only for the M008 measurement runs
 //! and were removed with the old converter in M008 T011 (INTENT E8); the

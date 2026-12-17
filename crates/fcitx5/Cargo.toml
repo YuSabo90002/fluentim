@@ -1,5 +1,5 @@
 [package]
-name = "sweet-fcitx5"
+name = "fluentim-fcitx5"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,7 +9,8 @@ description = "C ABI over the fluentim implicit-commit input machine for the fci
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-sweet-engine = { path = "../engine" }
+# Read-only per-user paths (config.txt, the data directory).
+fluentim-paths = { path = "../paths" }
 fluentim-rule = { path = "../rule" }
 fluentim-input = { path = "../input" }
 fluentim-log = { path = "../log" }

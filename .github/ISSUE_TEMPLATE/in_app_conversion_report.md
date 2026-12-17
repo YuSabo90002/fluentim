@@ -9,7 +9,6 @@ labels: bug
 <!-- 入力ログ（~/.local/state/fluentim/log/）の中身や、個人を特定できる文は貼らないでください。 -->
 
 - fluentim のバージョン（版か commit）:
-- zenz のモデル（config.txt の `zenz_model`、既定は xsmall）:
 - 経路とアプリ（例: text-input-v3 の GNOME Text Editor）:
 - 入力した読み（または打鍵列）:
 - 期待した変換:

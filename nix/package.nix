@@ -92,7 +92,6 @@ stdenv.mkDerivation (finalAttrs: {
       ../Cargo.lock
       ../crates
       ../assets/licenses
-      ../LICENSE
     ];
   };
 
@@ -126,7 +125,6 @@ stdenv.mkDerivation (finalAttrs: {
   env.NIX_CFLAGS_COMPILE = mitsume.ggmlBuild.cflags;
 
   postInstall = ''
-    install -Dm644 ../LICENSE "$out/share/fluentim/licenses/sweet-ime.txt"
     install -Dm644 ../assets/licenses/english-words.txt "$out/share/fluentim/licenses/english-words.txt"
     install -Dm644 ../assets/licenses/sudachidict.txt "$out/share/fluentim/licenses/sudachidict.txt"
     install -Dm644 ${mozcNotice} "$out/share/fluentim/licenses/dictionary-oss.txt"
@@ -152,7 +150,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   meta = {
-    description = "fluentim: an implicit-commit Japanese input method (fcitx5 addon), derived from Sweet IME";
+    description = "fluentim: an implicit-commit Japanese input method (fcitx5 addon)";
     license = lib.licenses.mit;
     platforms = lib.platforms.linux;
   };

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use fluentim_input::{InputMachine, JudgeTicket, Key, SpanKind};
 use fluentim_rule::{Judge, Request, Response, RuleConfig, SegmentView, SpanCandidate};
-use sweet_fcitx5::worker::JudgeWorker;
+use fluentim_fcitx5::worker::JudgeWorker;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -532,5 +532,5 @@ fn e6_judge_calls_never_overlap_across_a_replace() {
 /// and converter switches are gone.
 #[test]
 fn the_judge_is_mitsume() {
-    assert_eq!(sweet_fcitx5::Settings::default().converter, sweet_fcitx5::Converter::Mitsume);
+    assert_eq!(fluentim_fcitx5::Settings::default().converter, fluentim_fcitx5::Converter::Mitsume);
 }

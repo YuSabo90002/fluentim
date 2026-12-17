@@ -18,7 +18,7 @@
 #      onnxruntime, ort, llama, tract or ggml (ggml is linked statically into
 #      the addon, never a store path of its own).
 #   3. the IME crate's normal dependencies
-#      (`cargo tree -p sweet-fcitx5 -e normal --locked --offline`) — exactly
+#      (`cargo tree -p fluentim-fcitx5 -e normal --locked --offline`) — exactly
 #      the pinned mitsume-ggml supplies ggml; no other crate names ggml,
 #      candle, onnxruntime, ort, llama or tract.
 #   4. the addon <out>/lib/fcitx5/fluentim.so — `nm` shows ggml symbols (it is
@@ -87,11 +87,11 @@ else
 fi
 
 # 3. The IME crate's normal dependencies.
-if tree="$(cargo tree -p sweet-fcitx5 -e normal --locked --offline 2>&1)"; then
+if tree="$(cargo tree -p fluentim-fcitx5 -e normal --locked --offline 2>&1)"; then
   pinned_line="mitsume-ggml v0.1.0 (https://github.com/sizumita/mitsume-engine?rev=$PINNED_REV#${PINNED_REV:0:8})"
   ggml_lines="$(printf '%s\n' "$tree" | grep -iE 'ggml' || true)"
   if ! grep -qF -- "$pinned_line" <<<"$ggml_lines"; then
-    bad "cargo: sweet-fcitx5 does not depend on $pinned_line"
+    bad "cargo: fluentim-fcitx5 does not depend on $pinned_line"
   fi
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -102,7 +102,7 @@ if tree="$(cargo tree -p sweet-fcitx5 -e normal --locked --offline 2>&1)"; then
     while IFS= read -r line; do bad "cargo: inference crate: $line"; done <<<"$others"
   fi
 else
-  bad "cargo: cargo tree -p sweet-fcitx5 -e normal --locked --offline failed: $tree"
+  bad "cargo: cargo tree -p fluentim-fcitx5 -e normal --locked --offline failed: $tree"
 fi
 
 # 4. The addon's symbols.

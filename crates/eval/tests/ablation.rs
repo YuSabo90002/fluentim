@@ -177,8 +177,8 @@ fn shared_equals_fresh_on_the_ime_mitsume_judge() {
     let o = Options {
         engine: fluentim_eval::cli::EngineChoice::Mitsume,
         adapter: fluentim_eval::cli::Adapter::Ime,
-        threshold_nats: sweet_fcitx5::MITSUME_THRESHOLD_NATS,
-        strong_nats: sweet_fcitx5::MITSUME_STRONG_NATS,
+        threshold_nats: fluentim_fcitx5::MITSUME_THRESHOLD_NATS,
+        strong_nats: fluentim_fcitx5::MITSUME_STRONG_NATS,
         ..Options::default()
     };
     let cfg = o.input_config();

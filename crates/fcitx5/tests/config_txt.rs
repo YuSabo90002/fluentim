@@ -20,20 +20,20 @@
 //! the key and change nothing. With no valid `threshold_nats` line the
 //! threshold in effect is `MITSUME_THRESHOLD_NATS`; likewise `strong_nats` is
 //! `MITSUME_STRONG_NATS` (owner ruling 2026-12-16, the homophone hold carried
-//! onto Mitsume). The previous default's 2.7 / 1.39 (`SWEET_THRESHOLD_NATS`,
-//! `SWEET_STRONG_NATS`) are only named by `converter_thresholds`.
+//! onto Mitsume). The previous default's 2.7 / 1.39 (`PREVIOUS_THRESHOLD_NATS`,
+//! `PREVIOUS_STRONG_NATS`) are only named by `converter_thresholds`.
 
 use std::num::NonZeroU32;
 
 use fluentim_input::{Comma, InputConfig, Punct};
-use sweet_fcitx5::config::DEFAULT_LOG_EXCLUDE;
-use sweet_fcitx5::{
-    Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, SWEET_STRONG_NATS, SWEET_THRESHOLD_NATS, Settings,
+use fluentim_fcitx5::config::DEFAULT_LOG_EXCLUDE;
+use fluentim_fcitx5::{
+    Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Settings,
     parse_config,
 };
 
 /// The removed zenz model key, spelled in two pieces like
-/// `sweet_fcitx5::config::REMOVED_KEYS` (no fluentim crate names the removed
+/// `fluentim_fcitx5::config::REMOVED_KEYS` (no fluentim crate names the removed
 /// setting itself: INTENT E8 absence check).
 const ZENZ_KEY: &str = concat!("zenz", "_model");
 
@@ -174,7 +174,7 @@ fn e6_invalid_value_resets_only_that_key_with_one_warning() {
         assert_eq!(s.value(key).unwrap(), want, "{key} = {value}");
         assert!(w[0].contains(&format!("既定値 {want}")), "names the default in effect: {w:?}");
         // Every other key keeps the value written.
-        for other in sweet_fcitx5::config::KEYS.iter().filter(|k| **k != key) {
+        for other in fluentim_fcitx5::config::KEYS.iter().filter(|k| **k != key) {
             assert_eq!(s.value(other), all_set().value(other), "{key} = {value}: {other}");
         }
     }
@@ -202,7 +202,7 @@ fn e6_several_problems_give_one_warning_each() {
 fn summary_names_every_key_and_value() {
     let line = Settings::default().summary();
     assert!(!line.contains('\n'));
-    for k in sweet_fcitx5::config::KEYS {
+    for k in fluentim_fcitx5::config::KEYS {
         assert!(line.contains(&format!("{k} = ")), "{line}");
     }
     assert!(line.contains("stable_k = 1") && line.contains("hold = 3"), "{line}");
@@ -226,7 +226,7 @@ fn default_log_summary() -> String {
 #[test]
 fn e8_default_summary_has_comma_right_after_punct() {
     assert_eq!(Settings::default().summary(), format!("{DEFAULT_SUMMARY}, {}", default_log_summary()));
-    let keys = sweet_fcitx5::config::KEYS;
+    let keys = fluentim_fcitx5::config::KEYS;
     let p = keys.iter().position(|k| *k == "punct").unwrap();
     assert_eq!(keys[p + 1], "comma");
     let (s, w) = parse_config("comma = period\n");
@@ -332,7 +332,7 @@ fn log_flag(s: &LogSettings, key: &str) -> bool {
 
 #[test]
 fn m008_log_keys_follow_stable_k_in_order() {
-    let keys = sweet_fcitx5::config::KEYS;
+    let keys = fluentim_fcitx5::config::KEYS;
     assert_eq!(keys.len(), 15);
     assert_eq!(&keys[..10], &[
         "threshold_nats", "strong_nats", "hold", "homophones", "reselected", "disagreement", "unknown_word",
@@ -357,7 +357,7 @@ fn m008_e7_flags_take_on_off_true_false() {
             assert_eq!(log_flag(&s.log, key), want, "{key} = {value}");
             assert_eq!(s.value(key).unwrap(), if want { "on" } else { "off" });
             // No other key changes.
-            for other in sweet_fcitx5::config::KEYS.iter().filter(|k| **k != key) {
+            for other in fluentim_fcitx5::config::KEYS.iter().filter(|k| **k != key) {
                 assert_eq!(s.value(other), Settings::default().value(other), "{key} = {value}: {other}");
             }
         }
@@ -428,9 +428,9 @@ fn m008_summary_has_the_five_keys_and_the_whole_list() {
 /// one warning each naming the key, whatever their value, and change nothing.
 #[test]
 fn removed_converter_and_zenz_keys_are_ignored_with_one_warning() {
-    assert_eq!(sweet_fcitx5::config::REMOVED_KEYS, &["converter", ZENZ_KEY]);
+    assert_eq!(fluentim_fcitx5::config::REMOVED_KEYS, &["converter", ZENZ_KEY]);
     for key in ["converter", ZENZ_KEY] {
-        assert!(!sweet_fcitx5::config::KEYS.contains(&key), "{key}");
+        assert!(!fluentim_fcitx5::config::KEYS.contains(&key), "{key}");
         for value in ["sweet", "mitsume", "xsmall", "small", "", "zenz"] {
             let text = format!("hold = 2\n{key} = {value}\nstable_k = 3\n");
             let (s, w) = parse_config(&text);
@@ -454,8 +454,8 @@ fn removed_converter_and_zenz_keys_are_ignored_with_one_warning() {
 
 #[test]
 fn without_threshold_or_strong_line_the_mitsume_values_hold() {
-    assert_eq!(sweet_fcitx5::config::MITSUME_THRESHOLD_NATS, MITSUME_THRESHOLD_NATS);
-    assert_eq!(sweet_fcitx5::config::MITSUME_STRONG_NATS, MITSUME_STRONG_NATS);
+    assert_eq!(fluentim_fcitx5::config::MITSUME_THRESHOLD_NATS, MITSUME_THRESHOLD_NATS);
+    assert_eq!(fluentim_fcitx5::config::MITSUME_STRONG_NATS, MITSUME_STRONG_NATS);
     let zenz_line = format!("{ZENZ_KEY} = small\n");
     for text in ["", "hold = 2\n", "converter = sweet\n", zenz_line.as_str()] {
         let (s, _) = parse_config(text);
@@ -494,11 +494,11 @@ fn without_threshold_or_strong_line_the_mitsume_values_hold() {
 #[test]
 fn converter_thresholds_name_both_converters() {
     assert_eq!(Converter::default(), Converter::Mitsume);
-    assert_eq!(Converter::Sweet.key(), "sweet");
+    assert_eq!(Converter::Previous.key(), "previous");
     assert_eq!(Converter::Mitsume.key(), "mitsume");
-    assert_eq!((SWEET_THRESHOLD_NATS, SWEET_STRONG_NATS), (2.7, 1.39));
-    assert_eq!(sweet_fcitx5::converter_thresholds(Converter::Sweet), (SWEET_THRESHOLD_NATS, SWEET_STRONG_NATS));
-    assert_eq!(sweet_fcitx5::converter_thresholds(Converter::Mitsume), (MITSUME_THRESHOLD_NATS, MITSUME_STRONG_NATS));
+    assert_eq!((PREVIOUS_THRESHOLD_NATS, PREVIOUS_STRONG_NATS), (2.7, 1.39));
+    assert_eq!(fluentim_fcitx5::converter_thresholds(Converter::Previous), (PREVIOUS_THRESHOLD_NATS, PREVIOUS_STRONG_NATS));
+    assert_eq!(fluentim_fcitx5::converter_thresholds(Converter::Mitsume), (MITSUME_THRESHOLD_NATS, MITSUME_STRONG_NATS));
 }
 
 /// SC6, E9, N8: the Mitsume defaults are the committed dev sweep's printed

@@ -47,7 +47,7 @@ unknown-word signal: yes
 
 ## IME の Mitsume の判定（T005）
 
-`converter = mitsume` の IME は `fluentim_mitsume::ImeJudge`（`crates/mitsume/src/ime.rs`）で判定します。既定の変換器は `sweet` のままです。
+`converter = mitsume` の IME は `fluentim_mitsume::ImeJudge`（`crates/mitsume/src/ime.rs`）で判定します。T005 の時点では、既定の変換器は `sweet` のままでした（T010 で既定を Mitsume にし、T012 で前の変換器と `converter` の key を消しました。下の「N5: Mitsume で変わる場面」の T010・T012 の表）。
 
 - 固定区間（編集モード）: 読みをすべての固定の終わりで分けます。表記の決まった区間（`surface: Some`）はそのまま 1 つの文節にし（確信度は無限大、候補はその表記だけ）、`surface: None` の区間は越えられない区切りとして扱います。ほかの区切りは 1 つずつ公開の `convert` で変換し、左の文脈は要求の文脈にその区切りより前の表記（決まった表記・打ったままの綴り・前の区切りの 1 位）を足したものです（SYNTHESIS「Fixed spans」）。文節の位置は読み全体のバイト位置に直します。
 - 英語の綴り: SCOWL の判定（M007）が決めた綴り（`judge_spelled` の `spellings`）は `logic::check_spellings` で確かめ、固定の区切りをまたぐものと決まった区間に重なるものは使いません（`logic::usable_spellings`、`logic::truncate_spellings`）。使う綴りは打った大文字・小文字のまま 1 つの文節になり、候補の先頭は綴り、その後にその綴りのかなを同じ左の文脈で 1 つの区切りとして変換したときの Mitsume の候補が続きます（Ctrl+J で両方に読める語のかなも出る）。この文節の確信度は、その Mitsume の候補の 1 位と 2 位の点の差です（2 つ未満なら無限大）。ただし読みの最後にある綴り（終わりが読みの終わり、まだ打っている途中の英単語）の確信度はいつも 0.0 で、閾値で必ず保留され、Space・句読点・Enter で確定します（`homophone_gap` は無限大のまま）。オーナーの判断（2026-12-16、原文のまま）: 「末尾の英単語は保留 (推奨) — 読みの最後にある英単語（まだ打っている途中）は必ず未確定にし、Space などで確定させます。途中にある英単語は今の決め方のままです。直す範囲がいちばん狭く、打っている途中の語を勝手に確定しないという N5 の狙いにも合います。」これがないと、ハーネスの左の文脈では打つ途中の `KeyBoa`（読み `けyぼあ`）の確信度が 3.30 になって閾値 2.0 を超え、途中で確定して (29) の `KeyBoard` + Space が `家yboard ` になりました。確かめたテスト: `crates/mitsume/tests/ime.rs` の `trailing_spelling_is_held`。
@@ -72,7 +72,7 @@ unknown_word on Mitsume: dropped
 threshold_nats 1.0, strong_nats 3.0 (dev sweep chosen)
 
 - オーナーの判断 C5（原文のまま）: 「開発分割で1コマンドの格子探索 (推奨)」。`strong_nats` も `threshold_nats` と一緒に探索して合わせ直します（オーナーの判断 2026-12-16、原文のまま: 「同音の保留を Mitsume で継ぐ (推奨) — 読みの最後の区切りについて、Mitsume の候補どうしの差から同音の差を作り、今の同音の保留をそのまま効かせます。E4 の「継ぐか落とすかを測って報告」の範囲内で、意図（INTENT）は変えません。計画と判断の文書の「同音は落とす」を「継ぐ」に直し、strong_nats も合わせ直しの対象に入れます。」）。SYNTHESIS の「`strong_nats` は探索しない（落とす、E4）」はこの判断で置き換わりました。
-- 参照の報告: `eval/baseline/m008-previous-dev.txt`。前の既定（sweet-engine + zenz-v3.1-xsmall、`2.7 / 1.39`、`hold 3`、保留の条件はすべて入り）の dev の分割の品質だけの報告で、古い変換器の経路を消す前に、このタスクの木から作った `.#eval` で `unshare -rn "$ev/bin/fluentim-eval" --engine zenz --typing-split dev --latency-passes 0` を通信を切って 1 回動かした標準出力をそのまま保存したものです（遅延は測っていません、LESSONS 005）。`== typing ==` は `wrong-commit rate: 6.19%`、`hold rate: 69.39%`、`keystrokes until flush: mean 35.747`。
+- 参照の報告: `eval/baseline/m008-previous-dev.txt`。前の既定（上流から引き継いだエンジン + zenz-v3.1-xsmall、`2.7 / 1.39`、`hold 3`、保留の条件はすべて入り）の dev の分割の品質だけの報告で、古い変換器の経路を消す前に、このタスクの木から作った `.#eval` で `unshare -rn "$ev/bin/fluentim-eval" --engine zenz --typing-split dev --latency-passes 0` を通信を切って 1 回動かした標準出力をそのまま保存したものです（遅延は測っていません、LESSONS 005）。`== typing ==` は `wrong-commit rate: 6.19%`、`hold rate: 69.39%`、`keystrokes until flush: mean 35.747`。
 - 探索の報告: `eval/baseline/m008-mitsume-dev-sweep.txt`。最後の構成（`CARRY_UNKNOWN_WORD = false`、T007。IME は入れた `english.dat` を使わない、INTENT C9）の `.#eval` で、通信を切って動かした標準出力をそのまま保存したものです。`quality threads 1 vs 8` が `equal` なので `--quality-threads 8` は付けていません。1 行目の `command:` の引数が、記録したコマンドです:
 
 ```sh
@@ -95,7 +95,7 @@ english.dat in the IME: unused
 
 ### N5: Mitsume で変わる場面
 
-INTENT N5（判断）: 「silently change what the owner sees or commits while typing」をしないため、変換器を Mitsume にしたことで変えた D-Bus ハーネスとテストの場面と、その理由をここに書きます。既定の変換器（`sweet`）の場面はどれも変えていません。ハーネスは (10b) で `converter = mitsume` のまま編集モードの場面 (19)–(22) と英語の場面 (28)–(32) を同じ確かめでもう一度回します（ラベルの頭が `mitsume: `）。
+INTENT N5（判断）: 「silently change what the owner sees or commits while typing」をしないため、変換器を Mitsume にしたことで変えた D-Bus ハーネスとテストの場面と、その理由をここに書きます。T005 の時点では、既定の変換器（`sweet`）の場面はどれも変えていません（その後の T010・T012 で変えた場面は下の 2 つの表）。ハーネスは (10b) で `converter = mitsume` のまま編集モードの場面 (19)–(22) と英語の場面 (28)–(32) を同じ確かめでもう一度回します（ラベルの頭が `mitsume: `）。
 
 | 場面 | 前の期待 | Mitsume での動き | 理由 |
 |------|----------|------------------|------|
@@ -113,9 +113,9 @@ T010 で既定の変換器を Mitsume にしたこと（`eval/baseline/m008-defa
 | ハーネス `edit_commit()`（(19)(20)） | 既定では全部、Mitsume の繰り返しでは BackSpace から | 既定（Mitsume）では BackSpace から、`sweet: ` の繰り返しでは全部 | 既定の変換器が入れ替わった。上の T005 の行と同じ理由 |
 | ハーネス (10)・(10a)・(10b)・(10c) | (10) `zenz_model = small`、(10a) `converter = mitsume` の読み込み、(10b) `mitsume: ` の繰り返し、`converter = sweet` で戻る | (10) `converter = sweet` と `zenz_model = small`（small の行は自前のランタイム）、(10a) `converter = sweet` で xsmall を読み、設定の行が前の既定（2.7・1.39）、(10b) `sweet: ` の繰り返し、(10c) 空の config.txt で Mitsume を 1 回開き直す | 既定が Mitsume になり、`zenz_model` は `converter = sweet` のときだけ効く。確かめの中身（読み込み中も打鍵を失わない、ローマ字を残さない、1 行だけ読み込む）は同じ |
 | ハーネス 入力ログの場面の前 | `zenz_model = small` を書く（使っている模型のまま） | 空の config.txt（既定の Mitsume のまま） | 使っている判定器を変えないため |
-| `config_txt.rs` `e7_defaults_are_the_measured_values`、`converter_key_sits_right_before_zenz_model`、`invalid_converter_falls_back_to_mitsume_with_one_warning` | 既定は `2.7`・`1.39`・`Converter::Sweet`、不正な `converter` は `sweet` に戻る | `MITSUME_THRESHOLD_NATS`・`MITSUME_STRONG_NATS`・`Converter::Mitsume`、不正な `converter` は `mitsume` に戻る | 既定の変換器 |
+| `config_txt.rs` `e7_defaults_are_the_measured_values`、`converter_key_sits_right_before_zenz_model`、`invalid_converter_falls_back_to_mitsume_with_one_warning` | 既定は `2.7`・`1.39`・前の変換器の列挙子（今の名前は `Converter::Previous`。M009 で改名）、不正な `converter` は `sweet` に戻る | `MITSUME_THRESHOLD_NATS`・`MITSUME_STRONG_NATS`・`Converter::Mitsume`、不正な `converter` は `mitsume` に戻る | 既定の変換器 |
 | `config_txt.rs` `ALL_SET`・`e6_invalid_value_resets_only_that_key_with_one_warning` | `converter = mitsume`（既定でない値）、不正な閾値は Mitsume の値に戻る | `converter = sweet`、不正な閾値は sweet の値（2.7・1.39）に戻る | 「既定でない値をすべての key に書く」の決まりを保つため |
-| `config_txt.rs` 閾値の 2 つのテスト | 空の config.txt は 2.7・1.39 | 空の config.txt は Mitsume の値、`converter = sweet` は 2.7・1.39（不正な行の警告も 2.7・1.39 を名指す）。`converter_sweet_alone_gives_the_previous_defaults` を足した | `converter = sweet` だけで前の既定に戻ること |
+| `config_txt.rs` 閾値の 2 つのテスト | 空の config.txt は 2.7・1.39 | 空の config.txt は Mitsume の値、`converter = sweet` は 2.7・1.39（不正な行の警告も 2.7・1.39 を名指す）。`converter = sweet` だけで前の既定に戻るテストを足した（T012 で消した） | `converter = sweet` だけで前の既定に戻ること |
 | `worker.rs` `e6_judge_calls_never_overlap_across_a_replace` | `xsmall` から `mitsume` に入れ替える | `mitsume` から `xsmall`（`converter = sweet`）に入れ替える | 起動時の判定器が Mitsume。重ならないことの確かめは同じ |
 | `golden.rs`・`hold_sweep.rs`・`report_determinism.rs`・`cutoff_curves.rs` | 引数なしが zenz、zenz の `args:` は `--model xsmall …` で始まる | zenz の場面は `--engine zenz` を付ける（数は同じ）。zenz の `args:` は `--engine zenz --model xsmall …` で始まる。`cutoff_curves.rs` の Mitsume の曲線は `--engine mitsume`（M006 の判定、`--adapter` なし）で、引数なしの `--curves` は使い方の誤り | 評価の既定が `--engine mitsume --adapter ime` になり、新しい報告の `args:` にはいつも `--engine` が入る |
 | `mitsume_judge.rs` `mitsume_command_line_and_args` | 引数なしは `EngineChoice::Zenz` で `args:` に `--engine` がない。`--engine mitsume` の閾値は `ime_thresholds()`（2.7）。zenz だけのオプションは `--engine` なしで通る | 引数なしは `Mitsume` と `Adapter::Ime` で `args:` は `--engine mitsume --adapter ime ` で始まる。`--engine mitsume`（`--adapter` なし）は `Adapter::M006` で閾値は `default_thresholds(Mitsume, M006)`（2.7、`args:` の期待は同じ）。zenz だけのオプションは `--engine zenz` を付けて通る | 評価の既定が `--engine mitsume --adapter ime` になった |
@@ -125,7 +125,7 @@ T010 で既定の変換器を Mitsume にしたこと（`eval/baseline/m008-defa
 | ハーネス (18) 候補の区切り | 決めた文で候補を最後まで巡回すると auxDown（範囲）が 2 通り以上になる（`candidate cycle: two or more ranges in auxDown for one sentence`） | 既定の Mitsume では、`Ctrl+J` の後で右矢印が先頭の範囲を読み 1 文字伸ばし、左矢印が 1 文字縮める（auxDown の読み、候補が作り直され最初の候補を選ぶ、`Ctrl+J` から何も確定しない。ラベル `candidate range: Right`・`candidate range: Left`）。巡回の確かめは `sweet: ` の繰り返し（(10b)）だけに残す（T012 で消す） | Mitsume の候補はどれも文節と同じ範囲（`crates/mitsume/src/judge.rs:225`）なので、巡回で区切りは変わらない。区切りは方向キーで変える（オーナーの判断、原文のまま: 「そんな仕様知らんが。方向キーで区切り指定だで」、続けて「N5 に記録し文書も直す (推奨)」、INTENT C11）。README と walkthrough の「区切りの違う候補」の文も直した |
 | ハーネス (28)・(L7) `kyouhatest` | 左の日本語の後に `test `、英語の断片は 5 文字 | 同じ（期待は変えていない） | T010 の最初の試みで Mitsume の既定で `今日hatest ` になった。原因は入力側の `english_tail`（INTENT C11）で、T013 が直した |
 
-T012 で sweet の経路（sweet-engine の辞書・格子・zenz、`fluentim-runtime`、`sweet-dictc`、`system.dict`、zenz のモデル、`converter` と zenz のモデルの key）を IME とパッケージから消したことで、消した・変えた確かめです。Mitsume だけになったので、上の T010 の表の `sweet: ` の繰り返しはすべてなくなりました。消した key は、書いてあっても何も変えず、key ごとに 1 行の警告（`config.txt:<行>: key "<key>" はもう使われないので無視しました（変換は Mitsume だけです）`）を出します。zenz のモデルの key の名前は、ソースでは 2 つに分けて書きます（`concat!("zenz", "_model")`、ハーネスでは `"zenz" + "_model"`。INTENT E8 の「ない」ことの確かめが crates の中でその名前を探すため）。
+T012 で sweet の経路（上流から引き継いだエンジン の辞書・格子・zenz、`fluentim-runtime`、辞書を作るコマンド、`system.dict`、zenz のモデル、`converter` と zenz のモデルの key）を IME とパッケージから消したことで、消した・変えた確かめです。Mitsume だけになったので、上の T010 の表の `sweet: ` の繰り返しはすべてなくなりました。消した key は、書いてあっても何も変えず、key ごとに 1 行の警告（`config.txt:<行>: key "<key>" はもう使われないので無視しました（変換は Mitsume だけです）`）を出します。zenz のモデルの key の名前は、ソースでは 2 つに分けて書きます（`concat!("zenz", "_model")`、ハーネスでは `"zenz" + "_model"`。INTENT E8 の「ない」ことの確かめが crates の中でその名前を探すため）。
 
 | 場面・テスト | 前の期待 | 新しい期待 | 理由 |
 |--------------|----------|------------|------|
@@ -133,7 +133,7 @@ T012 で sweet の経路（sweet-engine の辞書・格子・zenz、`fluentim-ru
 | ハーネス (1b) `DEFAULT_LINE`、`config_txt.rs` の `DEFAULT_SUMMARY` | `… stable_k = 1, converter = mitsume, zenz_model = xsmall` | `… stable_k = 1` で終わり、入力ログの key が続く | 2 つの key を消した |
 | ハーネス (10)・(10a)・(10b)・(10c) | `converter = sweet` と zenz のモデルの key で small・xsmall を読み、`sweet: ` の繰り返し、空の config.txt で Mitsume に戻る | 消した。新しい (10)（ラベル `removed keys:`）: `converter = sweet` と zenz のモデルの key を書くと、key ごとに 1 行（ほかの警告なし）、設定の行は既定値、何も読み込まない（zenz・`system.dict`・2 回目の Mitsume の行がない）、打鍵を失わず Enter でローマ字のない文字列が確定する | 変換は Mitsume だけ。古い config.txt でも何も変わらないことを確かめる |
 | ハーネス (18) `candidate cycle: two or more ranges in auxDown for one sentence`（`cycle_scene`、`sweet: ` の繰り返しだけ） | sweet の候補を巡回すると範囲が 2 通り以上 | 消した（方向キーの確かめ `candidate range: Right`・`Left` はそのまま） | sweet の経路がない。Mitsume の候補はどれも文節と同じ範囲（上の T010 の表の (18)） |
-| ハーネス (19)–(22)・(28)–(32) の `sweet: ` の繰り返し、`SWEET`・`LABEL` の切り替え | 同じ確かめを sweet でもう一度 | 消した（Mitsume での 1 回は同じ確かめ）。`edit_commit()` はいつも BackSpace から | 同上 |
+| ハーネス (19)–(22)・(28)–(32) の `sweet: ` の繰り返し、sweet と Mitsume のラベルの切り替え | 同じ確かめを sweet でもう一度 | 消した（Mitsume での 1 回は同じ確かめ）。`edit_commit()` はいつも BackSpace から | 同上 |
 | ハーネス 入力ログの場面 (L3)・(L5) | config.txt に zenz のモデルの key（`small`）を書いてから `log_unknown_apps`・`log` を書く | その行を書かない（空の config.txt、`log_unknown_apps = on`、`log = off`、`log = on`） | key を消したので、書くと警告が出る。Mitsume のあいだは前から何も変えない行だった |
 | `config_txt.rs` `ALL_SET`・`all_set()` | `converter = sweet` と zenz のモデルの key を含む 12 行 | 10 行（2 つの key なし）。警告の行番号は `config.txt:13:` から `config.txt:11:` | 2 つの key を消した |
 | `config_txt.rs` `e7_defaults_are_the_measured_values` | 既定の zenz のモデルが xsmall | その確かめを消した（`Converter::Mitsume` と閾値は同じ） | 同上 |
@@ -142,14 +142,14 @@ T012 で sweet の経路（sweet-engine の辞書・格子・zenz、`fluentim-ru
 | `config_txt.rs` `summary_names_every_key_and_value`・`m008_summary_has_the_five_keys_and_the_whole_list` | 要約に `zenz_model = xsmall` | 要約に `converter` も zenz のモデルの key もない。入力ログの key は `stable_k = 1` の後 | 同上 |
 | `config_txt.rs` `m008_log_keys_follow_zenz_model_in_order` | 17 の key、入力ログの key が zenz のモデルの key の後 | `m008_log_keys_follow_stable_k_in_order`: 15 の key、入力ログの key が `stable_k` の後 | 同上 |
 | `config_txt.rs` `e6_any_bytes_never_panic` | 部品に zenz のモデルの key | 部品に `converter` も足した | 消した key でも落ちないこと |
-| `config_txt.rs` `converter_key_sits_right_before_zenz_model`・`converter_reads_sweet_and_mitsume`・`invalid_converter_falls_back_to_mitsume_with_one_warning`・`converter_sweet_alone_gives_the_previous_defaults` | `converter` の読み方と `sweet` の前の既定 | 消した。代わりに `removed_converter_and_zenz_keys_are_ignored_with_one_warning`（どの値でも key ごとに 1 行、設定は変わらない）と `converter_thresholds_name_both_converters`（評価の M006 の判定が読む 2.7・1.39 と Mitsume の値） | `converter` は key でない |
+| `config_txt.rs` `converter_key_sits_right_before_zenz_model`・`converter` の 2 つの値を読むテスト・`invalid_converter_falls_back_to_mitsume_with_one_warning`・`converter = sweet` だけで前の既定に戻るテスト | `converter` の読み方と `sweet` の前の既定 | 消した。代わりに `removed_converter_and_zenz_keys_are_ignored_with_one_warning`（どの値でも key ごとに 1 行、設定は変わらない）と `converter_thresholds_name_both_converters`（評価の M006 の判定が読む 2.7・1.39 と Mitsume の値） | `converter` は key でない |
 | `config_txt.rs` `mitsume_without_threshold_line_uses_the_mitsume_threshold`・`mitsume_without_strong_line_uses_the_mitsume_strong_nats` | `converter` の行の前後で閾値の行が勝つ、`converter = sweet` で 2.7・1.39 | 1 つの `without_threshold_or_strong_line_the_mitsume_values_hold` にした（行がなければ Mitsume の値、行が勝つ、不正な行は Mitsume の値を名指す。消した key を書いても Mitsume の値） | 同上 |
 | `worker.rs` `zenz_model_names` | zenz のモデルの名前、`select_model`・`select_converter` の形 | 消した。`the_judge_is_mitsume`（`Settings::default().converter` が Mitsume）だけ残した | zenz のモデルと切り替えの入口を消した |
 | `worker.rs` `small_model_loads_from_the_package_when_given` | `FLUENTIM_TEST_PKG` があれば small と `system.dict` を読む（所見だけ） | 消した | 同上 |
 | `worker.rs` `e6_judge_calls_never_overlap_across_a_replace` | 説明が「Mitsume から `converter = sweet` へ」 | 説明だけ変えた（作業スレッドの入れ替えの確かめは同じ） | IME はもう入れ替えない。作業スレッドの入れ替えの仕組みとその確かめは残す |
-| `crates/rule/tests/engine_model.rs`・`english_model.rs`・`length_hold.rs`・`scorer_seam.rs` | zenz の `Engine`（sweet-engine の候補と自前のランタイムの採点）の確かめ | ファイルごと消した | `crates/rule/src/engine.rs`（zenz の `Engine`）を消した。判定の継ぎ目（`judge.rs`）と規則の確かめ（`logic.rs`・`rule_core.rs` ほか）は残す |
+| `crates/rule/tests/engine_model.rs`・`english_model.rs`・`length_hold.rs`・`scorer_seam.rs` | zenz の `Engine`（上流から引き継いだエンジン の候補と自前のランタイムの採点）の確かめ | ファイルごと消した | `crates/rule/src/engine.rs`（zenz の `Engine`）を消した。判定の継ぎ目（`judge.rs`）と規則の確かめ（`logic.rs`・`rule_core.rs` ほか）は残す |
 | `crates/rule/tests/rule_core.rs` `engine_is_send` | `Engine` が `Send` | 消した | 同上 |
-| `crates/runtime/tests/*`（`determinism.rs`・`length_bound.rs`・`scoring.rs`・`tokenizer.rs`）、`crates/dictc` | 自前のランタイムと辞書の作成の確かめ | クレートごと消した | `fluentim-runtime` と `sweet-dictc` を消した |
+| `crates/runtime/tests/*`（`determinism.rs`・`length_bound.rs`・`scoring.rs`・`tokenizer.rs`）、`crates/dictc` | 自前のランタイムと辞書の作成の確かめ | クレートごと消した | `fluentim-runtime` と 辞書を作るコマンド を消した |
 
 ## 前の既定と Mitsume の続けての測定（T009、INTENT SC1・SC2・E1–E4）
 
@@ -212,7 +212,7 @@ verdict: pass
 - tech_terms.tsv: carried — `slice tech_terms.tsv`: Mitsume ajimee 0/0, mozc 0/1 vs previous ajimee 0/0, mozc 0/1 (equal); the table itself is not read
 - net_slang.tsv: dropped — `slice net_slang.tsv: not exercised (0 items)` in both reports (effect 0, not measurable on the pinned data)
 - emoji.tsv: dropped — `slice emoji.tsv: not exercised (0 items)` in both reports (effect 0, not measurable on the pinned data)
-- eval/everyday.tsv: dropped — effect 0: no reader in the evaluation or the IME (static reason; the file itself stays until M009, DOCS-AUDIT #1)
-- eval/newwords.tsv: dropped — effect 0: no reader in the evaluation or the IME (static reason; the file itself stays until M009, DOCS-AUDIT #2)
+- eval/everyday.tsv: dropped — effect 0: no reader in the evaluation or the IME (static reason; the file was deleted in M009, DOCS-AUDIT #1)
+- eval/newwords.tsv: dropped — effect 0: no reader in the evaluation or the IME (static reason; the file was deleted in M009, DOCS-AUDIT #2)
 
 注: 継いだ同音の保留は、この test の分割では誤確定率を 0.04 ポイント上げ、保留率を 0.21 ポイント下げました（Mitsume の報告の `homophones off` の行）。オーナーの判断で継いでいるので、ここでは数をそのまま書きます（N4）。

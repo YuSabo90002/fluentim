@@ -1,6 +1,6 @@
 //! `--slices` (M008 T006, INTENT E3, E4, N6): the context-bearing line over
 //! the judged AJIMEE items with a non-empty `context_text`, the five
-//! character-class slice lines in order (the slices that read sweet-engine
+//! character-class slice lines in order (the slices that read the earlier dictionary's
 //! data were removed in M008 T011, INTENT E8), `not exercised (0 items)` for a slice no item exercises,
 //! the membership rules, and the `args:` suffix. No model: the verdicts come
 //! from a word-table judge through the quality pass.
@@ -134,7 +134,7 @@ fn membership_rules() {
     assert!(!member("katakana", "ー"));
     assert!(member("width", "ＡＢＣ"));
     assert!(!member("width", "ABC"));
-    // The removed slices (sweet-engine phrases and tables) match nothing.
+    // The removed slices (the earlier dictionary's phrases and tables) match nothing.
     for (name, expected) in [
         ("release-phrases", "v1.2出たね"),
         ("greeting-phrases", "こんにちは。"),

@@ -1,6 +1,6 @@
 //! C ABI over the fluentim input machine, used by the fcitx5 addon (`cpp/`).
 //!
-//! One `SweetContext` per input context; its state is a
+//! One `FluentimContext` per input context; its state is a
 //! [`fluentim_input::InputMachine`]. The frontend feeds key
 //! events with X keysyms. After every call that changes the state the
 //! frontend reads the snapshot (commit text, preedit) through the getters;
@@ -9,7 +9,7 @@
 //! Judgments run on one worker thread shared by every input context
 //! ([`worker::JudgeWorker`] over one [`fluentim_mitsume::ImeJudge`]). When a result
 //! is ready, the notify callback is called on the worker thread; the frontend
-//! then calls `sweet_apply_live` on its main thread, which applies it with
+//! then calls `fluentim_apply_live` on its main thread, which applies it with
 //! [`InputMachine::apply_judgment`] (a result for an older reading is dropped).
 //!
 //! The judge is the only converter (M008 T012): the embedded Mitsume engine
@@ -19,8 +19,9 @@
 //! Only one Mitsume engine exists in the process, so two engines never judge
 //! at the same time. Mitsume converts only through its public reading
 //! conversion: no input history, user lexicon or other learning is fed, and
-//! nothing typed is written for conversion. Only `paths` is taken from
-//! sweet-engine; its dictionary, converter and the zenz models are gone.
+//! nothing typed is written for conversion. The per-user paths come from
+//! `fluentim-paths` (read-only); the earlier dictionary converter and the zenz
+//! models are gone.
 //!
 //! Settings come from `config.txt` ([`config`]). Each context compares the
 //! file's mtime with the one it last read at the start of every key event
@@ -33,7 +34,7 @@
 //! context drains the machine's events ([`InputMachine::take_log_events`]) and
 //! hands them to its [`logging::Recorder`], which records them only when
 //! [`logging::should_record`] allows it for the context's application, frontend
-//! and capability flags (given by the frontend through `sweet_context_set_info`)
+//! and capability flags (given by the frontend through `fluentim_context_set_info`)
 //! and the log keys of `config.txt`. The log keys last read by any context apply
 //! to every context; while `config.txt` has changed since that read, nothing is
 //! recorded. A failed write never changes what the call returns.
@@ -52,7 +53,7 @@ use std::time::SystemTime;
 use fluentim_input::{InputMachine, JudgeTicket, SpanKind};
 use fluentim_log::{Cause, Record, Writer};
 use fluentim_rule::Response;
-use sweet_engine::paths;
+use fluentim_paths as paths;
 
 pub mod config;
 mod ffi;
@@ -61,7 +62,7 @@ pub mod logging;
 pub mod worker;
 
 pub use config::{
-    Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, SWEET_STRONG_NATS, SWEET_THRESHOLD_NATS, Settings,
+    Converter, LogSettings, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Settings,
     converter_thresholds, parse_config,
 };
 use logging::{ContextInfo, Recorder, Sink};
@@ -186,7 +187,7 @@ struct Snapshot {
     aux: CString,
 }
 
-pub struct SweetContext {
+pub struct FluentimContext {
     machine: InputMachine,
     open: bool,
     /// Generation of the last submitted ticket (no duplicate requests).
@@ -262,7 +263,7 @@ fn read_settings(path: Option<&Path>) -> (Settings, Vec<String>) {
     }
 }
 
-impl SweetContext {
+impl FluentimContext {
     fn new() -> Self {
         Self {
             machine: InputMachine::with_config(Settings::default().input),

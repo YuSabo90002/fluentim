@@ -9,9 +9,9 @@
 //! compared with the name after the last `/` of `program()`, case-insensitively and
 //! exactly; `log_exclude` adds names and cannot remove the defaults.
 
-use sweet_fcitx5::LogSettings;
-use sweet_fcitx5::config::DEFAULT_LOG_EXCLUDE;
-use sweet_fcitx5::logging::{
+use fluentim_fcitx5::LogSettings;
+use fluentim_fcitx5::config::DEFAULT_LOG_EXCLUDE;
+use fluentim_fcitx5::logging::{
     CAP_DISABLE, CAP_PASSWORD, CAP_SENSITIVE, CAP_TERMINAL, ContextInfo, is_excluded, should_record,
 };
 

@@ -2,7 +2,7 @@
 //! every row of the table maps to the key the input machine expects.
 
 use fluentim_input::Key;
-use sweet_fcitx5::{Input, MOD_ALT, MOD_CTRL, MOD_SHIFT, translate};
+use fluentim_fcitx5::{Input, MOD_ALT, MOD_CTRL, MOD_SHIFT, translate};
 
 /// Both preedit states: the table's keys do not depend on it.
 const BOTH: [bool; 2] = [false, true];

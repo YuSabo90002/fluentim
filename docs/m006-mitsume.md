@@ -6,9 +6,9 @@ M006 で測ったことと、その結果をまとめた報告です。測った
 
 ### 何を比べたか
 
-mitsume-v1-nano（Mitsume）と zenz-v3.1-xsmall（今の IME の変換器）を、同じ機械（`machine: AMD Ryzen 7 9800X3D 8-Core Processor`、両方の報告の header の行）・同じコーパス・同じ部分集合（`full`）・同じ種（`20261211`）・同じ打鍵の再生の分割（UD GSD test、328 行）で比べました。判定は `fluentim-eval --versus` が出したもので、`eval/baseline/mitsume-v1-nano-versus.txt` に標準出力をそのまま保存しています。
+mitsume-v1-nano（Mitsume）と zenz-v3.1-xsmall（M006 の時点の IME の変換器。M008 で Mitsume に替え、zenz の経路は消しました）を、同じ機械（`machine: AMD Ryzen 7 9800X3D 8-Core Processor`、両方の報告の header の行）・同じコーパス・同じ部分集合（`full`）・同じ種（`20261211`）・同じ打鍵の再生の分割（UD GSD test、328 行）で比べました。判定は `fluentim-eval --versus` が出したもので、`eval/baseline/mitsume-v1-nano-versus.txt` に標準出力をそのまま保存しています。
 
-- **zenz の数（品質・遅延・メモリのすべて）**: M005 の基準 `eval/baseline/own-x86_64-xsmall.txt` から読んだものです（自前のランタイム int8、IME の既定 `2.7 / 1.39`、`hold 3`、`--threads 8`、遅延 3 回）。このファイルは M005 の T004（コミット `0f58828`、2026-12-13）で、オーナーが VM を止めた静かな機械で測ったもので、この milestone の実行ではありません（持ち主の訂正「zenz は記録を流用、測り直しは最小限で」）。zenz の経路は M006 で変わっておらず、`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` は `compare: identical` です。
+- **zenz の数（品質・遅延・メモリのすべて）**: M005 の基準 `eval/baseline/own-x86_64-xsmall.txt` から読んだものです（自前のランタイム int8、IME の既定 `2.7 / 1.39`、`hold 3`、`--threads 8`、遅延 3 回）。このファイルは M005 の T004（コミット `0f58828`、2026-12-13）で、オーナーが VM を止めた静かな機械で測ったもので、この milestone の実行ではありません（持ち主の訂正「zenz は記録を流用、測り直しは最小限で」）。zenz の経路は M006 で変わっておらず、`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` は `compare: identical` でした（M006 の時点の結果。M008 の T011 で zenz の経路を消したので、今この報告は読むだけの記録で、`--compare` は終了状態 1 で断ります）。
 - **Mitsume の数**: この milestone の T006 で測った `eval/baseline/mitsume-v1-nano-x86_64.txt` です（`--engine mitsume --subset full --seed 20261211 --threads 8 --latency-passes 3 --threshold-nats 2.0`）。動作点は INTENT E3 に従って dev で選んだ `gap` の閾値 `2.0`（`eval/baseline/mitsume-v1-nano-dev-sweep.txt` の `chosen:` の行、`hold = 3`）。品質の回は 1 スレッド（`quality threads: 1`）、遅延は zenz と同じ 8 スレッド・3 回です。遅延は、オーナーが 2026-12-16 に機械が静か（Windows の VM などの重い作業を止めた）と確かめた後に測りました。
 - そのため、**2 つのエンジンの遅延とメモリは、同じ機械の別の日の回で測ったもの**です（zenz は 2026-12-13 ごろの M005、Mitsume は 2026-12-16）。
 
@@ -75,7 +75,7 @@ fluentim の測った `ajimee exact match` 90.76 %（184 項目）は、作者�
 | 2 | 7.24 % | 61/328（18.60 %） | 67.91 % | 25.565 / 23.000 / 43.000 | 842 | `eval/baseline/own-x86_64-xsmall-hold2.txt`（`--subset full --latency-passes 0 --hold 2` で測った） |
 | 3 | 6.83 % | 50/328（15.24 %） | 72.62 % | 34.425 / 32.000 / 52.000 | 732 | `eval/baseline/own-x86_64-xsmall.txt`（M005 の基準。測り直さずに写した） |
 
-3 つの行は `eval/baseline/own-x86_64-xsmall-hold-sweep.txt` にも 1 行ずつ写しています。`hold 3` の行は、持ち主の訂正「zenz は記録を流用、測り直しは最小限で」に従って、M005 の `eval/baseline/own-x86_64-xsmall.txt`（遅延の回の数のほかは同じ args）から写しました。zenz の経路は変わっておらず、`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` は `compare: identical` のままです。AJIMEE と Mozc の変換の行は `hold` を使わないので、3 つの報告で同じです（`ajimee exact match: 135/184`）。
+3 つの行は `eval/baseline/own-x86_64-xsmall-hold-sweep.txt` にも 1 行ずつ写しています。`hold 3` の行は、持ち主の訂正「zenz は記録を流用、測り直しは最小限で」に従って、M005 の `eval/baseline/own-x86_64-xsmall.txt`（遅延の回の数のほかは同じ args）から写しました。zenz の経路は変わっておらず、`--compare eval/baseline/own-x86_64-xsmall-reduced.txt` は `compare: identical` のままでした（M006 の時点の結果。M008 の後は読むだけの記録です）。AJIMEE と Mozc の変換の行は `hold` を使わないので、3 つの報告で同じです（`ajimee exact match: 135/184`）。
 
 ### 決まった規則がどれだけ流れ方を決めているか
 

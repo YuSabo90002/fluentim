@@ -1,0 +1,15 @@
+[package]
+name = "fluentim-paths"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Read-only per-user paths of fluentim (XDG base directories)"
+
+[lib]
+name = "fluentim_paths"
+path = "src/lib.rs"
+
+[dev-dependencies]
+# Only to pin the input log's directory beside config.txt and the data
+# directory in tests/per_user_paths.rs.
+fluentim-log = { path = "../log" }

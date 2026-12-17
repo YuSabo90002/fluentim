@@ -22,7 +22,7 @@ fluentim が作者の機で動くことを確かめる手順です。導入、�
 
 ## 導入
 
-ここでの目的は 2 つです。作者の機に fluentim を入れ、fcitx5 で `fluentim` を有効にします。sweet-ime と並べて入れても、sweet-ime の設定とデータが変わらないことを確かめます。
+ここでの目的は、作者の機に fluentim を入れ、fcitx5 で `fluentim` を有効にすることです。
 
 ### 1. 作る（機械で確かめる）
 
@@ -62,7 +62,6 @@ ls -R "$out"
             type = "fcitx5";
             fcitx5.addons = [
               fluentim.packages.${pkgs.stdenv.hostPlatform.system}.fluentim
-              # sweet-ime も並べて入れる場合はここに残す
             ];
           };
         })
@@ -89,15 +88,7 @@ export FCITX_ADDON_DIRS="$HOME/.nix-profile/lib/fcitx5:${FCITX_ADDON_DIRS:-}"
 export XDG_DATA_DIRS="$HOME/.nix-profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 ```
 
-### 3. sweet-ime の設定とデータの記録を取る（再起動の前）
-
-```sh
-snap() { find ~/.config/sweet-ime ~/.local/share/sweet-ime -exec stat -c '%Y %s %n' {} + 2>/dev/null | sort -k3; }
-snap > /tmp/sweet-ime-before.txt
-wc -l /tmp/sweet-ime-before.txt
-```
-
-### 4. fcitx5 を再起動してログを見る
+### 3. fcitx5 を再起動してログを見る
 
 ```sh
 fcitx5 -rd 2>&1 | tee /tmp/fcitx5-fluentim.log
@@ -117,7 +108,7 @@ fluentim: mitsume-v1-nano loaded from <out>/share/fluentim/mitsume-v1-nano (thre
 
 この行が出れば、Mitsume のモデルと辞書はリポジトリでなく、導入済みの addon の出力から読まれています。`threads:` は Mitsume を開いたスレッド数（`min(CPU 数, 8)`）、`english.dat:` は同梱の `english.dat` があったかです（IME は使いません）。変換は Mitsume だけで、zenz のモデルや `system.dict` の行は出ません。
 
-### 5. fluentim を有効にする
+### 4. fluentim を有効にする
 
 次のどちらかで、入力メソッドの一覧に `fluentim` を足します。
 
@@ -126,27 +117,14 @@ fluentim: mitsume-v1-nano loaded from <out>/share/fluentim/mitsume-v1-nano (thre
 
 一覧で次を見ます。
 
-- `Sweet IME` と `fluentim` が別々に並ぶこと（sweet-ime も入れている場合）。
 - `fluentim` を選べること。
-
-### 6. sweet-ime の設定とデータが変わらないことを確かめる（使った後）
-
-下の経路ごとの節で fluentim を使い終えてから実行します。
-
-```sh
-snap > /tmp/sweet-ime-after.txt
-diff /tmp/sweet-ime-before.txt /tmp/sweet-ime-after.txt && echo "sweet-ime: unchanged"
-ls -la ~/.config/fluentim ~/.local/share/fluentim 2>&1   # 設定を書いていなければ、無くてもよい
-```
-
-`sweet-ime: unchanged` と出ればよい結果です。ただし、確認の間に sweet-ime 自身を使った場合は除きます。
 
 ## 経路ごとの確認の決まり
 
 fluentim はアプリと 4 つの経路でつながります。経路ごとに、下の 4 つの節の手順を作者が自分の機（Hyprland の Wayland と XWayland）で行い、結果を「記録欄」の経路ごとの書式で残します。
 
 - **人が見て確かめる項目です。** 画面に何が描かれたかは、機械の確認（「機械で確かめる部分」の D-Bus の確認と単体テスト）では見えません。機械の確認が全部 `ok` でも、経路ごとの手で見る確認の代わりにはなりません。各経路の SC の根拠は、その経路のアプリで作者が見た記録欄の行です。
-- **前提**: 「導入」の 4. で `fcitx5 -rd` を端末で動かし、入力メソッドを `fluentim` にしておきます。fcitx5 の `classicui`（候補窓を描く）・`waylandim`・`xim` の addon は有効のままにします。config.txt は消しておくか、既定値だけにします（「config.txt」の節）。
+- **前提**: 「導入」の 3. で `fcitx5 -rd` を端末で動かし、入力メソッドを `fluentim` にしておきます。fcitx5 の `classicui`（候補窓を描く）・`waylandim`・`xim` の addon は有効のままにします。config.txt は消しておくか、既定値だけにします（「config.txt」の節）。
 - **作者の機にないアプリ・繋がらない経路・描かれない書式**: そのアプリや経路を黙って省きません。記録欄のその経路の行に「機にない」「繋がらない（繋がった方式: …）」「下線が描かれない」「強調が描かれない」などと観察を書きます。その行は最終レビューで `NEEDS-USER` として作者が裁定します。
 - **打った文を記録欄に写すとき**: 手順書の「確認に使う文」だけを打ち、ほかの私的な文は打ちません。
 - **起動の行**: 各節の起動の行は `setsid -f env … <コマンド>` の形です。アプリが入っていないときは `setsid -f env … nix shell nixpkgs#<パッケージ> -c <コマンド> …` の形の行を使います。末尾の `&` で後ろに回すと、端末を閉じたときや、エージェントの `!` などの一度きりのシェルから起動したときにアプリが殺されるので、`setsid -f` で端末から切り離します。
@@ -308,7 +286,7 @@ XWayland の上の X11 のアプリが、fcitx5 の `xim` でつながる経路�
   2. 打ったときの見え方。既定の **over-the-spot** では、preedit が xterm の行の中でなく、fcitx5 の描く小さな窓（カーソルの近く）に出ます。**on-the-spot** なら、preedit が xterm の行の中のカーソルの位置に xterm の字で描かれます。**root** なら、preedit が画面の端などの別の欄に出ます。見えた方式を記録欄に書きます。
 - **on-the-spot を試したいとき（任意）**: 主の確認（既定の over-the-spot）の後に、次の手順で試せます。終わったら xim.conf を元に戻し、fcitx5 を再起動します。
   1. 作者の fcitx5 の XIM の設定ファイル `~/.config/fcitx5/conf/xim.conf` に `UseOnTheSpot=True` の 1 行を書きます（`fcitx5-configtool` の「アドオン」→「XIM Frontend」の「On The Spot スタイルを使う」をオンにしても同じです）。
-  2. fcitx5 を再起動します（「導入」の 4. の行）。
+  2. fcitx5 を再起動します（「導入」の 3. の行）。
   3. xterm を `preeditType` 付きで起動します。
 
      ```sh
@@ -431,7 +409,7 @@ preedit が空でないときに config.txt を書き換えて保存しても、
 
 日本語の中に英単語を混ぜて打ったときの判別を、text-input-v3 の GNOME Text Editor と、IM モジュールの mousepad の 2 つで作者が手で見て確かめます（XIM の経路での英日の判別の確認は範囲外です）。
 
-- **前提**: 「導入」の 4. のとおり、`fcitx5 -rd` を端末で動かし、入力メソッドを `fluentim` にしておきます。`nix profile` で入れたときは、`FCITX_ADDON_DIRS` に `$HOME/.nix-profile/lib/fcitx5` を含めて fcitx5 を起動します（付けないと `fluentim` が読まれません）。config.txt は消しておくか、既定値だけにします。
+- **前提**: 「導入」の 3. のとおり、`fcitx5 -rd` を端末で動かし、入力メソッドを `fluentim` にしておきます。`nix profile` で入れたときは、`FCITX_ADDON_DIRS` に `$HOME/.nix-profile/lib/fcitx5` を含めて fcitx5 を起動します（付けないと `fluentim` が読まれません）。config.txt は消しておくか、既定値だけにします。
 - **判別のきまり**: ローマ字の変換の後に英字が残る綴り（`test`・`KeyBoard`・`is` など）は英語、英単語の表にあってローマ字でも英字を残さず読める語（`made`・`kite`・`hello`）は「両方に読める語」、それ以外は日本語です。分類は打鍵の英字の並びで行い、大文字小文字は区別しません（大文字小文字は流す文字列を打鍵のとおりに戻すだけです）。英語の後の Space は半角の空白（U+0020）を付けて英単語ごとその場で流し、左の保留中の文節をすべて決定して先に流します。両方に読める語の後の Space は全角の空白として preedit に入り、語は保留中の文節のまま右の文脈を待ちます。
 - **実物のモデルでの両方に読める語**: wave 1 の所見では、実物のモデルは両方に読める語をたいてい日本語（仮名や漢字）に決めます。英語の綴りにしたいときは、保留中に `Ctrl+J` で候補窓を出し、英語の綴りの候補を選びます（誤判別の直し方は候補窓です）。どちらに決まったかは合否にせず、記録欄に表記を書きます。
 - **確認に使う文**: 下の打鍵列だけを使います（作った中立の文です。ほかの私的な文は打ちません）。
@@ -502,7 +480,7 @@ fluentim が入力の事象を手元の置き場（`$XDG_STATE_HOME/fluentim/log
 
 - **機械の確認は記録の代わりになりません**: 「機械で確かめる部分」の D-Bus の確認（入力ログの場面）と単体テストは補助の証拠です。入力ログの証拠は、下の 3 つの小節の手順で作者が記録欄に残した場面ごとの記録です。自動の確認の合格は、この記録の代わりになりません。
 - **ログの中身は記録欄に貼りません**: リポジトリは公開です。記録欄に書くのは、件数・権限・行数と大きさと更新時刻の差だけです。ログの行・打った文字列・流した表記は、記録欄にも返答にも貼りません。
-- **前提**: 「導入」の 4. のとおり、`fcitx5 -rd` を端末で動かし、入力メソッドを `fluentim` にしておきます。`nix profile` で入れたときは、次の行で fcitx5 を起動し直します（`FCITX_ADDON_DIRS` を付けないと `fluentim` が読まれません）。
+- **前提**: 「導入」の 3. のとおり、`fcitx5 -rd` を端末で動かし、入力メソッドを `fluentim` にしておきます。`nix profile` で入れたときは、次の行で fcitx5 を起動し直します（`FCITX_ADDON_DIRS` を付けないと `fluentim` が読まれません）。
 
   ```sh
   export FCITX_ADDON_DIRS="$HOME/.nix-profile/lib/fcitx5:${FCITX_ADDON_DIRS:-}"; export XDG_DATA_DIRS="$HOME/.nix-profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"; fcitx5 -rd
@@ -622,6 +600,8 @@ CARGO_NET_OFFLINE=true nix develop -c cargo test --locked --release --manifest-p
 CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh "$out"
 ```
 
+私的な D-Bus の設定ファイルは、devShell が環境変数 `FLUENTIM_TEST_DBUS_CONFIG` に入れ、`run-dbus-harness.sh` がそれを読みます（M009 で前の名前から改名しました。使い方は同じです）。
+
 `run-dbus-harness.sh` は、作った addon を私的な fcitx5 に読み込ませ、`ProcessKeyEvent` で打鍵を送ります。届いた `CommitString` と `UpdateFormattedPreedit` を見て、次を確かめます。
 
 - fcitx5 のログに `fluentim: mitsume-v1-nano loaded from $out/share/fluentim/mitsume-v1-nano (threads: <数>; english.dat: yes)` がちょうど 1 行あり、zenz のモデルと `system.dict` の行がない。
@@ -676,14 +656,14 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 
 長い文で自動で流れた回数と、打鍵から preedit の更新が止まるまでの時間、候補の数と巡回で見えた範囲の数、編集モードで先頭まで食べられた左矢印の数、Ctrl+K で確定した文字数、長い文の文字数とバイト数は、合否にせず `finding:` の行に出ます。
 
-**機械の確認は、手で見る確認の代わりになりません**。D-Bus の確認は私的な fcitx5 の D-Bus の口だけを通り、Wayland（text-input-v3・text-input-v1）・IM モジュール・XIM の経路も、アプリが下線や強調をどう描くかも通りません。人が見て確かめる項目は、上の「導入」の 2.〜6.、「入力ログ」の 3 つの小節、経路ごとの 4 つの節「text-input-v3（GTK4・Qt 6・Firefox）」「text-input-v1（Chromium）」「IM モジュール」「XIM」、「config.txt」の「作者が導入済みの fluentim で確かめる手順」、「候補窓」の 2.〜6. 、「英日の判別」の 2 つの小節です。英日の判別の D-Bus の場面と単体テストの合格も、英日の判別の記録欄の記録の代わりになりません。入力ログの D-Bus の場面と単体テストの合格も、入力ログの記録欄の記録（「入力ログ」の 3 つの小節）の代わりになりません。
+**機械の確認は、手で見る確認の代わりになりません**。D-Bus の確認は私的な fcitx5 の D-Bus の口だけを通り、Wayland（text-input-v3・text-input-v1）・IM モジュール・XIM の経路も、アプリが下線や強調をどう描くかも通りません。人が見て確かめる項目は、上の「導入」の 2.〜4.、「入力ログ」の 3 つの小節、経路ごとの 4 つの節「text-input-v3（GTK4・Qt 6・Firefox）」「text-input-v1（Chromium）」「IM モジュール」「XIM」、「config.txt」の「作者が導入済みの fluentim で確かめる手順」、「候補窓」の 2.〜6. 、「英日の判別」の 2 つの小節です。英日の判別の D-Bus の場面と単体テストの合格も、英日の判別の記録欄の記録の代わりになりません。入力ログの D-Bus の場面と単体テストの合格も、入力ログの記録欄の記録（「入力ログ」の 3 つの小節）の代わりになりません。
 
 ## よくある失敗
 
 | 見え方 | 原因と対処 |
 |--------|------------|
 | 入力メソッドの一覧に `fluentim` がない | fcitx5 が addon を見つけていません。NixOS では `i18n.inputMethod.fcitx5.addons` に入れてから `nixos-rebuild switch` し、ログインし直します。`nix profile` では `FCITX_ADDON_DIRS`・`XDG_DATA_DIRS` を fcitx5 の起動環境に足します。 |
-| ログに `Could not locate library fluentim.so` が出る | `nix profile` で入れた fluentim を fcitx5 が見つけていません。`FCITX_ADDON_DIRS` に `$HOME/.nix-profile/lib/fcitx5` を含めて fcitx5 を起動します（「導入」の 4.）。 |
+| ログに `Could not locate library fluentim.so` が出る | `nix profile` で入れた fluentim を fcitx5 が見つけていません。`FCITX_ADDON_DIRS` に `$HOME/.nix-profile/lib/fcitx5` を含めて fcitx5 を起動します（「導入」の 3.）。 |
 | 端末から起動したアプリがすぐ消える | 末尾の `&` で後ろに回したアプリは、端末や一度きりのシェルが終わると殺されます。`setsid -f env … ` の形の起動の行を使います。 |
 | xterm で IM がまったく効かない | fcitx5 の既定（`UseOnTheSpot` がオフ）のまま `-xrm 'XTerm*preeditType: OnTheSpot'` を付けています。外して既定の over-the-spot で起動します（「XIM」の節）。 |
 | 打った英字がそのまま入る（ログに `fluentim: mitsume-v1-nano not found`） | Mitsume のモデルと辞書が見つかっていません。`$out/share/fluentim/mitsume-v1-nano/` を確かめます。試しに別の場所のものを使うときは、`FLUENTIM_MITSUME`（ディレクトリ）で指定できます。 |
@@ -708,7 +688,6 @@ CARGO_NET_OFFLINE=true nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh
 | アプリ | 例 GNOME Text Editor 47.x（Wayland）、xterm 39x（X11）（経路ごとの結果は下の経路ごとの書式に書く） |
 | 導入 | NixOS の設定 / nix profile、初回の nix build の時間 |
 | ログの行 | `fluentim: mitsume-v1-nano loaded from ...` の写し |
-| sweet-ime の設定とデータ | unchanged / 変わった（diff の写し） |
 | 気づいた点 | |
 ```
 

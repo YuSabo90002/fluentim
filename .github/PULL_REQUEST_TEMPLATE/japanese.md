@@ -4,7 +4,7 @@
 
 ## 影響範囲
 
-<!-- fcitx5 の addon（crates/fcitx5）/ エンジン（crates/engine・crates/runtime・crates/dictc）/ 判定（crates/rule）/ 入力（crates/input）/ 入力ログ（crates/log）/ Nix の導入（flake.nix・nix/）/ ドキュメント など -->
+<!-- fcitx5 の addon（crates/fcitx5）/ 変換（crates/mitsume）/ 設定とデータの置き場（crates/paths）/ 判定（crates/rule）/ 入力（crates/input）/ 入力ログ（crates/log）/ Nix の導入（flake.nix・nix/）/ ドキュメント など -->
 
 ## 確認したこと
 

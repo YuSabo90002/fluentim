@@ -4,13 +4,13 @@ fluentim は、変換キーも確定キーも押さずに日本語を入力す�
 
 fluentim は以前 sekkai という名前でした。
 
-fluentim は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソースを土台にしています。下の「出典とライセンス」を見てください。
+出典は下の「出典とライセンス」を見てください。
 
 ## 対象
 
 - Linux の fcitx5 だけを対象にします（Wayland の text-input-v3・text-input-v1 と、X11 の IM モジュール・XIM）。IBus・macOS・Windows・Android には対応しません。
 - 推論も記録もすべてローカルで行います。打った内容を外部に送りません。
-- 設定とデータは `$XDG_CONFIG_HOME/fluentim`（既定 `~/.config/fluentim`）と `$XDG_DATA_HOME/fluentim`（既定 `~/.local/share/fluentim`）に置きます。入力ログは `$XDG_STATE_HOME/fluentim/log`（既定 `~/.local/state/fluentim/log`）に置きます（下の「入力ログ」）。sweet-ime の `~/.config/sweet-ime`・`~/.local/share/sweet-ime` は読みも書きもしないので、sweet-ime と並べて入れられます。
+- 設定とデータは `$XDG_CONFIG_HOME/fluentim`（既定 `~/.config/fluentim`）と `$XDG_DATA_HOME/fluentim`（既定 `~/.local/share/fluentim`）に置きます。入力ログは `$XDG_STATE_HOME/fluentim/log`（既定 `~/.local/state/fluentim/log`）に置きます（下の「入力ログ」）。
 
 ## 現在の状態
 
@@ -24,12 +24,12 @@ fluentim は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソ
 - 英日の判別: ローマ字として読み切れない英単語（`test`・`KeyBoard`・`is` など）の直後の Space で、その左の保留中の文節を句点と同じに決定して流し、続けて英単語を打鍵のとおりの大文字小文字で、後ろに半角の空白（U+0020）を付けて流す。日本語に空白なしで続けた英単語（`kyouhatest`）は、前の読める部分（きょうは）を日本語のまま残し、末尾の英単語だけを一つの文節にする。句点・`Enter` の直前の英単語は空白を付けずに英語のまま流す。大文字で始まることは判別に使わない（大文字小文字は流す文字列を打鍵のとおりに戻すだけ）。英語とも日本語とも読める語（`made`・`kite`・`hello`）は英語の綴りも判定の候補に入れて保留中の文節として残し、右の文脈で英語か日本語かが決まる（後ろの Space は全角で preedit に入れ、英語の綴りに決まったときだけ半角にして流す）。英語の文節の `Ctrl+J` では、候補窓に英語の綴り（打鍵のとおりの大文字小文字）と仮名の候補が並ぶ。半角/全角は IME のオン/オフの切り替えのままで、英日を反転するキーはない。打ち間違いの補正と、判別の直し方の学習はしない。流した英単語と空白は確定ログ（左の文脈）に入る。
 - 入力ログ: 流した文節・区切り・選び直し・編集モードの出入り・素通りの BackSpace の回数を、手元の `~/.local/state/fluentim/log/` にだけ日ごとの JSON Lines で残す。パスワード欄・秘匿欄・端末・除外リストのアプリ・XIM・アプリ名が分からない場面では記録しない。config.txt の `log = off` で止まる（下の「入力ログ」）。
 - config.txt の設定（下の「設定」）。読点の扱いを `comma = attach|period` で選べる（既定 `attach`）。
-- 組み込みの Mitsume: 2026-12-16 の憲章の訂正（固定版の mitsume-engine を ggml ごと「そのまま組み込む」）により、固定した mitsume-engine（mitsume-core と mitsume-ggml、その ggml）を fcitx5 addon に静的に組み込み、mitsume-v1-nano を一緒に入れている。変換器は Mitsume だけ（M008 で、評価が前の既定より悪くないことを確かめてから既定にし、`eval/baseline/m008-default-check.txt`、その後で前の sweet-engine の辞書・格子・zenz の経路と `sweet-dictc`・`system.dict`・zenz のモデルを消した）。固定版のほかの推論ライブラリは入れない（`scripts/check-inference-libs.sh`）。
+- 組み込みの Mitsume: 2026-12-16 の憲章の訂正（固定版の mitsume-engine を ggml ごと「そのまま組み込む」）により、固定した mitsume-engine（mitsume-core と mitsume-ggml、その ggml）を fcitx5 addon に静的に組み込み、mitsume-v1-nano を一緒に入れている。変換器は Mitsume だけ（M008 で、評価が前の既定より悪くないことを確かめてから既定にし、`eval/baseline/m008-default-check.txt`、その後で前の変換器（上流から引き継いだ辞書・格子・zenz の経路）と、辞書を作るコマンド・`system.dict`・zenz のモデルを消した）。固定版のほかの推論ライブラリは入れない（`scripts/check-inference-libs.sh`）。
 - 対象の経路: Wayland の text-input-v3（GTK4・Qt 6・Firefox）と text-input-v1（Chromium）、XWayland の上の IM モジュールと XIM。経路ごとの確認の手順は[確認手順書](docs/walkthrough.md)にある。
 
 持たないもの:
 
-- 設定画面はありません（作らない）。sweet-ime の設定画面・更新確認・外部通信の変換・学習・打ち間違いの補正は外してあります。
+- 設定画面はありません（作らない）。土台にした上流の IME にあった設定画面・更新確認・外部通信の変換・学習・打ち間違いの補正は外してあります。
 
 ## ビルドと導入
 
@@ -43,9 +43,9 @@ nix build .#default        # = .#fluentim
 
 - `lib/fcitx5/fluentim.so`、`share/fcitx5/addon/fluentim.conf`、`share/fcitx5/inputmethod/fluentim.conf`
 - `share/fluentim/mitsume-v1-nano/`（Mitsume のモデルと辞書。`config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors` を Nix の固定出力で取得して変更せずに入れ、`english.dat` は下の「english.dat」のとおり Nix のビルドで作ります）
-- `share/fluentim/licenses/`（使用許諾の表示 `mitsume-engine.txt`・`mitsume-v1-nano.txt`・`mitsume-single-kanji.txt`・`mitsume-signs.txt`・`ggml.txt`・`dictionary-oss.txt`・`sudachidict.txt`・`english-words.txt`・`sweet-ime.txt`）
+- `share/fluentim/licenses/`（使用許諾の表示 `mitsume-engine.txt`・`mitsume-v1-nano.txt`・`mitsume-single-kanji.txt`・`mitsume-signs.txt`・`ggml.txt`・`dictionary-oss.txt`・`sudachidict.txt`・`english-words.txt`）
 
-辞書は Mitsume の `lexicon.dict` だけです。fluentim は辞書を作りません（`system.dict` と、それを作っていた `sweet-dictc` は M008 で消しました）。zenz のモデルも入れていません。
+辞書は Mitsume の `lexicon.dict` だけです。fluentim は辞書を作りません（`system.dict` と、それを作っていた辞書作成のコマンドは M008 で消しました）。zenz のモデルも入れていません。
 
 CPU の条件: `fluentim.so` に組み込んだ ggml は、ビルドする機械によらず AVX2・FMA・F16C の命令で作ります（`nix/mitsume.nix` の `ggmlBuild.cflags`）。そのため、AVX2・FMA・F16C のある x86_64 の CPU が要ります。
 
@@ -166,9 +166,11 @@ rm -r ~/.local/state/fluentim/log                     # 置き場ごと消す
 
 ## 出典とライセンス
 
-fluentim 自体のライセンスは MIT です（[LICENSE](LICENSE)）。上流の著作権表示を残しています。
+fluentim 自体のライセンスは fluentim 自身の MIT です（[LICENSE](LICENSE)、Copyright (c) 2026 YuSabo90002）。土台にした上流の MIT の表示（著作権表示・取り込み元・コミット）は、すぐ下の履歴の節に残しています。
 
 ### sweet-ime
+
+fluentim は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソースを土台にしています。そのコードと名前は M009 までにすべて fluentim のものに置き換え、上流の MIT の表示はこの節にだけ残しています。
 
 - 取り込み元: <https://github.com/frost-1256/sweet-ime>
 - コミット: `aff073b69154d25b11965e54181141508e1abb9c`（v0.8.6）

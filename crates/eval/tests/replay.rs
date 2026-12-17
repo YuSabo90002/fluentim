@@ -1,6 +1,6 @@
 //! The synchronous replay driver and the three typing metrics, pinned on a
 //! mock judge (`support::TableJudge`: one decided segment per character)
-//! with the IME's default settings (`sweet_fcitx5::Settings::default()`:
+//! with the IME's default settings (`fluentim_fcitx5::Settings::default()`:
 //! hold 3, right segments counted without the rightmost one). Under them a
 //! character flushes once four more characters stand to its right, so from
 //! the fifth kana on every kana typed flushes the oldest one.
@@ -15,7 +15,7 @@ use fluentim_input::InputConfig;
 use support::TableJudge;
 
 fn ime() -> InputConfig {
-    sweet_fcitx5::Settings::default().input
+    fluentim_fcitx5::Settings::default().input
 }
 
 /// A line of one-kana tokens typed as plain vowels: token `i` ends at key `i + 1`.

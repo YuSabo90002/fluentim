@@ -35,7 +35,7 @@
 //! Mitsume): the last segment of the whole reading, when it comes from a
 //! converted stretch, gets the context-free gap of Mitsume's candidates for
 //! its reading alone — `logic::homophone_gap` over the candidates of
-//! `Mitsume::convert("", segment reading, K)` (the sweet path's definition, a
+//! `Mitsume::convert("", segment reading, K)` (the previous converter's definition, a
 //! segment reading scored alone, with Mitsume's list in place of zenz). That
 //! extra conversion runs on every such request, after the stretch
 //! conversions, and is counted and hashed like them. Every other segment, a

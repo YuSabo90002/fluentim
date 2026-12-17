@@ -70,7 +70,7 @@ fn e5_unmatched_segment_gets_zero_and_is_counted() {
     let resp = j.judge(&req).expect("judge");
     assert_eq!(resp.segments[0].margin, 0.0);
     assert_eq!((j.unmatched, j.segments), (1, 3));
-    let mut cfg = sweet_fcitx5::Settings::default().input;
+    let mut cfg = fluentim_fcitx5::Settings::default().input;
     for &t in &cutoff::MARGINAL_GRID {
         cfg.rule.threshold_nats = t;
         let reasons = fluentim_rule::hold_reasons(&resp, &cfg.rule, &Default::default(), &Default::default());

@@ -1,7 +1,7 @@
 //! fluentim's own romaji composer (`fluentim_input::kana`), pinned by expected values
 //! only.
 //!
-//! Known differences from sweet-engine's composer with the default table: none. The
+//! Known differences from the earlier upstream composer with the default table: none. The
 //! corner rows the corpora never type (the digit separator `5.5`/`1,000`, the `z`
 //! symbol rows, full-width digits) are implemented too and pinned below; the
 //! committed `eval/baseline/composer-equality.txt` records the comparison with the

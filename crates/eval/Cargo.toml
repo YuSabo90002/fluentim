@@ -22,9 +22,9 @@ fluentim-input = { path = "../input" }
 # Only the judge seam (`Judge`, `Request`, `Response`, hold checks); the zenz
 # `Engine` and the own runtime are no longer used (M008 T011).
 fluentim-rule = { path = "../rule" }
-sweet-fcitx5 = { path = "../fcitx5" }
+fluentim-fcitx5 = { path = "../fcitx5" }
 # Mitsume: the runtime wrapper and judge of fluentim-mitsume, which pins
 # mitsume-engine to the commit in nix/mitsume.nix (sources from the Nix store,
 # .cargo/config.toml, nix/eval.nix). The IME embeds the same crate since the
-# charter correction of 2026-12-16 (sweet-fcitx5, .#fluentim).
+# charter correction of 2026-12-16 (fluentim-fcitx5, .#fluentim).
 fluentim-mitsume = { path = "../mitsume" }

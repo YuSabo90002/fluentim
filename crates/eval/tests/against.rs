@@ -1,7 +1,7 @@
 //! `--against` (yes/no per line, equality, a missing line, model or subset
 //! mismatch, the worse verdict's exit 1), and the deleted scorer selection
 //! (`--runtime` is a usage error; `--compare` of a
-//! sweet-zenz record is one stderr line and exit 1).
+//! record of the upstream zenz scorer is one stderr line and exit 1).
 
 use std::process::Command as Process;
 
@@ -137,11 +137,12 @@ fn the_command_exits_1_for_worse_and_for_a_missing_line() {
 }
 
 /// The built command: the deleted selection options exit 2, and `--compare`
-/// of a report recorded with sweet-zenz exits 1 with one stderr line.
+/// of a report recorded with the upstream zenz scorer exits 1 with one
+/// stderr line.
 #[test]
 fn the_command_refuses_the_deleted_scorer() {
     let run = |args: &[&std::ffi::OsStr]| Process::new(env!("CARGO_BIN_EXE_fluentim-eval")).args(args).output().unwrap();
-    for bad in [&["--runtime", "own"][..], &["--runtime", "sweet-zenz", "--subset", "smoke"]] {
+    for bad in [&["--runtime", "own"][..], &["--runtime", "upstream", "--subset", "smoke"]] {
         let args: Vec<&std::ffi::OsStr> = bad.iter().map(|s| s.as_ref()).collect();
         let out = run(&args);
         assert_eq!(out.status.code(), Some(2), "{bad:?}");
@@ -149,7 +150,7 @@ fn the_command_refuses_the_deleted_scorer() {
     }
     let dir = std::env::temp_dir().join(format!("fluentim-deleted-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    for header in ["", "runtime: sweet-zenz\n"] {
+    for header in ["", "runtime: upstream\n"] {
         let p = dir.join("sz.txt");
         std::fs::write(
             &p,
@@ -161,7 +162,10 @@ fn the_command_refuses_the_deleted_scorer() {
         assert!(out.stdout.is_empty());
         let err = String::from_utf8(out.stderr).unwrap();
         assert_eq!(err.lines().count(), 1, "{err}");
-        assert!(err.contains("deleted sweet-zenz scorer"), "{err}");
+        assert_eq!(
+            err,
+            "fluentim-eval: error: the report was recorded with the deleted upstream zenz scorer and cannot be rerun; the zenz path was removed in M008 and the report is a read-only record\n"
+        );
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
