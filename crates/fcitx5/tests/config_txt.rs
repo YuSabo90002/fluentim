@@ -229,10 +229,10 @@ fn summary_names_every_key_and_value() {
 const DEFAULT_SUMMARY: &str = "judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, \
 reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1";
 
-/// The input log keys of the default summary, after [`DEFAULT_SUMMARY`].
+/// The learning and input log keys of the default summary, after [`DEFAULT_SUMMARY`].
 fn default_log_summary() -> String {
     format!(
-        "log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}",
+        "learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}",
         DEFAULT_LOG_EXCLUDE.join(",")
     )
 }
@@ -347,12 +347,12 @@ fn log_flag(s: &LogSettings, key: &str) -> bool {
 #[test]
 fn m008_log_keys_follow_stable_k_in_order() {
     let keys = fluentim_fcitx5::config::KEYS;
-    assert_eq!(keys.len(), 16);
+    assert_eq!(keys.len(), 17);
     assert_eq!(&keys[..11], &[
         "judgment", "threshold_nats", "strong_nats", "hold", "homophones", "reselected", "disagreement", "unknown_word",
         "punct", "comma", "stable_k",
     ]);
-    assert_eq!(&keys[11..], &["log", "log_xim", "log_unknown_apps", "log_english", "log_exclude"]);
+    assert_eq!(&keys[11..], &["learn", "log", "log_xim", "log_unknown_apps", "log_english", "log_exclude"]);
 }
 
 #[test]
@@ -427,7 +427,7 @@ fn m008_summary_has_the_five_keys_and_the_whole_list() {
     assert!(!line.contains('\n'));
     assert!(
         line.ends_with(&format!(
-            "stable_k = 1, log = off, log_xim = on, log_unknown_apps = on, log_english = on, log_exclude = {},slack",
+            "stable_k = 1, learn = on, log = off, log_xim = on, log_unknown_apps = on, log_english = on, log_exclude = {},slack",
             DEFAULT_LOG_EXCLUDE.join(",")
         )),
         "{line}"
@@ -627,4 +627,29 @@ fn default_judgment_follows_the_recorded_default_check() {
     let want = if pass { Judgment::Marginal } else { Judgment::Margin };
     assert_eq!(DEFAULT_JUDGMENT, want);
     assert_eq!(Settings::default().input.rule.judgment, want);
+}
+
+/// Issue #4: `learn` is on by default, reads on/off/true/false, and its gate is
+/// the input log's with `learn` in place of `log`.
+#[test]
+fn learn_defaults_on_and_gates_like_the_log() {
+    let d = Settings::default();
+    assert!(d.learn);
+    assert_eq!(d.value("learn").unwrap(), "on");
+    for (value, want) in [("on", true), ("off", false), ("true", true), ("false", false)] {
+        let (s, w) = parse_config(&format!("learn = {value}\n"));
+        assert!(w.is_empty(), "{value}: {w:?}");
+        assert_eq!(s.learn, want, "{value}");
+        assert_eq!(s.log, d.log, "learn changes no log key");
+    }
+    let (s, w) = parse_config("learn = maybe\n");
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].contains("learn") && w[0].contains("既定値 on"), "{w:?}");
+    assert!(s.learn);
+    // The gate: learn in place of log, the other log keys as they are.
+    let (s, _) = parse_config("log = off\nlog_xim = on\nlog_exclude = Slack\n");
+    let g = s.learn_gate();
+    assert!(g.log && g.xim && g.exclude == vec!["Slack".to_string()]);
+    let (s, _) = parse_config("learn = off\nlog = on\n");
+    assert!(!s.learn_gate().log);
 }

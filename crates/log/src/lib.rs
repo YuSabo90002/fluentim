@@ -12,13 +12,14 @@
 //!   input and rule crates keep their write ban.
 //! - [`parse_line`] is the single read-back entry point, for tools outside the
 //!   addon; fluentim's fcitx5, input and rule crates never read the log
-//!   back (no history learning).
+//!   back. Local learning does not use the log: [`LearnStore`] keeps the
+//!   learned histories in their own files under `…/fluentim/learn/`.
 
 mod paths;
 mod writer;
 
-pub use paths::{inside_git_repo, log_dir};
-pub use writer::{WriteError, Writer, file_name_for};
+pub use paths::{inside_git_repo, learn_dir, log_dir};
+pub use writer::{LearnStore, WriteError, Writer, file_name_for};
 
 /// Version of the line format written in every record's `v`.
 pub const FORMAT_VERSION: u32 = 1;

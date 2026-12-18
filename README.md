@@ -10,6 +10,7 @@ fluentim は以前 sekkai という名前でした。
 
 - **確定操作が要らない**: 句点や `Enter` を待たずに、確かな文節から順に流れます。句点を打てば、句点までが次の打鍵で流れます。
 - **ローカルの言語モデルで変換**: 変換には [Mitsume](https://github.com/sizumita/mitsume-engine)（mitsume-v1-nano と、それを動かす ggml）を `fluentim.so` に組み込んで使います。推論も記録もすべて手元で行い、打った内容を外部に送りません。
+- **手元で学習する**: 確定した結果を手元のファイルに覚え、次からの変換を自分の書き方に寄せます（既定で有効、`learn = off` で止まります）。
 - **英単語を混ぜて打てる**: ローマ字として読めない英単語は、切り替えなしで英語のまま入ります。
 - **fcitx5 の標準の表示だけを使う**: 下線つきの preedit と fcitx5 の候補窓だけで動き、独自の窓や色は使いません。
 - **設定はテキスト 1 枚**: `~/.config/fluentim/config.txt` に書きます。設定画面はありません。
@@ -41,6 +42,7 @@ i18n.inputMethod = {
 | [導入](docs/install.md) | 動作環境・ビルド・NixOS と `nix profile` での入れ方・有効にする手順 |
 | [操作マニュアル](docs/manual.md) | 打ち方・preedit の見方・確定・候補の選び直し・直し方・英単語・キーの一覧・困ったとき |
 | [設定（config.txt）](docs/configuration.md) | key と値・既定値・読み直しの時機・書き間違えたとき |
+| [学習](docs/learning.md) | 覚えること・置き場・覚えない場面・止め方と消し方 |
 | [入力ログ](docs/input-log.md) | 手元に残す記録の中身・記録しない場面・止め方と消し方 |
 | [評価](docs/evaluation.md) | オフラインの評価コマンド `nix run .#eval` と報告の読み方 |
 | [確認手順書](docs/walkthrough.md) | 経路（アプリの種類）ごとに動きを手で確かめる手順と記録欄 |

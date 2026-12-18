@@ -160,7 +160,7 @@ pub fn map_event(ev: LogEvent, commit_all: Cause, log_english: bool) -> Event {
             Event::Reselect { before: keep.then_some(before), after: keep.then_some(after), english }
         }
         LogEvent::EditEnter => Event::Edit { action: EditAction::Enter },
-        LogEvent::EditEnd => Event::Edit { action: EditAction::End },
+        LogEvent::EditEnd { .. } => Event::Edit { action: EditAction::End },
         LogEvent::EditCancel => Event::Edit { action: EditAction::Cancel },
         LogEvent::PassBackspace => Event::Backspace,
         LogEvent::Boundary(c) => Event::Boundary { cause: cause(c, commit_all) },
@@ -237,9 +237,21 @@ impl Recorder {
         sink: &mut dyn Sink,
         now: u64,
     ) {
-        if !self.allowed() {
-            return;
+        for ev in self.pass(events, preedit_active) {
+            self.write(sink, map_event(ev, commit_all, log_english), now);
         }
+    }
+
+    /// The machine's `events` that are recorded, in order (what
+    /// [`Recorder::record`] writes): nothing while recording is off, and no
+    /// flush, reselection or edit of a preedit typed while it was off.
+    /// `preedit_active` is the machine's state after the events. Local
+    /// learning learns from what passes its own recorder.
+    pub fn pass(&mut self, events: Vec<LogEvent>, preedit_active: bool) -> Vec<LogEvent> {
+        if !self.allowed() {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(events.len());
         for ev in events {
             match ev {
                 LogEvent::Boundary(_) => {
@@ -250,11 +262,12 @@ impl Recorder {
                 _ if self.skip => continue,
                 _ => {}
             }
-            self.write(sink, map_event(ev, commit_all, log_english), now);
+            out.push(ev);
         }
         if !preedit_active {
             self.skip = false;
         }
+        out
     }
 
     /// A boundary without the machine (focus out or click with an empty preedit).

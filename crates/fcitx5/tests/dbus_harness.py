@@ -338,12 +338,36 @@ for line in log.splitlines():
 DEFAULT_LINE = ("fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, "
                 "reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1")
 # The input log keys follow, the exclusion list last.
-LOG_DEFAULTS = ", log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
+LOG_DEFAULTS = ", learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,"
 config_seen = [l for l in log_lines() if l.startswith("fluentim: config")]
 check("no config.txt: one line of the defaults",
       len(config_seen) == 1 and config_seen[0].startswith(DEFAULT_LINE + LOG_DEFAULTS)
       and all(f",{name}," in config_seen[0] or config_seen[0].endswith(f",{name}") for name in ("kitty", "keepassxc")),
       True)
+
+CONFIG = os.path.join(os.environ["XDG_CONFIG_HOME"], "fluentim", "config.txt")
+os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+stamp = [time.time() - 100000]
+
+
+def write_config(text):
+    """Writes config.txt and moves its mtime forward by 10 s from the last write.
+    Local learning (on by default) would let earlier scenes change the
+    conversions of later ones, so `learn = off` is added at the end unless the
+    text sets `learn` itself (only the learning scenes at the end do); the
+    line numbers of the text's own lines do not change."""
+    if "learn" not in text:
+        text += "learn = off\n"
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        f.write(text)
+    stamp[0] += 10
+    os.utime(CONFIG, (stamp[0], stamp[0]))
+
+
+# From here on learning is off (see write_config); the defaults line of the
+# settings then shows `learn = off`.
+write_config("")
+LOG_DEFAULTS_OFF = LOG_DEFAULTS.replace("learn = on", "learn = off")
 
 # (2) With no preedit, Space, Return and BackSpace go to the app.
 for name in ("space", "Return", "BackSpace"):
@@ -843,17 +867,6 @@ english_scenes()
 
 # --- config.txt ---------------------------------------------
 
-CONFIG = os.path.join(os.environ["XDG_CONFIG_HOME"], "fluentim", "config.txt")
-os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
-stamp = [time.time() - 100000]
-
-
-def write_config(text):
-    """Writes config.txt and moves its mtime forward by 10 s from the last write."""
-    with open(CONFIG, "w", encoding="utf-8") as f:
-        f.write(text)
-    stamp[0] += 10
-    os.utime(CONFIG, (stamp[0], stamp[0]))
 
 
 def new_lines(mark):
@@ -1033,7 +1046,7 @@ check("removed keys: one line naming converter",
 check("removed keys: one line naming the zenz model key",
       len([l for l in lines if "config.txt:2:" in l and f'"{ZENZ_KEY}"' in l]), 1)
 check("removed keys: no other warning", len([l for l in lines if "config.txt:" in l]), 2)
-check("removed keys: the settings line is the defaults", [l.startswith(DEFAULT_LINE + LOG_DEFAULTS) for l in config_lines(lines)], [True])
+check("removed keys: the settings line is the defaults", [l.startswith(DEFAULT_LINE + LOG_DEFAULTS_OFF) for l in config_lines(lines)], [True])
 check("removed keys: nothing loaded",
       [l for l in lines if l.startswith("fluentim: zenz model") or l.startswith("fluentim: system.dict")
        or l.startswith("fluentim: mitsume-v1-nano")], [])
@@ -1070,7 +1083,7 @@ for line in lines:
     print(f"     log: {line}")
 check("judgment = foo: one line", len([l for l in lines if "config.txt:1:" in l and '"judgment"' in l]), 1)
 check("judgment = foo: no other warning", len([l for l in lines if "config.txt:" in l]), 1)
-check("judgment = foo: back to the default", [l.startswith(DEFAULT_LINE + LOG_DEFAULTS) for l in config_lines(lines)], [True])
+check("judgment = foo: back to the default", [l.startswith(DEFAULT_LINE + LOG_DEFAULTS_OFF) for l in config_lines(lines)], [True])
 check("judgment = foo: the key eaten", eaten, True)
 flush_with_return()
 
@@ -1376,6 +1389,75 @@ recs = [r for r in log_records()[mark:] if r["kind"] == "flush" and r["english"]
 check("English: one English piece, length only",
       [(r["surface"], r["reading"], r["keys"], r["chars"]) for r in recs], [(None, None, None, 5)])
 flush_with_return()
+
+# --- local learning (issue #4) ---------------------------------------------
+# Learning is on by default; these scenes turn it on explicitly (every scene
+# above ran with `learn = off`, see write_config). The learned histories go to
+# `$XDG_STATE_HOME/fluentim/learn` under the temporary XDG_STATE_HOME, saved by
+# the worker thread once learning has been quiet for 3 s. The checks look at
+# the files' presence, modes and sizes, never at the model's words.
+LEARNDIR = os.path.join(STATE, "fluentim", "learn")
+SAVE_WAIT = 3 + 3
+
+
+def learn_state():
+    """(name, size, mtime_ns, mode) of every file in the learning directory."""
+    out = []
+    for name in sorted(os.listdir(LEARNDIR)) if os.path.isdir(LEARNDIR) else []:
+        st = os.stat(os.path.join(LEARNDIR, name))
+        out.append((name, st.st_size, st.st_mtime_ns, stat.S_IMODE(st.st_mode)))
+    return out
+
+
+def learned_lines(name):
+    """Data lines of a learned history file (comments and the format line left out)."""
+    with open(os.path.join(LEARNDIR, name), encoding="utf-8") as f:
+        return [l for l in f.read().splitlines() if l and not l.startswith("#")]
+
+
+check("learn: nothing was saved while learning was off", learn_state(), [])
+write_config("learn = on\n")
+fresh_focus()
+type_text("amegafuru")
+flush_with_return()
+type_text("kyouhaame")
+flush_with_return()
+pump(SAVE_WAIT)
+saved = learn_state()
+check("learn: the directory is under the temporary XDG_STATE_HOME",
+      os.path.realpath(LEARNDIR).startswith(os.path.realpath(STATE) + os.sep), True)
+check("learn: the directory is 0700", os.path.isdir(LEARNDIR) and stat.S_IMODE(os.stat(LEARNDIR).st_mode), 0o700)
+check("learn: both histories saved, 0600",
+      [(n, m) for n, _, _, m in saved], [("history.tsv", 0o600), ("input-history.tsv", 0o600)])
+check("learn: the confirmed history has entries",
+      os.path.isfile(os.path.join(LEARNDIR, "history.tsv")) and len(learned_lines("history.tsv")) > 0, True)
+print(f"     finding: learn: {len(learned_lines('history.tsv')) if saved else 0} confirmed item(s) after two sentences")
+
+# Nothing is learned in a password field or a terminal.
+ic.FocusOut()
+pump(0.3)
+for name, caps in (("password field", BASE_CAPS | PASSWORD), ("terminal", BASE_CAPS | TERMINAL)):
+    before = learn_state()
+    o, _commits, _current = other_context("fluentim-harness", caps)
+    type_in(o, "umigamieru")
+    o.ProcessKeyEvent(dbus.UInt32(KEYSYMS["Return"]), dbus.UInt32(0), dbus.UInt32(0), False, dbus.UInt32(0))
+    o.ProcessKeyEvent(dbus.UInt32(KEYSYMS["Return"]), dbus.UInt32(0), dbus.UInt32(0), True, dbus.UInt32(0))
+    pump(SAVE_WAIT)
+    o.FocusOut()
+    o.DestroyIC()
+    check(f"learn: {name}: nothing saved", learn_state(), before)
+ic.FocusIn()
+controller.SetCurrentIM("fluentim")
+pump(0.3)
+
+# learn = off: typing changes nothing on disk.
+write_config("learn = off\n")
+before = learn_state()
+fresh_focus()
+type_text("yamaganoboru")
+flush_with_return()
+pump(SAVE_WAIT)
+check("learn = off: nothing saved", learn_state(), before)
 
 if settle_times:
     s = sorted(settle_times)

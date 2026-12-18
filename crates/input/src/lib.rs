@@ -986,7 +986,7 @@ impl InputMachine {
     fn commit_with(&mut self, trigger: FlushTrigger) {
         // The edited segment flushes as the kana of its keystrokes.
         if let Some(e) = self.edit.take() {
-            self.events.push(LogEvent::EditEnd);
+            self.events.push(LogEvent::EditEnd { reading: String::new() });
             self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
         }
         if self.is_active() {
@@ -1619,7 +1619,8 @@ impl InputMachine {
     /// again (its last edit-mode judgment stays shown when it is current).
     fn end_edit(&mut self) {
         if let Some(e) = self.edit.take() {
-            self.events.push(LogEvent::EditEnd);
+            let reading = self.reading.get(e.rs..e.re).unwrap_or_default().to_string();
+            self.events.push(LogEvent::EditEnd { reading });
             if self.judged != Some(self.generation) {
                 self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
             }

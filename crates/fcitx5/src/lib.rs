@@ -18,10 +18,17 @@
 //! [`fluentim_mitsume::ime_threads`] threads without converting anything.
 //! Only one Mitsume engine exists in the process, so two engines never judge
 //! at the same time. Mitsume converts only through its public reading
-//! conversion: no input history, user lexicon or other learning is fed, and
-//! nothing typed is written for conversion. The per-user paths come from
+//! conversion; no user lexicon is fed. The per-user paths come from
 //! `fluentim-paths` (read-only); the earlier dictionary converter and the zenz
 //! models are gone.
+//!
+//! Local learning (issue #4, [`learning`]): with `learn = on` (the default),
+//! what the user commits where the input log's gate (with `learn` in place of
+//! `log`) allows it goes to the worker ([`JudgeWorker::learn`]), which keeps it
+//! in the engine's confirmed history and input history. The histories are read
+//! once when the judge is built and saved by `fluentim_log::LearnStore`
+//! (`…/fluentim/learn/`, 0700/0600) on the worker thread after a quiet moment.
+//! Everything stays on this machine.
 //!
 //! Settings come from `config.txt` ([`config`]). Each context compares the
 //! file's mtime with the one it last read at the start of every key event
@@ -41,7 +48,7 @@
 //!
 //! The left context is the machine's own commit log; the document's
 //! surrounding text is neither read nor rewritten. This crate writes no file
-//! itself: the input log goes through `fluentim-log`.
+//! itself: the input log and the learned histories go through `fluentim-log`.
 //! It prints only the asset loading results and the settings (keys,
 //! values and application names, never typed text) to stderr.
 
@@ -51,13 +58,14 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
 use fluentim_input::{InputMachine, JudgeTicket, SpanKind};
-use fluentim_log::{Cause, Record, Writer};
+use fluentim_log::{Cause, LearnStore, Record, Writer};
 use fluentim_rule::Response;
 use fluentim_paths as paths;
 
 pub mod config;
 mod ffi;
 mod keysym;
+pub mod learning;
 pub mod logging;
 pub mod worker;
 
@@ -131,17 +139,43 @@ fn load_mitsume() -> Option<fluentim_mitsume::ImeJudge> {
         .filter(|d| d.is_dir())
         .find_map(|d| mitsume_judge(&d).map(|j| (d, j)));
     match loaded {
-        Some((dir, (judge, threads, english))) => {
+        Some((dir, (mut judge, threads, english))) => {
             eprintln!(
                 "fluentim: {MITSUME_DIR} loaded from {} (threads: {threads}; english.dat: {})",
                 show(&dir),
                 if english { "yes" } else { "no" }
             );
+            load_learned(&mut judge);
             Some(judge)
         }
         None => {
             eprintln!("fluentim: {MITSUME_DIR} not found");
             None
+        }
+    }
+}
+
+/// Reads the saved histories of local learning into `judge` and prints one
+/// line with their sizes (counts only, never typed text).
+fn load_learned(judge: &mut fluentim_mitsume::ImeJudge) {
+    use fluentim_mitsume::learn::{HISTORY_FILE, INPUT_HISTORY_FILE};
+    let store = LearnStore::at_default();
+    let history = store.read(HISTORY_FILE);
+    let input = store.read(INPUT_HISTORY_FILE);
+    for w in judge.load_learned(history.as_deref(), input.as_deref()) {
+        eprintln!("fluentim: 学習: {w}");
+    }
+    let (h, i) = judge.learned_sizes();
+    eprintln!("fluentim: 学習: 確定の履歴 {h} 件、入力履歴 {i} 件");
+}
+
+/// Saves what the judge learned (on the worker thread).
+fn learned_saver() -> impl FnMut(fluentim_rule::Learned) + Send + 'static {
+    let mut store = LearnStore::at_default();
+    move |files| {
+        for (name, text) in files {
+            // A failure is dropped (the store warns once); input goes on.
+            let _ = store.save(name, &text);
         }
     }
 }
@@ -155,7 +189,15 @@ fn show(p: &Path) -> String {
 /// through).
 pub fn worker() -> Option<&'static JudgeWorker> {
     static WORKER: OnceLock<Option<JudgeWorker>> = OnceLock::new();
-    WORKER.get_or_init(|| load_mitsume().map(|j| JudgeWorker::with_key(MITSUME_KEY, j))).as_ref()
+    WORKER
+        .get_or_init(|| {
+            load_mitsume().map(|j| {
+                let w = JudgeWorker::with_key(MITSUME_KEY, j);
+                w.set_saver(learned_saver());
+                w
+            })
+        })
+        .as_ref()
 }
 
 type NotifyFn = extern "C" fn(*mut c_void);
@@ -201,6 +243,10 @@ pub struct FluentimContext {
     info: ContextInfo,
     /// The input log of this context.
     recorder: Recorder,
+    /// The learning gate of this context (the log's, with `learn`).
+    learner: Recorder,
+    /// Which commits of this context are learned.
+    tracker: learning::Tracker,
 }
 
 /// The input log state shared by every context in the process.
@@ -208,6 +254,8 @@ pub struct FluentimContext {
 struct LogShared {
     /// The log keys last read from `config.txt`; `None` before the first read.
     settings: Option<LogSettings>,
+    /// The learning gate from that read ([`Settings::learn_gate`]).
+    learn: Option<LogSettings>,
     /// mtime of `config.txt` at that read.
     stamp: Option<Option<SystemTime>>,
     /// The process's writer, created on the first record.
@@ -274,6 +322,8 @@ impl FluentimContext {
             config_stamp: None,
             info: ContextInfo::default(),
             recorder: Recorder::new(logging::next_ctx()),
+            learner: Recorder::new(0),
+            tracker: learning::Tracker::default(),
         }
     }
 
@@ -289,9 +339,16 @@ impl FluentimContext {
     /// read in the process (nothing before the first read).
     fn refresh_gate(&mut self, preedit_active: bool) {
         quietly(|| {
-            let settings = log_shared().settings.clone();
+            let (settings, learn) = {
+                let g = log_shared();
+                (g.settings.clone(), g.learn.clone())
+            };
             let Some(s) = settings else { return };
             self.recorder.decide(&s, &self.info, preedit_active, &mut ProcessSink::new(), logging::now_ms());
+            if let Some(l) = learn {
+                // The learning recorder writes nothing anywhere.
+                self.learner.decide(&l, &self.info, preedit_active, &mut Vec::new(), 0);
+            }
         });
     }
 
@@ -308,7 +365,12 @@ impl FluentimContext {
                 return;
             }
             let active = self.machine.is_active();
+            let learned = self.learner.pass(events.clone(), active);
             self.recorder.record(events, commit_all, english, active, &mut ProcessSink::new(), logging::now_ms());
+            let commits = self.tracker.commits(&learned);
+            if let Some(w) = worker() {
+                w.learn(commits);
+            }
         });
     }
 
@@ -325,6 +387,7 @@ impl FluentimContext {
             quietly(|| {
                 self.refresh_gate(false);
                 self.recorder.boundary(cause, &mut ProcessSink::new(), logging::now_ms());
+                self.tracker.boundary();
             });
             false
         }
@@ -349,8 +412,12 @@ impl FluentimContext {
         // From this key on, the new log keys decide (every context).
         {
             let mut g = log_shared();
+            g.learn = Some(settings.learn_gate());
             g.settings = Some(settings.log);
             g.stamp = Some(stamp);
+        }
+        if let Some(w) = worker() {
+            w.set_learning(settings.learn);
         }
         let active = self.machine.is_active();
         self.refresh_gate(active);

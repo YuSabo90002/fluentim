@@ -384,7 +384,8 @@ if want code; then
     ok "code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない"
   fi
 
-  # 入力ログを書いてよいのは crates/log/src/writer.rs だけ、環境変数を
+  # 入力ログと学習のファイル（$XDG_STATE_HOME/fluentim/log と learn）を
+  # 書いてよいのは crates/log/src/writer.rs だけ、環境変数を
   # 読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（許可の行は置かない）。
   log_write_re='\b(OpenOptions|DirBuilder|File::create)\b|\bfs::(write|create_dir|create_dir_all|set_permissions|rename|remove_file|copy|hard_link)\b'
   log_write_hits="$(grep_sources "$log_write_re" crates/log/src/ | grep -v '^crates/log/src/writer\.rs:' || true)"

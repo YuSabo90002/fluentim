@@ -63,8 +63,10 @@
 //!
 //! The only conversion entry point is [`Mitsume::convert`] (the pinned
 //! engine's public reading conversion). `english.dat` is never read or
-//! consulted here (INTENT E7, C9); no input history, user lexicon or other
-//! learning is fed and nothing typed is kept between requests (INTENT N2).
+//! consulted here (INTENT E7, C9). Local learning (issue #4, [`crate::learn`]):
+//! [`Judge::learn`] feeds what the user committed into the engine's confirmed
+//! history and input history, in memory; the caller saves
+//! [`Judge::take_learned`]. No user lexicon is fed.
 //! Every conversion is counted and added to the running FNV-1a hash with
 //! [`judge::hash_call`] in call order.
 
@@ -73,9 +75,10 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use fluentim_rule::logic;
-use fluentim_rule::{Judge, Request, Response, SegmentView, SpanCandidate};
+use fluentim_rule::{Commit, Judge, Learned, Request, Response, SegmentView, SpanCandidate};
 
 use crate::judge::{self, Fnv1a, K, MitsumeConfidence};
+use crate::learn::Learner;
 use crate::{Converted, Mitsume};
 
 /// Whether `SegmentView.unknown` reflects Mitsume's unknown-word signal
@@ -125,6 +128,7 @@ pub struct ImeJudge {
     hash: Fnv1a,
     source: MarginalSource,
     counts: MarginalCounts,
+    learner: Learner,
 }
 
 /// One piece of a request's reading (byte range of the whole reading).
@@ -165,6 +169,7 @@ impl ImeJudge {
             hash: Fnv1a::default(),
             source: MarginalSource::default(),
             counts: MarginalCounts::default(),
+            learner: Learner::default(),
         })
     }
 
@@ -197,6 +202,17 @@ impl ImeJudge {
     /// The runtime's backend summary.
     pub fn backend(&self) -> String {
         self.engine.backend()
+    }
+
+    /// Replaces what was learned with the saved files' texts (`None`: no file);
+    /// a warning per file that does not parse. See [`crate::learn`].
+    pub fn load_learned(&mut self, history: Option<&str>, input: Option<&str>) -> Vec<String> {
+        self.learner.load(&mut self.engine, history, input)
+    }
+
+    /// Items in the confirmed history and the input history in use.
+    pub fn learned_sizes(&self) -> (usize, usize) {
+        self.learner.sizes(&self.engine)
     }
 
     /// The longest stretch, in chars, converted without the length bound.
@@ -484,6 +500,18 @@ impl Judge for ImeJudge {
         let usable = logic::truncate_spellings(&usable, req.cut.unwrap_or(reading.len()));
         let pieces = ImeJudge::pieces(reading, &boundaries, &decided, &usable);
         self.judge_pieces(req, &pieces)
+    }
+
+    fn learn(&mut self, commit: &Commit) {
+        self.learner.learn(&mut self.engine, commit);
+    }
+
+    fn set_learning(&mut self, on: bool) {
+        self.learner.set_on(&mut self.engine, on);
+    }
+
+    fn take_learned(&mut self) -> Option<Learned> {
+        self.learner.snapshot(&self.engine)
     }
 }
 

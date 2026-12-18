@@ -8,8 +8,9 @@
 //! with their full-span alternatives, and the pruned DAG's edge marginals.
 //! Reading spans are Unicode scalar (char) indices of the reading, as Mitsume
 //! gives them. The only conversion entry point is the pinned runtime's public
-//! reading `GgmlRuntime::convert`; nothing here opens keys, records input,
-//! feeds a history or user lexicon, or commits (INTENT N2, C9).
+//! reading `GgmlRuntime::convert`; nothing here opens keys or feeds a user
+//! lexicon. [`learn`] keeps what the user committed in the engine's histories
+//! for local learning (issue #4); it reads and writes no file.
 //!
 //! [`judge`] holds `MitsumeJudge`, Mitsume behind the IME's `Judge` seam.
 //! [`ime`] holds [`ImeJudge`], the IME's Mitsume judge with fixed spans,
@@ -17,6 +18,7 @@
 
 pub mod ime;
 pub mod judge;
+pub mod learn;
 
 pub use ime::{ImeJudge, MarginalCounts, MarginalSource};
 

@@ -68,9 +68,50 @@ pub struct Response {
     pub length_bound: bool,
 }
 
+/// One piece the IME committed, for local learning (issue #4): its reading
+/// (hiragana, as the machine had it) and the text committed for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommitPiece {
+    pub reading: String,
+    pub surface: String,
+    /// The user chose it: a candidate other than the judged one (Ctrl+J), or
+    /// the range fixed in edit mode. Learned more strongly than a piece the IME
+    /// committed by itself.
+    pub chosen: bool,
+}
+
+/// What one flush committed, in order (one sentence of the commit stream).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Commit {
+    pub pieces: Vec<CommitPiece>,
+}
+
+/// The files of what a judge has learned: `(file name, contents)`.
+pub type Learned = Vec<(&'static str, String)>;
+
 pub trait Judge {
     fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response>;
     fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>>;
+
+    /// Learns from what the user committed. Everything stays in memory; the
+    /// caller saves [`Judge::take_learned`]. The default learns nothing, so the
+    /// evaluation and other judges keep their behavior.
+    fn learn(&mut self, commit: &Commit) {
+        let _ = commit;
+    }
+
+    /// Turns local learning on or off. Off: nothing is learned and what was
+    /// learned is not used, but kept for when it is turned on again. The
+    /// default does nothing.
+    fn set_learning(&mut self, on: bool) {
+        let _ = on;
+    }
+
+    /// What has been learned, when it changed since the last call (`None`
+    /// otherwise, and always while learning is off). The default has nothing.
+    fn take_learned(&mut self) -> Option<Learned> {
+        None
+    }
 
     /// [`Judge::judge`] with English spellings as candidates of their spans of
     /// `req.reading` (byte ranges on character boundaries, ascending, non-overlapping;
