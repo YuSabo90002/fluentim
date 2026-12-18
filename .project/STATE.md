@@ -2,7 +2,7 @@
 pipeline: gsd-path/v2
 project: fluentim
 milestone: windows-build-skeleton
-phase: build
+phase: ship
                     # inspect only for brownfield; greenfield starts at define
                     # roadmap only in program flow (CHARTER.md exists)
 status: active
@@ -44,3 +44,4 @@ it on completion. If this file and the artifacts disagree, the artifacts win
 - 2026-12-19 — build — plan defect repaired: T001 Verify uses CHECK_PRIVACY_SCOPE=generated for its check-privacy step (NEEDS-ORCHESTRATOR answer; project Verify keeps strict check-privacy)
 - 2026-12-19 — build — wave 1/2 done, 1 review cycle(s)
 - 2026-12-19 — build — wave 2/2 done, 1 review cycle(s)
+- 2026-12-19 — ship — build done; final review pending
