@@ -1,1 +1,0 @@
-- 001-windows-build-skeleton — A task Verify that runs scripts/check-privacy.sh must use CHECK_PRIVACY_SCOPE=generated (the landing Verify runs on an uncommitted sidecar); keep strict check-privacy only in the project Verify.
