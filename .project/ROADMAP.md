@@ -14,8 +14,8 @@
 Goal: A single Linux Nix command cross-builds a Windows x86_64 conversion probe from the pinned mitsume-engine with clang-cl, the probe runs on the WinBoat VM over SSH and returns the same candidates as Linux, the automated typing route into the VM is proven, and the ruled Linux doc fixes land.
 Depends on: []
 Surfaces: Windows probe Nix build, parity check command, VM SSH setup steps, Linux fcitx5 docs
-Status: active
-Archive: null
+Status: shipped
+Archive: .project/archive/001-windows-build-skeleton
 Integrated: null
 
 Scope: in
