@@ -3,9 +3,9 @@ id: T003
 title: Linux から Windows 版プローブと束を SSH で VM に写して動かし、決まった読みの候補が Linux 版の出力とバイト単位で同じことを確かめて、VM の cpu features の行を出す一致確認コマンドを作り、VM で実際に確かめる
 wave: 2
 deps: [T001, T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T003
+base: 266417052ac28a195f3097feb68a32ce8cd8d087
 worktree: null
 task_branch: null
 files:
@@ -71,3 +71,53 @@ Heavy: no
 ## Log
 
 - 2026-12-18 — created by planner
+- 2026-12-19 — build_T003: wrote scripts/vm/parity-check.sh (preflight first → `NG preflight failed (nothing copied)` exit 1; `nix build --no-link --print-out-paths` of .#parity-probe .#parity-probe-windows .#mitsume-v1-nano; ssh/cmd.exe `mkdir %USERPROFILE%\fluentim-dev\parity\bundle`; VM bundle hashes via PowerShell Get-FileHash, scp (dereferences store symlinks) only for files whose SHA-256 differs; exe always copied; remote run `cd /d "%USERPROFILE%\fluentim-dev\parity" && fluentim-parity-probe.exe bundle` with stdout captured raw to a mktemp -d file; Linux probe on the store bundle into a second file; `--compare L W` mode: extracts bytes after the first line `== compared ==\n` (tail -c by byte offset, no conversion), `cmp`, MISMATCH reading <n> + first differing line from each side (\r and BOM shown escaped), NG for missing marker / missing `cpu features:` line in the Windows header, prints `parity-check: vm cpu features: …`, `identical (<N> readings)`). scripts/tests/parity-compare-test.sh (13 cases incl. CRLF compared section, whole-file CRLF → NG, BOM, changed/swapped candidate, header-only diff, no cpu line, no marker, missing final LF, AC4 preflight failure with stubbed ssh/scp/ss → exit 1, scp never called, `git status` unchanged; real Linux probe has no \r, no BOM) → all 13 passed. scripts/tests/parity-format-test.sh (6 cases: one marker, only reading/candidate lines, candidate indices from 0, no `score`/8-hex field, readings 0..9 in order, score-like header line compares identical) → all 6 passed. VM keeps %USERPROFILE%\fluentim-dev\parity\{fluentim-parity-probe.exe,bundle\*} as the hash-checked cache the Approach describes; nothing under fluentim-dev\typing-spike touched; ~/.winboat/podman-compose.yml sha256 d4b93920… unchanged before/after.
+- 2026-12-19 — build_T003: live SC4 run (INTENT C4), `bash scripts/vm/parity-check.sh`, exit 0, full output:
+  ```
+  vm-preflight: check compose-file
+  vm-preflight: check compose-port
+  vm-preflight: check compose-user-ports
+  vm-preflight: check listener-loopback
+  vm-preflight: check ssh-key-login
+  vm-preflight: check sshd-password-auth
+  vm-preflight: ok
+  parity-check: building .#parity-probe .#parity-probe-windows .#mitsume-v1-nano
+  warning: Git tree '<worktree T003>' is dirty
+  parity-check: outputs in /tmp/fluentim-parity-check.eFDIDr
+  parity-check: copying bundle config.json (4eb058ebef9c0089b3802c73b163e7cd06eeaf9b7590e7e19475766f7349f2ca)
+  parity-check: copying bundle vocab.json (14cc2904402d95ee037070133d0964663d34145d189dbc9997950d4d8c577bb7)
+  parity-check: copying bundle lexicon.dict (d4bc2913c05dc6ef3133aea5f803853003175331b14c408ed58cc01d8feec583)
+  parity-check: copying bundle model.safetensors (1033a6026f485999dbfff62eac9aed7956bcdbcb2ab6f8a6eace09eb7d6f9a79)
+  parity-check: copying fluentim-parity-probe.exe
+  parity-check: running the Windows probe on fluentim-vm
+  parity-check: running the Linux probe
+  parity-check: linux output /tmp/fluentim-parity-check.eFDIDr/linux.txt (3631 bytes)
+  parity-check: windows output /tmp/fluentim-parity-check.eFDIDr/windows.txt (3631 bytes)
+  parity-check: vm cpu features: avx+avx2+f16c+fma
+  parity-check: identical (10 readings)
+  ```
+  Whole files are byte-identical too (`cmp linux.txt windows.txt` exit 0; VM header `backend: pruner(ggml-cpu(1t)+direct(avx2)) | lm.shared(bidir=false, direct-cpu(avx2-f16c,f16))`, matching T001's note that the Windows bridge runs AVX2/FMA kernels). A second run printed `bundle <f> unchanged on the VM` for all four files and `identical (10 readings)`.
+- 2026-12-19 — build_T003: `dispatch_driver.py verify --task-id T003` (not evidence): status pass, exit 0 — parity-compare-test all 13 passed, parity-format-test all 6 passed, live parity-check `vm-preflight: ok`, bundle unchanged on the VM ×4, `parity-check: vm cpu features: avx+avx2+f16c+fma`, `parity-check: identical (10 readings)`.
+- 2026-12-18 — orchestrator Verify (sidecar gsd-path-verify/task-t003-verify): pass, exit 0; output tail:
+  ```
+  vm-preflight: check listener-loopback
+  vm-preflight: check ssh-key-login
+  vm-preflight: check sshd-password-auth
+  vm-preflight: ok
+  parity-check: building .#parity-probe .#parity-probe-windows .#mitsume-v1-nano
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  parity-check: outputs in /tmp/fluentim-parity-check.1NOv3t
+  parity-check: bundle config.json unchanged on the VM (4eb058ebef9c0089b3802c73b163e7cd06eeaf9b7590e7e19475766f7349f2ca)
+  parity-check: bundle vocab.json unchanged on the VM (14cc2904402d95ee037070133d0964663d34145d189dbc9997950d4d8c577bb7)
+  parity-check: bundle lexicon.dict unchanged on the VM (d4bc2913c05dc6ef3133aea5f803853003175331b14c408ed58cc01d8feec583)
+  parity-check: bundle model.safetensors unchanged on the VM (1033a6026f485999dbfff62eac9aed7956bcdbcb2ab6f8a6eace09eb7d6f9a79)
+  parity-check: copying fluentim-parity-probe.exe
+  parity-check: running the Windows probe on fluentim-vm
+  parity-check: running the Linux probe
+  parity-check: linux output /tmp/fluentim-parity-check.1NOv3t/linux.txt (3631 bytes)
+  parity-check: windows output /tmp/fluentim-parity-check.1NOv3t/windows.txt (3631 bytes)
+  parity-check: vm cpu features: avx+avx2+f16c+fma
+  parity-check: identical (10 readings)
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t003-verify' is dirty
+  ```
