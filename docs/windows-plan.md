@@ -1,0 +1,107 @@
+# Windows 版の計画（開発者向け）
+
+fluentim を Windows（TSF）でも動かすための計画と、ここまでに分かったことをまとめた文書です。利用者向けの案内ではありません。**fluentim の Windows 版はまだありません。** 現在できているのは、Windows 向けのビルドの骨組みと、検証用 VM での確かめ方までです。
+
+この計画は 2026-12-18 に GSD Path のプログラムとして始め、最初の段階（M001）を 2026-12-19 に main へ入れました。そのあとは GSD Path のパイプラインを使わず、普通のブランチと PR で進めます。M001 の計画・調査・レビューの全文は、タグ `milestone/001-windows-build-skeleton`（マージ 8bcab19）の `.project/` に残っています。
+
+## 目指す形
+
+- Linux（fcitx5）と Windows（TSF）の両方で、同じ暗黙確定の日本語 IME として動く。判定・入力の状態機械・変換（固定版の Mitsume）・ローカル学習は Rust の共通 crate にし、同じ打ち方で同じ候補が出る。fcitx5 版は今のまま動き続ける。
+- Windows 版は Linux の Nix からクロスビルドし、インストーラー（MSI）で他の人にも配れる形にする。
+
+## 決めたこと（所有者の判断）
+
+- 入力の仕組みは **TSF だけ**。IMM32 は作らない。
+- ビルドは **Linux の Nix からクロスビルド**。ツールチェーンは **clang-cl（MSVC 形式）**。Microsoft の Visual Studio ライセンスに同意済み（`microsoftVisualStudioLicenseAccepted`）。mingw は使わない。クロスビルドが通らないと記録で示せたときに限り、VM 上の MSVC でのビルドに切り替えてよい。
+- 対象は **Windows 10/11 の x86_64、AVX2・FMA・F16C 必須**（Linux 版と同じ CPU の床）。Windows 11 は WinBoat の VM で確かめ、Windows 10 は未確認と書く。ARM64 は対象外。
+- **署名はしない**（この計画の間）。未署名なので導入時に SmartScreen の警告が出る。そのことを導入の文書に書き、署名は後で足せる形にしておく。
+- Windows の機能に入れるもの: ローカル学習（既定で有効）、Ctrl+J の選び直しと矢印キーの編集モード、config.txt（Linux と同じキー）、秘匿欄では覚えない仕組み。Windows の入力ログは入れない。
+- 検証は、Linux から WinBoat の Windows 11 VM に SSH して自動で行う（[windows-vm.md](windows-vm.md)）。
+
+## してはいけないこと
+
+- IME からネットワークにつながない。更新の確認もしない。
+- GPU と、固定版 mitsume-engine（ggml）以外の推論ライブラリ（onnxruntime・DirectML・llama.cpp など）を使わない。
+- IMM32 と ARM64 は作らない。
+- fcitx5 版を壊さない。どの段階でも、workspace のテストと D-Bus ハーネス（`ALL PASSED`）が通っていること。
+- 固定版 mitsume-engine の推論のコードを変えない。別の版（rev）にも移らない。ビルドの手順（build.rs・CMake の設定）を Nix で直すのだけはよい。
+- パスワード欄・入力が無効な欄など、秘匿の欄で学習も記録もしない。
+
+## 守ること
+
+- 共通 crate（rule・input・mitsume・学習）は特定の OS に依存させない。
+- `scripts/check-privacy.sh` と出所の検査は Linux で通り続け、Windows にも当てはまる形のものを足す（ネットワーク API なし、書き込みは記録・学習の書き手だけ）。
+- 第三者のライセンスと帰属表示（Mitsume のエンジンとモデル、ggml、SCOWL、Mozc の単漢字表、Unicode のデータ）は、Nix の出力と同じくインストーラーにも入れる。
+- Windows では速さ（遅延）を合否の条件にしない。VM では静かな機械で測れないため。Linux の遅延の決まりはそのまま。
+
+## 全体の合格条件
+
+1. WinBoat の Windows 11 VM で、インストーラーから入れた fluentim が日本語の入力方式として現れ、メモ帳とブラウザーの入力欄でローマ字を打つと、変換キーなしで暗黙確定する。
+2. Windows で、Ctrl+J の選び直し、矢印キーの編集モード、ローカル学習（選び直した候補が次から先に出て、再起動しても残る）、config.txt のキーが Linux と同じように動く。
+3. Windows で、パスワード欄と入力が無効な欄では何も覚えない（そこで打っても学習のファイルが変わらない）。
+4. 最後の段階でも、Linux の fcitx5 版が workspace のテストと D-Bus ハーネス（`ALL PASSED`）を通る。
+5. Windows のインストーラーが Linux の Nix のコマンド 1 つでできる。Windows のビルドにはネットワークのコードも、固定版 mitsume-engine（ggml）以外の推論ライブラリも入っていない。
+6. 決まった読みの一覧で、Windows 版と Linux 版が同じ変換候補を返す。
+
+## 段階
+
+### 済み: M001 — Windows ビルドの骨組み（2026-12-19、main の 8bcab19）
+
+- `nix build .#parity-probe-windows` 1 つで、固定版 mitsume-engine から Windows x86_64 の一致確認プローブ（`fluentim-parity-probe.exe`）ができる。静的 CRT で、読み込む DLL は Windows のシステム DLL だけ（`scripts/check-windows-output.sh` で確かめる）。
+- CPU の床の検査（`nix/windows-floor-guard.sh`）: `-march=native` などがコンパイルに混ざるとビルドが失敗する。
+- VM への鍵だけの SSH の手順と preflight: [windows-vm.md](windows-vm.md)、`scripts/vm/preflight.sh`。
+- 一致確認: `scripts/vm/parity-check.sh` が VM で Windows 版のプローブを動かし、10 個の読みで Linux 版とバイト単位まで同じ候補が出ることを確かめた。
+- 打鍵の経路の試作: `scripts/vm/typing-spike.sh` が SSH からその場限りの対話型スケジュールタスクを起こし、VM のメモ帳に本物のキーで `fluentim 123` を打ち、UI Automation で読み戻せた。
+- Linux 版のドキュメントの修正（入力ログと学習、導入、M008 の記録への注記、walkthrough の学習の手順）。
+
+### 次: M002 — 共通の core
+
+fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fluentim-core`）に移す。Linux の動きは変えない。
+
+- 移すもの: 判定の worker、config.txt の読み取りと `Settings`、学習の tracker、記録・学習の門（fcitx の `CAP_*` ではなく中立の欄の情報を受ける）、`\` と `.exe` を扱えるアプリ名の取り出し、文脈ごとの流れ。
+- fluentim-fcitx5 は keysym の変換、C ABI、`CAP_*` から中立の情報への対応だけにし、移したモジュールを再公開して、fcitx5 のテストと fluentim-eval を書き換えずに通す。
+- fluentim-paths・fluentim-log に Windows の分岐を足す: 既知フォルダー（学習は LocalAppData、設定は RoamingAppData）、DLL の場所からの束の探し方、`split_paths`、保護した DACL でのフォルダー作成と、広いグループに許すフォルダーへの書き込み拒否。入力ログの書き手は unix だけにする。
+- `scripts/check-privacy.sh` のパスと環境変数の一覧も、移すのと同時に広げる。
+- 中立の crate（rule・input・mitsume・core・log・paths）が M001 のツールチェーンで Windows 向けにビルドできる。
+
+合格の目安: D-Bus ハーネスが `ALL PASSED`、Linux の walkthrough（暗黙確定・Ctrl+J・編集モード・config.txt・学習）が前と同じ、workspace のテストと秘匿検査が通る、中立の crate が Windows 向けにビルドできる。
+
+### M003 — TSF での打鍵とインストーラー
+
+- Rust（windows-rs）の `cdylib` で TSF のテキスト入力プロセッサーを作り、`fluentim-core` を動かす。VK を `fluentim_input::Key` に写す表（fcitx5 と同じキー）、入力の区切りごとに 1 つの composition、`ShiftStart` での部分確定（だめなら終了して始め直す）、表示属性プロバイダーでの下線、英字混じり、UTF-8 と UTF-16 の範囲の対応。
+- プロセス内で安全に動かす: エンジンは有効化のあとに worker スレッドで遅れて開く、ggml を呼ぶ前に束を確かめる、`DllCanUnloadNow` で worker が動く間は DLL を残す、すべての COM の入口で unwind と MXCSR を守る。
+- この段階では学習を切っておく（秘匿欄の門ができる前に覚えないため）。
+- msitools の `wixl` で per-machine の x64 MSI を Nix で作る。COM のキーは MSI のレジストリ行、TSF のプロファイルとカテゴリーは Rust の登録 EXE（deferred・no-impersonate）で登録し、利用者ごとに有効にする。アンインストールでは逆をたどる。DLL には VERSIONINFO と版ごとのファイル名を付ける。
+- Windows 版の秘匿・出所の検査、SSH からの自動の導入・登録・打鍵の確認、Windows の導入の文書（SmartScreen の警告を含む）。
+
+### M004 — 候補・編集モード・config.txt
+
+- 候補ウィンドウ: プロセス内の owned・非アクティブ・最前面のツールウィンドウを `ITfCandidateListUIElement` と `ITfUIElementMgr` の裏に置く。UIA の AutomationId は `IME_Candidate_Window`。
+- Ctrl+J の選び直しと矢印キーの編集モードを、fcitx5 と同じキーと動きにする。
+- `%APPDATA%\fluentim\config.txt` を共通 core で読む。
+- SSH からの自動の確認と、Windows の使い方・設定の文書。
+
+### M005 — 学習と秘匿欄の門
+
+- 秘匿欄の判定: 焦点の文脈がない、焦点の文脈の `KEYBOARD_DISABLED`・`EMPTYCONTEXT` の compartment、入力スコープ（PASSWORD・PRIVATE・NUMERIC_PASSWORD・PIN など）、secure mode、`ES_PASSWORD` の Edit、コンソール、AppContainer、端末とパスワード管理ソフトの既定の除外リスト（exe の名前）。
+- 学習を既定で有効にする。`%LOCALAPPDATA%\fluentim` の 1 組の学習ファイルを全アプリで共有し、保存のときは排他ロックの下で読み直して合わせてから書く。変わっていれば有効化のときに読み直し、焦点が外れたときと無効化のときに書き出す。AppContainer のアプリでは読みも書きもしない。合わせる処理は中立のコードに置き、Linux でテストする。
+- VM で M002 の DACL の決まりを確かめる。SSH からの学習と秘匿欄の自動の確認、Windows の学習とファイルの文書。
+- 最後に全体の合格条件 1〜6 を最終のビルドで確かめる（一致確認と VM での手の walkthrough を含む）。
+
+## M001 で分かったこと
+
+- **AVX-512 の経路**: 固定版の bridge の AVX-VNNI・AVX-512 VNNI のカーネルは、clang-cl では bridge のソースだけに `-fms-compatibility-version=19.28` を付けてコンパイルから外している（ソースは変えていない）。このため Windows 版は、AVX-512 を持つ CPU でも AVX2・FMA の経路で動く。一致確認はこの状態で通っている。
+- **Rust**: 固定版の nixpkgs では `pkgsCross.x86_64-windows` の compiler-rt がビルドできない（`unknown type name 'xf_float'`）。公式の Rust 1.95.0 と `x86_64-pc-windows-msvc` の標準ライブラリを固定の出力として取り込んでいる（`nix/windows-toolchain.nix`）。
+- **打鍵の経路**: キーは WinBoat の RDP のセッション（セッション 2）に届く。スケジュールタスクはパスワードなしの `/it` で作り、毎回消す。スタートメニューが開いているとメモ帳を前に出せないので、自分のメモ帳の見えている点をクリックして前に出す。
+- **アプリの種類**: Windows 11 のメモ帳は MSIX のパッケージ（AppContainer ではない）。Edge の本体はパッケージではなく AppContainer でもない（子プロセスの一部が AppContainer）。メモ帳が MSIX で仮想化されるため、M005 では学習ファイルの書き方（その場で書くか）を確かめる。
+- **VM の操作の注意**: podman はホストのシェルから動かす。subuid の見えない環境（エージェントのシェルなど）から podman を動かすと、rootless の pause プロセスが uid 1 つで作られ、WinBoat のコンテナが nginx の Permission denied で起動と停止を繰り返す。直すには `podman system migrate`。詳しくは [windows-vm.md](windows-vm.md)。
+- **秘匿検査**: コミット前の変更を持ったまま `scripts/check-privacy.sh` を走らせるときは `CHECK_PRIVACY_SCOPE=generated` を付ける。コミット済みの状態では厳しい形のまま走らせる。
+
+## まだ分からないこと
+
+- 静的にリンクした Microsoft の CRT に、インストーラーで帰属表示が要るか（インストーラーの段階で確かめる）。
+- `ShiftStart` と、終了して始め直す方式の、メモ帳とブラウザーでの振る舞い（M003）。
+- 既定の除外リストの exe の正確な名前と、Win32 の `ES_PASSWORD` の Edit が TIP からどう見えるか（M005）。
+- 通常のプロファイルでの `%LOCALAPPDATA%` の既定の ACL（M002・M005）。
+- プロセスごとのエンジンのメモリーと読み込みの時間（157 MB の辞書を map し、約 20 MB の重みをプロセスごとに写す）。アプリが落ちる、読み込めない、学習できないと分かったら、変換を別のプロセスに移すかを所有者が決める。
+- wixl 0.106 で必要な機能（deferred・no-impersonate の EXE、perMachine）が揃っているか。だめなら wine の上の WiX を使う。
