@@ -105,6 +105,7 @@ fluentim: mitsume-v1-nano loaded from <出力>/share/fluentim/mitsume-v1-nano (t
 | 設定 | `$XDG_CONFIG_HOME/fluentim/config.txt`（既定 `~/.config/fluentim/config.txt`）。[設定](configuration.md) |
 | データ | `$XDG_DATA_HOME/fluentim`（既定 `~/.local/share/fluentim`） |
 | 入力ログ | `$XDG_STATE_HOME/fluentim/log`（既定 `~/.local/state/fluentim/log`）。[入力ログ](input-log.md) |
+| 学習 | `$XDG_STATE_HOME/fluentim/learn`（既定 `~/.local/state/fluentim/learn`）。[学習](learning.md) |
 
 ## 出力を確かめる
 

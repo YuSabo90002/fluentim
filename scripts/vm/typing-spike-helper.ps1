@@ -1,0 +1,675 @@
+# fluentim typing-route spike helper (Windows PowerShell 5.1).
+#
+# Started by an on-demand interactive scheduled task (schtasks /it, no stored
+# password) that scripts/vm/typing-spike.sh creates over SSH, so this script
+# runs in the logged-on user's desktop session. It never runs from SSH directly.
+#
+# Modes:
+#   spike  (default) refuse if any Notepad exists; open its own Notepad on a
+#          fresh empty temp file; type "fluentim 123" with SendInput using US
+#          virtual-key and scan codes (never KEYEVENTF_UNICODE, clipboard or
+#          WM_CHAR); read the text back through UI Automation; close its own
+#          Notepad without saving; record session, lock, package/AppContainer
+#          facts for Notepad and Edge, and the Windows build.
+#   open   open its own Notepad on a fresh empty temp file and leave it open
+#          (used by scripts/tests/typing-spike-cleanup-test.sh).
+#   read   read the UI Automation text of the Notepad window of -NotepadPid.
+#   close  close -NotepadPid (only if it is a Notepad process) without saving and delete
+#          -TempFile (both default to what -Mode open recorded in notepad.pid / notepad.file).
+#
+# Output: UTF-8 (no BOM, LF) "field: value" lines in result.txt next to this
+# script, written to result.tmp first and then renamed, so the runner never
+# reads a partial file. While a Notepad of its own is open, its PID and temp file are kept in
+# notepad.pid and notepad.file so the runner can end it after a timeout.
+#
+# This file is ASCII only on purpose (PowerShell 5.1 reads BOM-less scripts in
+# the ANSI code page).
+param(
+  [ValidateSet('spike', 'open', 'read', 'close')]
+  [string]$Mode = 'spike',
+  [int]$NotepadPid = 0,
+  [string]$TempFile = ''
+)
+
+$ErrorActionPreference = 'Stop'
+$Expected = 'fluentim 123'
+$Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ResultPath = Join-Path $Dir 'result.txt'
+$ResultTmp = Join-Path $Dir 'result.tmp'
+$PidPath = Join-Path $Dir 'notepad.pid'
+$FilePath = Join-Path $Dir 'notepad.file'
+$Utf8 = New-Object System.Text.UTF8Encoding $false
+
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class SpikeNative {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct KEYBDINPUT {
+    public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct MOUSEINPUT {
+    public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo;
+  }
+  [StructLayout(LayoutKind.Explicit)]
+  public struct INPUTUNION {
+    [FieldOffset(0)] public MOUSEINPUT mi;
+    [FieldOffset(0)] public KEYBDINPUT ki;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct INPUT { public uint type; public INPUTUNION u; }
+
+  public const uint INPUT_KEYBOARD = 1;
+  public const uint KEYEVENTF_KEYUP = 0x0002;
+
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder sb, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int n);
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string id, uint flags);
+  [DllImport("user32.dll")] public static extern bool UnloadKeyboardLayout(IntPtr hkl);
+  [DllImport("user32.dll")] public static extern int GetKeyboardLayoutList(int n, IntPtr[] list);
+  [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(uint thread);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+  [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool GetUserObjectInformation(IntPtr h, int index, StringBuilder buf, int len, out int needed);
+  [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr h);
+  [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+  public static extern int GetPackageFullName(IntPtr proc, ref uint len, StringBuilder name);
+  [DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(IntPtr proc, uint access, out IntPtr token);
+  [DllImport("advapi32.dll", SetLastError = true)]
+  public static extern bool GetTokenInformation(IntPtr token, int cls, out uint info, uint len, out uint ret);
+  [DllImport("wtsapi32.dll", SetLastError = true)]
+  public static extern bool WTSQuerySessionInformation(IntPtr server, int session, int cls, out IntPtr buf, out uint bytes);
+  [DllImport("wtsapi32.dll")] public static extern void WTSFreeMemory(IntPtr p);
+
+  public static List<IntPtr> TopWindowsOf(HashSet<uint> pids) {
+    var found = new List<IntPtr>();
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (pids.Contains(pid) && IsWindowVisible(h)) found.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+
+  public static List<IntPtr> WindowsWithClass(string cls) {
+    var found = new List<IntPtr>();
+    EnumWindows((h, l) => {
+      var sb = new StringBuilder(256); GetClassName(h, sb, 256);
+      if (sb.ToString() == cls) found.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+
+  public static string Title(IntPtr h) { var sb = new StringBuilder(512); GetWindowText(h, sb, 512); return sb.ToString(); }
+
+  [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool altTab);
+
+  public static string Describe(IntPtr h) {
+    if (h == IntPtr.Zero) return "none";
+    var sb = new StringBuilder(256); GetClassName(h, sb, 256);
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    return "class=" + sb.ToString() + " pid=" + pid;
+  }
+
+  // Bring our own window to the foreground without sending any input to another window.
+  // Returns the name of the first method that worked, or "" when none did.
+  public static string Focus(IntPtr h) {
+    ShowWindow(h, 9); // SW_RESTORE
+    if (GetForegroundWindow() == h) return "already";
+    SetForegroundWindow(h);
+    System.Threading.Thread.Sleep(200);
+    if (GetForegroundWindow() == h) return "SetForegroundWindow";
+    uint pid;
+    uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+    uint me = GetCurrentThreadId();
+    bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+    BringWindowToTop(h);
+    SetForegroundWindow(h);
+    if (attached) AttachThreadInput(me, fgThread, false);
+    System.Threading.Thread.Sleep(200);
+    if (GetForegroundWindow() == h) return "AttachThreadInput+SetForegroundWindow";
+    SwitchToThisWindow(h, true);
+    System.Threading.Thread.Sleep(300);
+    if (GetForegroundWindow() == h) return "SwitchToThisWindow";
+    ShowWindow(h, 6); // SW_MINIMIZE
+    System.Threading.Thread.Sleep(300);
+    ShowWindow(h, 9); // SW_RESTORE
+    SetForegroundWindow(h);
+    System.Threading.Thread.Sleep(300);
+    if (GetForegroundWindow() == h) return "minimize+restore";
+    return "";
+  }
+
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+  public static string ClickPoint = "";
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+  public static bool OwnsPoint(IntPtr h, int x, int y) {
+    var p = new POINT(); p.X = x; p.Y = y;
+    IntPtr w = WindowFromPoint(p);
+    return w != IntPtr.Zero && GetAncestor(w, 2) == h; // GA_ROOT
+  }
+
+  // Foreground lock fallback: raise our own window topmost and left-click inside it, but only
+  // after WindowFromPoint proves the point belongs to our own window. No input goes elsewhere.
+  // (rx, ry, rw, rh) is the document area; the first point on a 9x9 grid inside it that belongs
+  // to our own window is clicked (shell flyouts such as an open Start menu may cover the centre).
+  public static string ClickOwn(IntPtr h, int rx, int ry, int rw, int rh) {
+    SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040); // HWND_TOPMOST, NOSIZE|NOMOVE|SHOWWINDOW
+    System.Threading.Thread.Sleep(300);
+    try {
+      int x = -1, y = -1;
+      for (int i = 1; i <= 9 && x < 0; i++)
+        for (int j = 1; j <= 9 && x < 0; j++) {
+          int px = rx + rw * j / 10, py = ry + rh * i / 10;
+          if (OwnsPoint(h, px, py)) { x = px; y = py; }
+        }
+      if (x < 0) {
+        var p = new POINT(); p.X = rx + rw / 2; p.Y = ry + rh / 2;
+        return "no point of the own window is uncovered (centre is " + Describe(GetAncestor(WindowFromPoint(p), 2)) + ")";
+      }
+      ClickPoint = x + "," + y;
+      int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
+      var inputs = new INPUT[3];
+      for (int i = 0; i < 3; i++) {
+        inputs[i].type = 0; // INPUT_MOUSE
+        inputs[i].u.mi.dx = (int)(((long)(x - vx) * 65535) / Math.Max(1, vw - 1));
+        inputs[i].u.mi.dy = (int)(((long)(y - vy) * 65535) / Math.Max(1, vh - 1));
+      }
+      inputs[0].u.mi.dwFlags = 0x0001 | 0x8000 | 0x4000; // MOVE|ABSOLUTE|VIRTUALDESK
+      inputs[1].u.mi.dwFlags = 0x0002 | 0x8000 | 0x4000; // LEFTDOWN
+      inputs[2].u.mi.dwFlags = 0x0004 | 0x8000 | 0x4000; // LEFTUP
+      SendInput(1, new INPUT[] { inputs[0] }, Marshal.SizeOf(typeof(INPUT)));
+      System.Threading.Thread.Sleep(150);
+      if (!OwnsPoint(h, x, y)) return "click target changed before the click";
+      SendInput(2, new INPUT[] { inputs[1], inputs[2] }, Marshal.SizeOf(typeof(INPUT)));
+      System.Threading.Thread.Sleep(400);
+      return GetForegroundWindow() == h ? "" : "click did not activate the own window";
+    } finally {
+      SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // HWND_NOTOPMOST, NOACTIVATE
+    }
+  }
+
+  public static uint Key(ushort vk, ushort scan) {
+    var inputs = new INPUT[2];
+    inputs[0].type = INPUT_KEYBOARD; inputs[0].u.ki.wVk = vk; inputs[0].u.ki.wScan = scan; inputs[0].u.ki.dwFlags = 0;
+    inputs[1].type = INPUT_KEYBOARD; inputs[1].u.ki.wVk = vk; inputs[1].u.ki.wScan = scan; inputs[1].u.ki.dwFlags = KEYEVENTF_KEYUP;
+    return SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT)));
+  }
+
+  // Ctrl+<vk>: Ctrl down, key down, key up, Ctrl up (US virtual-key and scan codes).
+  public static uint CtrlKey(ushort vk, ushort scan) {
+    var inputs = new INPUT[4];
+    for (int i = 0; i < 4; i++) inputs[i].type = INPUT_KEYBOARD;
+    inputs[0].u.ki.wVk = 0x11; inputs[0].u.ki.wScan = 0x1D;
+    inputs[1].u.ki.wVk = vk; inputs[1].u.ki.wScan = scan;
+    inputs[2].u.ki.wVk = vk; inputs[2].u.ki.wScan = scan; inputs[2].u.ki.dwFlags = KEYEVENTF_KEYUP;
+    inputs[3].u.ki.wVk = 0x11; inputs[3].u.ki.wScan = 0x1D; inputs[3].u.ki.dwFlags = KEYEVENTF_KEYUP;
+    return SendInput(4, inputs, Marshal.SizeOf(typeof(INPUT)));
+  }
+
+  public static string PackageOf(uint pid) {
+    IntPtr p = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+    if (p == IntPtr.Zero) return "error: OpenProcess " + Marshal.GetLastWin32Error();
+    try {
+      uint len = 0;
+      int rc = GetPackageFullName(p, ref len, null);
+      if (rc == 15700) return "none"; // APPMODEL_ERROR_NO_PACKAGE
+      var sb = new StringBuilder((int)len + 1);
+      rc = GetPackageFullName(p, ref len, sb);
+      return rc == 0 ? sb.ToString() : "error: GetPackageFullName " + rc;
+    } finally { CloseHandle(p); }
+  }
+
+  public static string AppContainerOf(uint pid) {
+    IntPtr p = OpenProcess(0x1000, false, pid);
+    if (p == IntPtr.Zero) return "error: OpenProcess " + Marshal.GetLastWin32Error();
+    try {
+      IntPtr tok;
+      if (!OpenProcessToken(p, 0x0008, out tok)) return "error: OpenProcessToken " + Marshal.GetLastWin32Error();
+      try {
+        uint v, ret;
+        if (!GetTokenInformation(tok, 29, out v, 4, out ret)) return "error: GetTokenInformation " + Marshal.GetLastWin32Error(); // TokenIsAppContainer
+        return v != 0 ? "yes" : "no";
+      } finally { CloseHandle(tok); }
+    } finally { CloseHandle(p); }
+  }
+
+  public static string InputDesktop() {
+    IntPtr d = OpenInputDesktop(0, false, 0x0001); // DESKTOP_READOBJECTS
+    if (d == IntPtr.Zero) return "unavailable (error " + Marshal.GetLastWin32Error() + ")";
+    try {
+      var sb = new StringBuilder(256); int needed;
+      return GetUserObjectInformation(d, 2, sb, 512, out needed) ? sb.ToString() : "unknown"; // UOI_NAME
+    } finally { CloseDesktop(d); }
+  }
+
+  public static int SessionInt(int session, int cls) {
+    IntPtr buf; uint bytes;
+    if (!WTSQuerySessionInformation(IntPtr.Zero, session, cls, out buf, out bytes)) return -1;
+    try { return bytes >= 4 ? Marshal.ReadInt32(buf) : (bytes >= 2 ? Marshal.ReadInt16(buf) : -1); } finally { WTSFreeMemory(buf); }
+  }
+}
+'@
+
+[void][SpikeNative]::SetProcessDPIAware()  # UIA rectangles and SendInput both in physical pixels
+
+$script:Fields = New-Object System.Collections.Generic.List[string]
+function Add-Field([string]$name, [string]$value) {
+  # One line per field: CR, LF and TAB are written as \r, \n, \t (other characters as they are).
+  $v = $value -replace "`r", '\r' -replace "`n", '\n' -replace "`t", '\t'
+  $script:Fields.Add("${name}: $v")
+}
+function Write-Result {
+  [System.IO.File]::WriteAllText($ResultTmp, (($script:Fields -join "`n") + "`n"), $Utf8)
+  Move-Item -LiteralPath $ResultTmp -Destination $ResultPath -Force
+}
+
+function Get-NotepadPids {
+  @(Get-Process -Name notepad -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.Id })
+}
+function Get-NotepadWindowCount {
+  # Classic Notepad uses class "Notepad"; Windows 11 Notepad also registers "Notepad".
+  ([SpikeNative]::WindowsWithClass('Notepad')).Count
+}
+
+# Make our own window the foreground window without sending input to any other window.
+# Returns the method that worked, or '' (failure detail in $script:ForegroundDetail).
+function Set-OwnForeground([IntPtr]$hwnd) {
+  $script:ForegroundDetail = ''
+  $method = [SpikeNative]::Focus($hwnd)
+  if (-not $method) {
+    try {
+      [System.Windows.Automation.AutomationElement]::FromHandle($hwnd).SetFocus()
+      Start-Sleep -Milliseconds 300
+      if ([SpikeNative]::GetForegroundWindow() -eq $hwnd) { $method = 'UIA SetFocus' }
+    } catch { }
+  }
+  if (-not $method) {
+    $doc = Get-DocumentElement $hwnd
+    if ($doc) {
+      $r = $doc.Current.BoundingRectangle
+      $err = [SpikeNative]::ClickOwn($hwnd, [int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height)
+      if (-not $err) { $method = "mouse click inside own window at $([SpikeNative]::ClickPoint) (verified by WindowFromPoint)" }
+      else { $script:ForegroundDetail = $err }
+    }
+  }
+  return $method
+}
+
+# Start a new Notepad on a fresh empty temp file and find its top-level window
+# by the unique file name in its title. Returns @{ Pid; Hwnd; File }.
+function Open-OwnNotepad {
+  $file = Join-Path $env:TEMP ('fluentim-typing-spike-' + [guid]::NewGuid().ToString('N') + '.txt')
+  [System.IO.File]::WriteAllBytes($file, [byte[]]@())
+  $stem = [System.IO.Path]::GetFileNameWithoutExtension($file)
+  Start-Process -FilePath "$env:WINDIR\System32\notepad.exe" -ArgumentList ('"' + $file + '"') | Out-Null
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline) {
+    $pids = New-Object 'System.Collections.Generic.HashSet[uint32]'
+    foreach ($p in Get-NotepadPids) { [void]$pids.Add($p) }
+    foreach ($h in [SpikeNative]::TopWindowsOf($pids)) {
+      if ([SpikeNative]::Title($h).Contains($stem)) {
+        $wpid = [uint32]0
+        [void][SpikeNative]::GetWindowThreadProcessId($h, [ref]$wpid)
+        [System.IO.File]::WriteAllText($PidPath, "$wpid", $Utf8)
+        [System.IO.File]::WriteAllText($FilePath, $file, $Utf8)
+        return @{ Pid = $wpid; Hwnd = $h; File = $file }
+      }
+    }
+    Start-Sleep -Milliseconds 250
+  }
+  throw "notepad window for $stem did not appear"
+}
+
+function Find-NotepadWindow([uint32]$procId) {
+  $set = New-Object 'System.Collections.Generic.HashSet[uint32]'
+  [void]$set.Add($procId)
+  $wins = [SpikeNative]::TopWindowsOf($set)
+  if ($wins.Count -eq 0) { return [IntPtr]::Zero }
+  return $wins[0]
+}
+
+function Get-DocumentElement([IntPtr]$hwnd) {
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+  foreach ($type in @([System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::Edit)) {
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type)
+    $el = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+    if ($el) { return $el }
+  }
+  return $null
+}
+
+function Read-DocumentText([IntPtr]$hwnd) {
+  $el = Get-DocumentElement $hwnd
+  if (-not $el) { throw 'no Document/Edit element in the Notepad window' }
+  $tp = $null
+  if ($el.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$tp)) {
+    return @{ Text = $tp.DocumentRange.GetText(-1); Via = 'TextPattern ' + $el.Current.ClassName }
+  }
+  $vp = $null
+  if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) {
+    return @{ Text = $vp.Current.Value; Via = 'ValuePattern ' + $el.Current.ClassName }
+  }
+  throw 'document element has neither TextPattern nor ValuePattern'
+}
+
+$NotepadState = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsNotepad_8wekyb3d8bbwe\LocalState'
+
+function Find-Elements($root, $controlType) {
+  $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $controlType)
+  return @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))
+}
+
+function Invoke-Element($el) {
+  $ip = $null
+  if (-not $el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$ip)) { return $false }
+  $ip.Invoke()
+  return $true
+}
+
+# Close our own tab through Notepad's own UI: Ctrl+W into our own window (only while it is the
+# foreground window), then "Don't save" (ContentDialog SecondaryButton, invoked through UI
+# Automation) if Notepad asks. Closing the tab, not the window, keeps Windows 11 Notepad's
+# session restore from keeping the tab.
+function Close-OwnTab([IntPtr]$hwnd) {
+  $method = Set-OwnForeground $hwnd
+  if (-not $method) { return 'own window could not be made foreground' }
+  if ([SpikeNative]::GetForegroundWindow() -ne $hwnd) { return 'own window lost the foreground' }
+  [void][SpikeNative]::CtrlKey(0x57, 0x11)  # Ctrl+W
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+  $deadline = (Get-Date).AddSeconds(5)
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Milliseconds 300
+    if (-not [SpikeNative]::IsWindowVisible($hwnd)) { return 'ctrl+w' }
+    try {
+      $dont = Find-Elements $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.AutomationId -eq 'SecondaryButton' } | Select-Object -First 1
+    } catch { return 'ctrl+w' }
+    if ($dont) {
+      $name = $dont.Current.Name
+      if (-not (Invoke-Element $dont)) { return "ctrl+w; don't-save button not invokable" }
+      return "ctrl+w + don't save ($name)"
+    }
+  }
+  return 'ctrl+w (window still open, no prompt seen)'
+}
+
+# Close our own Notepad without saving: its own tab via UI Automation first, then end the
+# process if it is still there. Reports whether the temp file got content (saved) and whether
+# Notepad kept any session-restore state that names the temp file.
+function Close-OwnNotepad([uint32]$procId, [string]$file) {
+  $method = 'not running'
+  $p = Get-Process -Id $procId -ErrorAction SilentlyContinue
+  if ($p -and $p.ProcessName -eq 'notepad') {
+    $h = Find-NotepadWindow $procId
+    $method = 'none'
+    if ($h -ne [IntPtr]::Zero) {
+      try { $method = Close-OwnTab $h } catch { $method = 'uia close failed: ' + $_.Exception.Message }
+    }
+    if (-not $p.WaitForExit(10000)) {
+      Stop-Process -Id $procId -Force
+      $p.WaitForExit(10000) | Out-Null
+      $method += '; process ended'
+    }
+  }
+  Start-Sleep -Milliseconds 500
+  $saved = 'no'
+  if ($file -and (Test-Path -LiteralPath $file)) {
+    if ((Get-Item -LiteralPath $file).Length -ne 0) { $saved = 'yes' }
+    Remove-Item -LiteralPath $file -Force
+  }
+  $left = @()
+  if ($file -and (Test-Path -LiteralPath (Join-Path $NotepadState 'TabState'))) {
+    $needle = [System.Text.Encoding]::Unicode.GetBytes([System.IO.Path]::GetFileName($file))
+    foreach ($f in Get-ChildItem -LiteralPath (Join-Path $NotepadState 'TabState') -File) {
+      $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+      $hex = [BitConverter]::ToString($bytes)
+      if ($hex.Contains([BitConverter]::ToString($needle))) { $left += $f.Name }
+    }
+  }
+  # If Notepad still kept our tab for session restore (it had to be ended), remove exactly the
+  # tab-state files that name our temp file and the window-state files that list those tabs.
+  $stateLeft = 'none'
+  if ($left.Count) {
+    $removed = @()
+    foreach ($name in $left) {
+      $guid = [guid]$name.Substring(0, 36)
+      $gHex = [BitConverter]::ToString($guid.ToByteArray())
+      Remove-Item -LiteralPath (Join-Path $NotepadState "TabState\$name") -Force -ErrorAction SilentlyContinue
+      $removed += "TabState\$name"
+      if (Test-Path -LiteralPath (Join-Path $NotepadState 'WindowState')) {
+        foreach ($w in Get-ChildItem -LiteralPath (Join-Path $NotepadState 'WindowState') -File) {
+          if ([BitConverter]::ToString([System.IO.File]::ReadAllBytes($w.FullName)).Contains($gHex)) {
+            Remove-Item -LiteralPath $w.FullName -Force -ErrorAction SilentlyContinue
+            $removed += "WindowState\$($w.Name)"
+          }
+        }
+      }
+    }
+    $stateLeft = 'removed ' + ($removed -join ',')
+  }
+  Remove-Item -LiteralPath $PidPath, $FilePath -Force -ErrorAction SilentlyContinue
+  $alive = if (Get-Process -Id $procId -ErrorAction SilentlyContinue) { 'yes' } else { 'no' }
+  return @{ Saved = $saved; Alive = $alive; Method = $method; StateLeft = $stateLeft }
+}
+
+function Add-ProcessFacts([string]$prefix, [uint32]$procId) {
+  $pkg = [SpikeNative]::PackageOf($procId)
+  $ac = [SpikeNative]::AppContainerOf($procId)
+  Add-Field "${prefix}_package" $pkg
+  Add-Field "${prefix}_appcontainer" $ac
+  $hostKind = if ($ac -eq 'yes') { 'appcontainer' }
+              elseif ($pkg -like 'error*' -or $ac -like 'error*') { 'unknown' }
+              elseif ($pkg -ne 'none') { 'msix-virtualized (packaged full trust)' }
+              else { 'unpackaged (no msix virtualization)' }
+  Add-Field "${prefix}_host" $hostKind
+}
+
+function Add-SessionFacts {
+  $sid = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
+  Add-Field 'helper_session_id' "$sid"
+  $states = @('Active', 'Connected', 'ConnectQuery', 'Shadow', 'Disconnected', 'Idle', 'Listen', 'Reset', 'Down', 'Init')
+  $st = [SpikeNative]::SessionInt($sid, 8)    # WTSConnectState
+  $proto = [SpikeNative]::SessionInt($sid, 16) # WTSClientProtocolType
+  Add-Field 'helper_session_state' $(if ($st -ge 0 -and $st -lt $states.Count) { $states[$st] } else { "unknown ($st)" })
+  Add-Field 'helper_session_protocol' $(switch ($proto) { 0 { 'console' } 2 { 'rdp' } default { "other ($proto)" } })
+  $q = (& query session 2>&1 | ForEach-Object { ($_.ToString().Trim() -replace '\s+', ' ') } | Where-Object { $_ }) -join ' | '
+  Add-Field 'sessions' $q
+  Add-Field 'input_desktop' ([SpikeNative]::InputDesktop())
+  $logonui = @(Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sid })
+  Add-Field 'desktop_locked' $(if ($logonui.Count -gt 0) { 'yes (LogonUI in helper session)' } else { 'no' })
+}
+
+function Add-EdgeFacts {
+  $edge = @(Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'")
+  if ($edge.Count -gt 0) {
+    # Do not start or close anything: inspect the already-running browser process read-only.
+    Add-Field 'edge_check' 'not checked: edge already running (existing browser process inspected read-only, nothing started or closed)'
+    $main = $edge | Where-Object { $_.CommandLine -notmatch '--type=' } | Select-Object -First 1
+    if (-not $main) { $main = $edge[0] }
+    Add-Field 'edge_pid' "$($main.ProcessId)"
+    Add-ProcessFacts 'edge' ([uint32]$main.ProcessId)
+    $acChildren = @($edge | Where-Object { [SpikeNative]::AppContainerOf([uint32]$_.ProcessId) -eq 'yes' }).Count
+    Add-Field 'edge_appcontainer_processes' "$acChildren of $($edge.Count)"
+    return
+  }
+  $exe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
+    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if (-not $exe) { Add-Field 'edge_check' 'not checked: msedge.exe not found'; return }
+  $p = Start-Process -FilePath $exe -ArgumentList '--no-first-run', 'about:blank' -WindowStyle Minimized -PassThru
+  try {
+    Start-Sleep -Seconds 3
+    Add-Field 'edge_check' 'started by helper (minimised)'
+    Add-Field 'edge_pid' "$($p.Id)"
+    Add-ProcessFacts 'edge' ([uint32]$p.Id)
+  } finally {
+    # Close only the instance this helper started: its browser process and its children.
+    $kids = @(Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" | Where-Object { $_.ParentProcessId -eq $p.Id })
+    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+    foreach ($k in $kids) { Stop-Process -Id $k.ProcessId -Force -ErrorAction SilentlyContinue }
+  }
+}
+
+function Add-BuildFacts {
+  $cv = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+  Add-Field 'windows_build' "$($cv.CurrentBuild).$($cv.UBR)"
+  Add-Field 'windows_display_version' "$($cv.DisplayVersion)"
+}
+
+# US virtual-key code and set-1 scan code for every character of the sequence.
+$KeyMap = @{
+  'f' = @(0x46, 0x21); 'l' = @(0x4C, 0x26); 'u' = @(0x55, 0x16); 'e' = @(0x45, 0x12)
+  'n' = @(0x4E, 0x31); 't' = @(0x54, 0x14); 'i' = @(0x49, 0x17); 'm' = @(0x4D, 0x32)
+  ' ' = @(0x20, 0x39); '1' = @(0x31, 0x02); '2' = @(0x32, 0x03); '3' = @(0x33, 0x04)
+}
+
+function Invoke-Spike {
+  Add-Field 'mode' 'spike'
+  Add-Field 'expected' $Expected
+  Add-SessionFacts
+  Add-BuildFacts
+
+  # E8: never type into a window this helper did not open.
+  $existing = Get-NotepadPids
+  if ($existing.Count -gt 0 -or (Get-NotepadWindowCount) -gt 0) {
+    Add-Field 'status' 'refused: notepad already running'
+    Add-Field 'readback' ''
+    Add-Field 'typed' 'no'
+    Add-Field 'notepad_check' 'not checked: notepad already running'
+    Add-EdgeFacts
+    return
+  }
+
+  $np = Open-OwnNotepad
+  Add-Field 'notepad_pid' "$($np.Pid)"
+  Add-Field 'notepad_title' ([SpikeNative]::Title($np.Hwnd))
+  Add-ProcessFacts 'notepad' $np.Pid
+  $hklUs = [IntPtr]::Zero
+  $unloadUs = $false
+  try {
+    $before = (Read-DocumentText $np.Hwnd).Text
+    Add-Field 'initial_text' $before
+
+    Add-Field 'foreground_before' ([SpikeNative]::Describe([SpikeNative]::GetForegroundWindow()))
+    $method = Set-OwnForeground $np.Hwnd
+    if ($script:ForegroundDetail) { Add-Field 'foreground_click' $script:ForegroundDetail }
+    Add-Field 'foreground_method' $(if ($method) { $method } else { 'none worked' })
+    $el = Get-DocumentElement $np.Hwnd
+    if ($el -and $method) { try { $el.SetFocus() } catch { } }
+    Start-Sleep -Milliseconds 300
+    $focused = ([SpikeNative]::GetForegroundWindow() -eq $np.Hwnd)
+    if (-not $focused) { Add-Field 'foreground_after' ([SpikeNative]::Describe([SpikeNative]::GetForegroundWindow())) }
+    Add-Field 'foreground' $(if ($focused) { 'own notepad' } else { 'other window' })
+
+    # Keep IME composition out of the way: switch the Notepad window to the en-US layout.
+    $n = [SpikeNative]::GetKeyboardLayoutList(0, $null)
+    $list = New-Object IntPtr[] $n
+    [void][SpikeNative]::GetKeyboardLayoutList($n, $list)
+    $hadUs = @($list | Where-Object { ($_.ToInt64() -band 0xFFFF) -eq 0x0409 }).Count -gt 0
+    $hklUs = [SpikeNative]::LoadKeyboardLayout('00000409', 0)
+    $unloadUs = -not $hadUs
+    [void][SpikeNative]::PostMessage($np.Hwnd, 0x0050, [IntPtr]::Zero, $hklUs) # WM_INPUTLANGCHANGEREQUEST
+    Start-Sleep -Milliseconds 500
+    $tmp = [uint32]0
+    $thread = [SpikeNative]::GetWindowThreadProcessId($np.Hwnd, [ref]$tmp)
+    Add-Field 'keyboard_layout' ('{0:X8}' -f ([SpikeNative]::GetKeyboardLayout($thread).ToInt64() -band 0xFFFFFFFF))
+
+    if (-not $focused) {
+      Add-Field 'status' 'not typed: own notepad is not the foreground window'
+      Add-Field 'typed' 'no'
+      Add-Field 'readback' ''
+    } else {
+      $sent = 0
+      $stopped = ''
+      foreach ($ch in $Expected.ToCharArray()) {
+        # Re-check before every key so input can never land in another window.
+        if ([SpikeNative]::GetForegroundWindow() -ne $np.Hwnd) { $stopped = 'foreground changed while typing'; break }
+        $k = $KeyMap[[string]$ch]
+        $sent += [SpikeNative]::Key([uint16]$k[0], [uint16]$k[1])
+        Start-Sleep -Milliseconds 40
+      }
+      Add-Field 'typed' $(if ($stopped) { "partial: $stopped" } else { 'yes' })
+      Add-Field 'sendinput_events' "$sent of $($Expected.Length * 2)"
+      Start-Sleep -Milliseconds 800
+      $rb = Read-DocumentText $np.Hwnd
+      Add-Field 'readback_via' $rb.Via
+      $text = $rb.Text
+      Add-Field 'readback' $text
+      Add-Field 'status' $(if ($text -ceq $Expected) { 'ok' } else { 'mismatch' })
+    }
+  } finally {
+    $c = Close-OwnNotepad $np.Pid $np.File
+    Add-Field 'notepad_close_method' $c.Method
+    Add-Field 'notepad_closed' $(if ($c.Alive -eq 'no') { 'yes' } else { 'no' })
+    Add-Field 'notepad_saved' $c.Saved
+    Add-Field 'notepad_restore_state_left' $c.StateLeft
+    if ($unloadUs -and $hklUs -ne [IntPtr]::Zero) { [void][SpikeNative]::UnloadKeyboardLayout($hklUs) }
+    try { Add-EdgeFacts } catch { Add-Field 'edge_check' ('error: ' + $_.Exception.Message) }
+  }
+}
+
+try {
+  switch ($Mode) {
+    'spike' { Invoke-Spike }
+    'open' {
+      Add-Field 'mode' 'open'
+      $np = Open-OwnNotepad
+      Add-Field 'notepad_pid' "$($np.Pid)"
+      Add-Field 'temp_file' $np.File
+      Start-Sleep -Milliseconds 500
+      Add-Field 'text' (Read-DocumentText $np.Hwnd).Text
+      Add-Field 'status' 'ok'
+    }
+    'read' {
+      Add-Field 'mode' 'read'
+      $h = Find-NotepadWindow ([uint32]$NotepadPid)
+      if ($h -eq [IntPtr]::Zero) { throw "no window for notepad pid $NotepadPid" }
+      Add-Field 'text' (Read-DocumentText $h).Text
+      Add-Field 'status' 'ok'
+    }
+    'close' {
+      Add-Field 'mode' 'close'
+      # The temp file comes from notepad.file (written by -Mode open) when not given, which keeps
+      # the scheduled task's command line short.
+      if (-not $TempFile -and (Test-Path -LiteralPath $FilePath)) { $TempFile = [System.IO.File]::ReadAllText($FilePath, $Utf8) }
+      if ($NotepadPid -eq 0 -and (Test-Path -LiteralPath $PidPath)) { $NotepadPid = [int]([System.IO.File]::ReadAllText($PidPath, $Utf8)) }
+      $c = Close-OwnNotepad ([uint32]$NotepadPid) $TempFile
+      Add-Field 'notepad_close_method' $c.Method
+      Add-Field 'notepad_closed' $(if ($c.Alive -eq 'no') { 'yes' } else { 'no' })
+      Add-Field 'notepad_saved' $c.Saved
+      Add-Field 'notepad_restore_state_left' $c.StateLeft
+      Add-Field 'status' 'ok'
+    }
+  }
+} catch {
+  Add-Field 'status' ('error: ' + $_.Exception.Message)
+} finally {
+  Write-Result
+}

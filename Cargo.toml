@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval", "crates/mitsume", "crates/paths"]
+members = ["crates/fcitx5", "crates/rule", "crates/input", "crates/log", "crates/eval", "crates/mitsume", "crates/paths", "crates/parity"]
 
 [workspace.package]
 version = "0.1.0"

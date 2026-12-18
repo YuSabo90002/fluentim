@@ -1,9 +1,9 @@
 # fluentim の確認手順書
 
-fluentim が作者の機で動くことを確かめる手順です。導入、暗黙確定、経路ごとの操作体系と表示（候補表示中・編集モード・強制確定・候補窓）、config.txt の設定（読点の扱いを含む）、英日の判別、入力ログを扱います。項目は 2 種類あります。
+fluentim が作者の機で動くことを確かめる手順です。導入、暗黙確定、経路ごとの操作体系と表示（候補表示中・編集モード・強制確定・候補窓）、config.txt の設定（読点の扱いを含む）、英日の判別、入力ログ、学習を扱います。項目は 2 種類あります。
 
 - **機械で確かめる項目**: コマンドの終了コードで合否が決まります（「機械で確かめる部分」）。
-- **人が見て確かめる項目**: 画面を見て判断し、結果を「記録欄」に書きます（「導入」の後半、経路ごとの 4 つの節「text-input-v3（GTK4・Qt 6・Firefox）」「text-input-v1（Chromium）」「IM モジュール」「XIM」、「config.txt」の後半、「候補窓」、「英日の判別」、「入力ログ」）。作者の機の画面でしか見えないので、エージェントや機械の確認では代わりになりません。
+- **人が見て確かめる項目**: 画面を見て判断し、結果を「記録欄」に書きます（「導入」の後半、経路ごとの 4 つの節「text-input-v3（GTK4・Qt 6・Firefox）」「text-input-v1（Chromium）」「IM モジュール」「XIM」、「config.txt」の後半、「候補窓」、「英日の判別」、「入力ログ」、「学習」）。作者の機の画面でしか見えないので、エージェントや機械の確認では代わりになりません。
 
 ## 確認に使う文
 
@@ -338,8 +338,9 @@ comma = attach    # 「、」「，」の扱い（period にすると句点と�
 | `punct` | `attach`・`count` | `attach` | 句読点（「、」「。」「，」「．」「？」「！」）の扱い。`attach` は前の文節に付けて一緒に流し、文節として数えない。`count` は今までどおり 1 つの文節として数える |
 | `comma` | `attach`・`period` | `attach` | 読点（「、」「，」）の扱い。`attach` は上の `punct` のとおり（`punct = attach` なら前の文節に付けて一緒に流し、数えない）。`period` は句点と同じに扱い、読点までをすべて決定済みにして、次の打鍵（文字か Space）で読点まで流す。`punct = count` と組み合わせたときも `comma = period` が優先する |
 | `stable_k` | 1 以上の整数 | `1`（測定で決めた値） | 区切りの安定 K。流す文節の右の文節のうち、区切りが K 回の判定（主ループに反映された判定）を生き延びたものだけを数える。`1` は数え方 `eng`（いちばん右の入力中を除いた右のエンジン文節の数） |
+| `learn` | `on`・`off`・`true`・`false` | `on` | 確定した結果を手元で覚え、変換に使うか。`off` の間は覚えず、覚えたものも使わない。学習は手元の PC の中だけで行い、外へは何も送らない（[学習](learning.md)、下の「学習」の節） |
 
-`stable_k` と `hold` の既定値（`stable_k = 1`・`hold = 3`）は、測定で決めた値です。`right_context` は key ではありません（書くと知らない key になります）。前の版の `converter` と `zenz_model` は M008 で消しました。書いてあっても何も変えず、key ごとにログに 1 行出ます（例 `fluentim: config.txt:1: key "converter" はもう使われないので無視しました（変換は Mitsume だけです）`）。
+`stable_k` と `hold` の既定値（`stable_k = 1`・`hold = 3`）は、測定で決めた値です。入力ログの key（`log`・`log_xim`・`log_unknown_apps`・`log_english`・`log_exclude`）は[設定](configuration.md)の「入力ログの key」と[入力ログ](input-log.md)にあります。すべての key の一覧は[設定](configuration.md)です。`right_context` は key ではありません（書くと知らない key になります）。前の版の `converter` と `zenz_model` は M008 で消しました。書いてあっても何も変えず、key ごとにログに 1 行出ます（例 `fluentim: config.txt:1: key "converter" はもう使われないので無視しました（変換は Mitsume だけです）`）。
 
 ### 再読込のきっかけとログ
 
@@ -349,7 +350,7 @@ comma = attach    # 「、」「，」の扱い（period にすると句点と�
 - 読み直すたびに、fcitx5 のログ（`fcitx5 -rd` の端末）に、効いている値の 1 行が出ます。打った文字はログに出ません。
 
 ```text
-fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
+fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,kitty,alacritty,wezterm,wezterm-gui,org.wezfurlong.wezterm,konsole,org.kde.konsole,gnome-terminal,gnome-terminal-server,org.gnome.terminal,org.gnome.console,kgx,xterm,uxterm,urxvt,rxvt,ghostty,com.mitchellh.ghostty,xfce4-terminal,tilix,com.gexperts.tilix,terminator,terminology,contour,blackbox,com.raggesilver.blackbox,ptyxis,org.gnome.ptyxis,keepassxc,org.keepassxc.keepassxc,keepass,keepass2,bitwarden,1password,seahorse,org.gnome.seahorse.application,kwalletmanager5,kwalletmanager,enpass,proton-pass
 ```
 
 ### 書き間違えたとき
@@ -590,6 +591,51 @@ fluentim が入力の事象を手元の置き場（`$XDG_STATE_HOME/fluentim/log
 6. **除外リストの見え方**: `log_exclude = signal` を書いて保存し、1 キー押します。設定の 1 行の `log_exclude = …` に、既定の除外リスト（`foot,footclient,…,proton-pass`）の後ろに `signal` が足された全体がカンマ区切りで出ることを見ます。既定の名前は消せません。
 7. 結果（書いた値・行数と大きさと更新時刻と権限の前後・警告の有無）を記録欄の書式「### YYYY-MM-DD 入力ログ <場面>」（`<場面>` は `config.txt`）で残します。終わったら config.txt を元に戻します。
 
+## 学習
+
+fluentim が確定した結果を手元の置き場（`$XDG_STATE_HOME/fluentim/learn/`、既定 `~/.local/state/fluentim/learn/`）にだけ覚えて次の変換に使い、`learn = off` で止まり、記録しない場面では覚えず、置き場を消すと忘れることを、作者が導入済みの fluentim で手で見て確かめます。学習は手元の PC の中だけで行い、外へは何も送りません。覚えること・覚えない場面・消し方は[学習](learning.md)にあります。
+
+- **覚えた中身は記録欄に貼りません**: リポジトリは公開です。記録欄に書くのは、件数・権限・行数と大きさと更新時刻の差と、下の中立の文で見えた候補の順だけです。`history.tsv`・`input-history.tsv` の行は、記録欄にも返答にも貼りません。
+- **前提**: 「入力ログ」の節と同じに `fcitx5 -rd` を端末で動かし、入力メソッドを `fluentim` にしておきます。config.txt に `learn` の行がなければ学習は有効です（既定 `learn = on`）。始める前に置き場を消して空の状態から始めるときは、下の 5. の行を先に使います。
+- **置き場の見方**: 置き場を見る端末をもう 1 つ開き、次の行で見ます。どの行も覚えた中身を出しません。
+
+  ```sh
+  D="${XDG_STATE_HOME:-$HOME/.local/state}/fluentim/learn"
+  ls -ld "$D"                                     # 置き場（drwx------ なら 0700）
+  stat -c '%a %s %Y %n' "$D"/*.tsv                # 権限（600）・大きさ・更新時刻
+  wc -l < "$D/history.tsv"                        # 確定の履歴の行数
+  ```
+
+- **書き込みの時機**: 確定が 3 秒止まったときと、打ち続けているときは 1 分ごとに書きます。打った後は 3 秒以上待ってから置き場を見ます。fcitx5 は fluentim を読み込むときに 1 回だけ読み、`fcitx5 -rd` の端末に件数だけの行（例 `fluentim: 学習: 確定の履歴 12 件、入力履歴 30 件`）が出ます。打った内容は出ません。
+
+### 学習の確認（GNOME Text Editor）
+
+「入力ログ」の「記録の確認」と同じ起動の行で GNOME Text Editor を開いて打ちます。打つのは中立の文 `kyouha`（今日は）だけです。
+
+1. **選んで確定する**: `kyouha` を打ち、`Ctrl+J` を 2 回（1 回目で候補窓が先頭の候補で開き、2 回目で 2 番目の候補に移る）押してから `Ctrl+K` で確定します。選んだ表記を記録欄に書きます（覚える強さは強い方）。
+2. **置き場ができる**: 3 秒以上待ってから「置き場の見方」の行で見ます。置き場が 0700（`drwx------`）、`history.tsv` が 0600 で、行数が 1 以上であることを見ます（置き場がなかったときは、ここで作られる）。
+3. **次から寄る**: Enter で区切ってから、もう一度 `kyouha` を打ち、`Ctrl+J` を 1 回押して候補窓を開きます。1. で選んだ表記が前より上（多くは 1 番目）に出ることを見ます。候補の順を記録欄に書きます。`Esc` で候補窓を閉じ、Enter で確定します。
+4. **`learn = off` で止まる**: config.txt に `learn = off` を書いて保存し、1 キー押します。`fcitx5 -rd` の端末の設定の 1 行に `learn = off` が出ることを見ます。`kyouha` を打って `Ctrl+J` を押し、1. で選んだ表記が学習の前の順に戻ることを見ます（覚えたものを使わない）。1. と同じに別の候補を選んで確定し、3 秒以上待って、`history.tsv` の大きさと更新時刻が変わらないことを見ます（覚えない）。`learn = on` に戻して保存し、1 キー押すと、3. の順に戻ることを見ます（覚えたものは残っている）。
+5. **消すと忘れる**: fcitx5 を止めてから置き場ごと消し、fcitx5 を起動し直します（fcitx5 が動いている間に消すと、メモリに残っている分が次の保存で書き戻されます）。
+
+   ```sh
+   pkill -x fcitx5
+   rm -r "${XDG_STATE_HOME:-$HOME/.local/state}/fluentim/learn"
+   # 「入力ログ」の節の前提の行で fcitx5 -rd を起動し直す
+   ```
+
+   `kyouha` を打って `Ctrl+J` を押し、候補の順が学習の前に戻ることを見ます。
+6. 結果を記録欄の書式「### YYYY-MM-DD 学習」で残します。
+
+### 学習しない場面
+
+除外リストの端末（Alacritty。「入力ログ」の「記録しない場面」の 2. と同じ起動の行）で、学習しないことを見ます。
+
+1. **打つ前**: `stat -c '%a %s %Y %n' "$D"/*.tsv` の値を記録欄に書きます。
+2. **打つ**: シェルの行で `kyouha` を打ち、上の 1. と同じに別の候補を選んで確定します（Enter の前に `Ctrl+U` で行を消してもかまいません）。
+3. **見えるはずのもの**: 3 秒以上待っても、`history.tsv` と `input-history.tsv` の大きさと更新時刻が変わらない。GNOME Text Editor に戻って `kyouha` を打っても、Alacritty で選んだ表記が上に寄らない。
+4. 結果を同じ書式「### YYYY-MM-DD 学習」の「学習しない場面」の行に書きます。パスワード欄・XIM のアプリ・アプリ名の分からない場面の扱いは入力ログと同じで、[学習](learning.md)の「覚えない場面」にあります。
+
 ## 機械で確かめる部分
 
 devShell の中で動かします。D-Bus の確認は、私的な D-Bus と私的な fcitx5 だけを使います。作者のデスクトップの fcitx5 と設定には触れません。Wayland と X11 の表示も要りません。
@@ -813,4 +859,25 @@ config.txt の確認（「config.txt」の「作者が導入済みの fluentim �
 | 警告の有無（config.txt・権限） | 出た（`fluentim: 入力ログ:` か `config.txt:` の行が出た回数だけ。打った内容が含まれていないか） / 出ない |
 | リポジトリに `.jsonl` が増えない | ok / ng |
 | 気づいた点 | （ログの中身・打った文字列は書かない） |
+```
+
+学習の確認（「学習」の 2 つの小節）は、下の書式の表を 1 つ足します。**覚えた中身（`history.tsv`・`input-history.tsv` の行）は貼りません**（リポジトリは公開です）。`ok` 以外の行と、表を足せなかった小節は、最終レビューで `NEEDS-USER` として裁定します。
+
+```markdown
+### YYYY-MM-DD 学習
+
+| 項目 | 内容 |
+|------|------|
+| fluentim の commit | `git rev-parse HEAD` の値 |
+| 環境の版 | NixOS の版 / Hyprland の版 / fcitx5 の版（`fcitx5 --version`） |
+| アプリ名と版 | 例 GNOME Text Editor 47.x、Alacritty 0.1x |
+| 起動時のログの行 | `fluentim: 学習:` の行の写し（件数だけ） |
+| 1. 選んで確定した表記 | 中立の文 `kyouha` で選んだ表記 |
+| 2. 置き場と `history.tsv` の権限・行数 | `stat -c '%a'` の数字だけ（例 700・600）、`wc -l` の数 |
+| 3. 次の `kyouha` の候補の順（前と後） | 例 前: 今日は・京は・… / 後: 京は・今日は・… |
+| 4. `learn = off` の設定の 1 行・候補の順・`history.tsv` の大きさと更新時刻の前後 | ok / ng |
+| 4. `learn = on` に戻して 3. の順に戻ったか | ok / ng |
+| 5. 置き場を消した後に候補の順が戻ったか | ok / ng |
+| 学習しない場面（Alacritty）: 大きさと更新時刻の前後 | ok / ng / 機にない |
+| 気づいた点 | （覚えた中身・打った私的な文字列は書かない） |
 ```

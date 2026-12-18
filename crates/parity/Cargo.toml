@@ -1,0 +1,24 @@
+[package]
+name = "fluentim-parity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The conversion-parity probe (M001 of the Windows program): the same fixed
+# readings converted by the same pinned Mitsume engine and bundle on Linux
+# (.#parity-probe) and Windows (.#parity-probe-windows), output compared
+# byte for byte. It depends only on fluentim-mitsume (fluentim-eval is
+# Linux-only) and builds for x86_64-pc-windows-msvc.
+
+[lib]
+name = "fluentim_parity"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fluentim-parity-probe"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+fluentim-mitsume = { path = "../mitsume" }
