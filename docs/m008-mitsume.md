@@ -8,6 +8,8 @@ M008 で確かめたことと、その結果をまとめる報告です。後の
 
 このクレートが呼ぶのは `GgmlRuntime::open` と、読みを変換する公開の `GgmlRuntime::convert` だけです。`open_keys`・`convert_live`・`record_input`・`set_history_items`・`set_user_lexicon`・`add_extra_dict`・`commit` は呼びません（INTENT N2、C9）。この milestone のこのタスクでは IME・既定・Nix のファイルは何も変えていません。
 
+注記（M008 の後）: この段落と下の「呼ぶのは `Mitsume::convert`（…）だけです」の項は、M008 の時点の記録です。後に IME は手元の学習のために、エンジンの `commit` と履歴の API（確定の履歴・入力履歴）を呼ぶようになりました（PR #5、[学習](learning.md)）。学習は手元の PC の中だけで行い、外へは何も送りません。この記録の本文は M008 のことだけを述べ、書き換えていません。
+
 ## wave 1 の確かめ
 
 ### 英語の経路
@@ -54,6 +56,7 @@ unknown-word signal: yes
 - 保留の条件（SYNTHESIS「Hold conditions」）: すべての文節で `agree = true`、`unconstrained_differs = None`（不一致の条件は使わない）。同音の保留は継ぎます（オーナーの判断 2026-12-16、原文のまま: 「同音の保留を Mitsume で継ぐ (推奨) — 読みの最後の区切りについて、Mitsume の候補どうしの差から同音の差を作り、今の同音の保留をそのまま効かせます。…」）: 読みの最後の文節（終わりが読みの終わり）が `convert` した区切りから来たとき、その文節の読みだけを左の文脈なしで `Mitsume::convert("", 文節の読み, 10)` で変換し、その候補に `logic::homophone_gap` を掛けたものを `homophone_gap` にします（sweet の経路の「文節の読みだけで点を付ける」と同じ定義で、zenz の代わりに Mitsume の候補）。この変換も数えて hash に足します（区切りの変換の後）。ほかの文節、決まった区間、綴り、`length_bound` の応答の文節は無限大です。規則の `strong_nats` は `converter = mitsume` で行がなければ `MITSUME_STRONG_NATS`（T008 の dev の格子探索が選んだ 3.0、下の「閾値の合わせ直し」）です。たとえば `KeyBoard` を打つ途中の読み `け` は、文脈なしの Mitsume の候補（`家` −22.18、`科` −22.19 …）から同音の差 0.015 になり、3.0 以下なので同音の条件で保留されます。`unknown` は `CARRY_UNKNOWN_WORD` が `true` のとき Mitsume の未知語の信号（`Some(true)`）をそのまま出します。T007 が E4 の決まりでこれを `false` にしました（下の「未知語の保留の持ち込み」）ので、今はいつも `false` です。
 - 長さの上限: 束の `config.json` の `pruner.max_tokens`（256）から `<bos>`・`<sep>`・`<eos>` の 3 を引いた 253 文字が 1 つの区切りの上限です（左の文脈が先に縮む）。越える区切りがあれば何も変換せず、区切りごとにひらがなの文節を 1 つずつ返して `length_bound = true` にします（エラーにしない）。決まった区間と綴りはその表記のまま。`crates/mitsume/tests/ime.rs` の `length_bound_at_the_boundary` が 253 文字と 254 文字で確かめます。
 - 呼ぶのは `Mitsume::convert`（固定版の公開の `GgmlRuntime::convert`）だけです。`open_keys`・`record_input`・`convert_live`・`set_history_items`・`set_user_lexicon`・`add_extra_dict`・`remove_extra_dict`・`commit` は呼ばず、打った内容は要求の間で何も残しません（INTENT N2）。同じ要求を新しい判定器と、ほかの変換を何度もした後の判定器で判定すると、点数のビットまで同じ応答になります（`repeat_identity`）。
+  - 注記（M008 の後）: 後に IME は学習のために `commit` と履歴の API を呼ぶようになりました。上の「Mitsume のクレート」の注記と[学習](learning.md)を見てください。
 - 変換のたびに呼び出しの数を数え、`judge::hash_call(h, 文脈, 変換した読み, 結果)` を呼んだ順に FNV-1a に足します（`take_calls`、`hasher`）。
 
 ### 未知語の保留の持ち込み（T007、INTENT E4）

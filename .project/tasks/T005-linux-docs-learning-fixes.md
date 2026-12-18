@@ -3,9 +3,9 @@ id: T005
 title: 監査の fix-doc の 6 件（キュー 4・6・8・10・11・12）を直す — 入力ログと学習の関係、導入の置き場の表の学習の行、M008 の記録への注記、walkthrough の learn の行・設定の 1 行の例・学習の確認手順と記録欄
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T005
+base: 44797006ab4f411cab7ef7f3a3261e56193bfdb3
 worktree: null
 task_branch: null
 files:
@@ -57,3 +57,5 @@ Heavy: no
 ## Log
 
 - 2026-12-18 — created by planner
+- 2026-12-18 — coder: queue 4 docs/input-log.md (no longer denies learning; separate local store, unaffected by log = off, link learning.md); queue 6 docs/install.md learning-store row; queue 8 docs/m008-mitsume.md two 注記 additions only (3+/0-); queue 10 walkthrough `learn` table row + pointer to log keys/configuration.md; queue 11 summary line `learn = on, `; queue 12 walkthrough `## 学習` section (選んで確定・置き場 700/600・learn = off・消す・Alacritty で学習しない) + `### YYYY-MM-DD 学習` record template. N6: edits state learning stays local; no Windows mention. Verify (dispatch_driver verify): pass, exit 0.
+- 2026-12-18 — orchestrator Verify (sidecar gsd-path-verify/task-t005-verify): pass, exit 0
