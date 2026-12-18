@@ -3,9 +3,9 @@ id: T002
 title: WinBoat の Windows 11 VM に鍵だけで SSH（127.0.0.1:2222）する手順書を書き、compose の項目・loopback だけでの待ち受け・鍵での接続・パスワード認証の無効を読むだけで確かめ、項目が消えたら入れ直しの手順を出す preflight を作り、VM で実際に確かめる
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T002
+base: 44797006ab4f411cab7ef7f3a3261e56193bfdb3
 worktree: null
 task_branch: null
 files:
@@ -56,3 +56,32 @@ Heavy: no
 ## Log
 
 - 2026-12-18 — created by planner
+- 2026-12-18 — build_T002: wrote docs/windows-vm.md (owner steps 1–8 + 入れ直し; placeholders only), scripts/vm/preflight.sh (read-only; checks compose-file, compose-port, compose-user-ports, listener-loopback, ssh-key-login, sshd-password-auth; NG → re-apply steps pointing at docs/windows-vm.md, exit 1; re-execs under `nix shell nixpkgs#openssh nixpkgs#iproute2` when ssh/ss absent), scripts/tests/vm-preflight-test.sh (offline, stubbed ssh/ss; 13 cases incl. entry removed, USER_PORTS without 22 / with 122, WinBoat-style 127.0.0.1::22, commented entry, 0.0.0.0 and [::] listeners, no listener, key login failure, default sshd_config with PasswordAuthentication only under Match, missing compose; sha256 of each fixture compose unchanged after every run). `bash scripts/tests/vm-preflight-test.sh` → pass=13 fail=0, ALL PASSED. Doc greps (127.0.0.1:2222:22, USER_PORTS: "7148,22", PasswordAuthentication no) pass. Live read-only run against the real ~/.winboat/podman-compose.yml (sha256 unchanged): exit 1 with NG compose-port (no 127.0.0.1:2222:22), NG USER_PORTS without 22, NG no listener on 2222, NG key login to fluentim-vm fails, followed by the re-apply steps. `dispatch_driver.py verify --task-id T002` → fail at the live `bash scripts/vm/preflight.sh` step only (offline test and greps passed). Live SC3 evidence (ok run + removed-entry run) awaits the owner applying docs/windows-vm.md and starting the VM (INTENT C4).
+- 2026-12-18 — build_T002: owner feedback — `podman compose` fails on NixOS with "looking up compose provider failed"; docs/windows-vm.md step 3 now uses `nix shell nixpkgs#podman-compose -c podman-compose -f ~/.winboat/podman-compose.yml down` / `... up -d` and names that error as the symptom. Re-ran `bash scripts/tests/vm-preflight-test.sh` → pass=13 fail=0 ALL PASSED; doc greps pass; `nix eval nixpkgs#podman-compose.version` → 1.6.0.
+- 2026-12-18 — build_T002: owner finding 2 — podman-compose 1.6.0 puts the container in pod_winboat and rootless userns makes uid 65534 files unwritable (crash loop: `open() "/var/log/nginx/error.log" failed (13: Permission denied)`, `ERROR: Status 1 while: . server.sh`); docs/windows-vm.md step 3 now runs `nix shell nixpkgs#podman-compose -c podman-compose --in-pod=false -f ~/.winboat/podman-compose.yml down` / `... up -d` and documents the symptom (no compose env values written). Re-ran `bash scripts/tests/vm-preflight-test.sh` → pass=13 fail=0 ALL PASSED; doc greps pass.
+- 2026-12-18 — build_T002: owner correction — `--in-pod=false` did not fix the crash loop; WinBoat 0.9.2's Nix wrapper uses `podman compose` with docker-compose as provider. docs/windows-vm.md step 3 rewritten: (a) remove a podman-compose-built container with `nix shell nixpkgs#podman-compose -c podman-compose -f ~/.winboat/podman-compose.yml down`; (b) recreate with `nix shell nixpkgs#docker-compose -c podman compose -f ~/.winboat/podman-compose.yml down` / `... up -d`; exact provider via `grep docker-compose "$(command -v winboat)"`; nginx Permission denied crash loop kept as the sign podman-compose was used; `--in-pod=false` advice removed. No compose env values written. `nix eval nixpkgs#docker-compose.version` → 5.7.1 (wrapper reportedly 5.8.1; doc notes the version may differ). Re-ran `bash scripts/tests/vm-preflight-test.sh` → pass=13 fail=0 ALL PASSED; doc greps pass.
+- 2026-12-18 — build_T002: owner applied docs/windows-vm.md steps 1–7 and reports `bash scripts/vm/preflight.sh` → `vm-preflight: ok` (exit 0) (owner run; coordinator-relayed, not rerun by the coder). Doc fixes from that run: step 3 — real crash-loop cause was a rootless podman pause process without /etc/subuid (`podman unshare cat /proc/self/uid_map` = `0 1000 1`), fix `podman system migrate` + re-check uid_map range, then recreate with WinBoat's docker-compose provider (podman-compose no longer blamed; removal of a podman-compose container kept); step 5 — admin accounts use only administrators_authorized_keys + icacls, %USERPROFILE% path only for non-admin, public key transfer via `wl-copy < ~/.ssh/fluentim-vm.pub` or `cp ~/.ssh/fluentim-vm.pub ~/` + `Get-Content \\host.lan\Data\fluentim-vm.pub | Add-Content ... -Encoding ascii`, never the private key, `~/.ssh` ownership fix for `Saving key ... Permission denied`; step 7 — first connection `ssh -o StrictHostKeyChecking=accept-new fluentim-vm exit` with optional `ssh-keygen -lf C:\ProgramData\ssh\ssh_host_ed25519_key.pub` comparison. Re-ran `bash scripts/tests/vm-preflight-test.sh` → pass=13 fail=0 ALL PASSED; doc greps pass.
+- 2026-12-18 — build_T002: coder live re-check (no secrets in output). `bash scripts/vm/preflight.sh` → check compose-file, compose-port, compose-user-ports, listener-loopback, ssh-key-login, sshd-password-auth; `vm-preflight: ok`; exit=0. Removed-entry run (`grep -vF '127.0.0.1:2222:22'` into a temp copy, `FLUENTIM_VM_COMPOSE=<tmp>`) → `vm-preflight: NG compose の ports に 127.0.0.1:2222:22 がない`, all other checks passed, re-apply steps printed with the docs/windows-vm.md pointer; exit=1. sha256 of ~/.winboat/podman-compose.yml unchanged across both runs.
+- 2026-12-18 — orchestrator Verify (sidecar gsd-path-verify/task-t002-verify): pass, exit 0; output tail:
+  ```
+  vm-preflight: check listener-loopback
+  vm-preflight: check ssh-key-login
+  vm-preflight: check sshd-password-auth
+  vm-preflight: ok
+  vm-preflight: check compose-file
+  vm-preflight: check compose-port
+  vm-preflight: NG compose の ports に 127.0.0.1:2222:22 がない
+  vm-preflight: check compose-user-ports
+  vm-preflight: check listener-loopback
+  vm-preflight: check ssh-key-login
+  vm-preflight: check sshd-password-auth
+  vm-preflight: 入れ直しの手順（詳しくは docs/windows-vm.md）
+    1. WinBoat の設定画面で Apply した・移行した・入れ直したときは、compose ファイルが書き戻されている。
+       控えておいた compose ファイルと見比べ、~/.winboat/podman-compose.yml の ports に
+       127.0.0.1:2222:22 を、environment に USER_PORTS: "7148,22" を入れ直す。
+    2. docs/windows-vm.md の手順どおりにコンテナを作り直し、VM を起動する。
+    3. VM の中で sshd が動いていること、C:\ProgramData\ssh\sshd_config に PasswordAuthentication no があることを確かめる。
+    4. ~/.ssh/config の Host fluentim-vm（HostName 127.0.0.1・Port 2222・IdentitiesOnly yes）を確かめる。
+    5. もう一度 bash scripts/vm/preflight.sh を走らせる。
+  /home/yuta/.winboat/podman-compose.yml: OK
+  ```
