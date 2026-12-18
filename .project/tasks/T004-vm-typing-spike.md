@@ -3,9 +3,9 @@ id: T004
 title: Linux から SSH で、その場限りの対話型スケジュールタスクを起こし、補助の台本が自分で開いた Notepad に本物の仮想キーで「fluentim 123」を打って UI Automation で読み戻し、Notepad と Edge が AppContainer・MSIX 仮想化のどちらかとキーを受けたセッションを記録して、タスクを消す打鍵経路の試作を VM で確かめる
 wave: 2
 deps: [T002]
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T004
+base: 266417052ac28a195f3097feb68a32ce8cd8d087
 worktree: null
 task_branch: null
 files:
@@ -59,3 +59,36 @@ Heavy: no
 ## Log
 
 - 2026-12-18 — created by planner
+- 2026-12-19 — coder: implemented scripts/vm/typing-spike.sh (runner; preflight → scp helper to %USERPROFILE%\fluentim-dev\typing-spike → `schtasks /create /tn fluentim-typing-spike-<random> /sc once /st 00:00 /ru %COMPUTERNAME%\%USERNAME% /it /f` (no password argument; one-time trigger already past, `次回の実行時刻: N/A`, `ログオン モード: 対話型のみ`) → `schtasks /run` → poll result (120 s) → scp back → `schtasks /end` + `/delete /f`, remote dir removed, helper Notepad ended by recorded PID; all in an EXIT trap, INT/TERM/HUP → exit 130), scripts/vm/typing-spike-helper.ps1 (PS 5.1, ASCII; modes spike/open/read/close), scripts/tests/typing-spike-test.sh (E7), scripts/tests/typing-spike-cleanup-test.sh (E8/N2; sources the runner's spike_task_run).
+- 2026-12-19 — coder finding (session/foreground): the /it task runs in the owner's WinBoat RDP session (`helper_session_id: 2`, `helper_session_state: Active`, `helper_session_protocol: rdp`; `query session`: services 0 Disc | console 1 Conn | rdp-tcp#0 yuta 2 Active; input desktop `Default`, not locked). SendInput reaches that session. First runs failed only on the foreground lock: the owner's Start menu was open (foreground SearchHost.exe CoreWindow, StartMenuExperienceHost covering the Notepad centre). SetForegroundWindow / AttachThreadInput / SwitchToThisWindow / UIA SetFocus all failed; the helper now falls back to a left click on an uncovered point of its own Notepad document area, proven by WindowFromPoint→GA_ROOT == own window before the click (no input is ever sent to another window; every key is preceded by a GetForegroundWindow == own check). After that click the Start menu closed and later runs found Notepad foreground at once (`foreground_method: already`). QMP fallback not needed.
+- 2026-12-19 — coder finding (Notepad session restore): Windows 11 Notepad 11.2609 keeps killed windows' tabs (incl. unsaved typed text) under %LOCALAPPDATA%\Packages\Microsoft.WindowsNotepad_8wekyb3d8bbwe\LocalState\TabState + WindowState. My early development runs (which ended Notepad with Stop-Process) left 5+1+1 tab files and 3 window-state files there, all naming only fluentim-typing-spike temp files (verified by content/GUID before deleting); I deleted exactly those. The owner's older `10d5adcb-…bin.bak` was not touched. The helper now closes its own tab with Ctrl+W (own foreground window only) and invokes the "保存しない" ContentDialog SecondaryButton through UIA; result `notepad_restore_state_left: none`. If Notepad must be force-ended, it removes only state files naming its own temp file (`removed …`). Also two leftover Notepad processes from a failed test iteration (PIDs 3560/2008, both opened by my test on its own temp file; /tr exceeded 261 chars) were ended with taskkill and their state removed; fixed by reading the temp file from notepad.file instead of the command line.
+- 2026-12-19 — coder evidence (live, VM WIN-CU054T5N1AI, Windows 11 25H2 build 26200.10248): Verify `python3 …/dispatch_driver.py verify --repo /home/yuta/Documents/fluentim --task-id T004` → status pass, exit 0 (typing-spike-test: PASS; typing-spike-cleanup-test: PASS; `/rp` grep found nothing). Recorded spike result:
+  - `typing-spike: readback "fluentim 123"`; `readback: fluentim 123` (TextPattern RichEditD2DPT); `sendinput_events: 24 of 24`; `keyboard_layout: 04090409`; `initial_text:` empty
+  - session that received the keys: `helper_session_id: 2`, `helper_session_state: Active`, `helper_session_protocol: rdp`, `desktop_locked: no`, `input_desktop: Default`
+  - Notepad: `notepad_package: Microsoft.WindowsNotepad_11.2609.11.0_x64__8wekyb3d8bbwe`, `notepad_appcontainer: no` → `notepad_host: msix-virtualized (packaged full trust)`
+  - Edge (SC1 browser): already running in the owner's session, so nothing was started or closed (`edge_check: not checked: edge already running (existing browser process inspected read-only …)`); browser main process `edge_package: none`, `edge_appcontainer: no` → `edge_host: unpackaged (no msix virtualization)`; `edge_appcontainer_processes: 3 of 8` (sandboxed children only)
+  - E8: `notepad_close_method: ctrl+w + don't save (保存しない)`, `notepad_closed: yes`, `notepad_saved: no`, `notepad_restore_state_left: none`; cleanup test: no `fluentim-typing-spike-` task in `schtasks /query`, helper PID gone, no files in fluentim-dev\typing-spike; with the test's own Notepad open the spike printed `typing-spike: FAIL refused: notepad already running`, exit 1, `typed: no`, and that Notepad's UIA text read back empty; the test then closed it (`close: notepad_close_method: ctrl+w`, `notepad_saved: no`, `notepad_restore_state_left: none`).
+  - After Verify: no notepad.exe, no spike task, no %TEMP%\fluentim-typing-spike-* files, Notepad TabState/WindowState hold only the owner's pre-existing .bak; fluentim-dev holds only T003's `parity`.
+- 2026-12-18 — orchestrator Verify (sidecar gsd-path-verify/task-t004-verify): pass, exit 0; output tail:
+  ```
+    | typing-spike: readback: 
+    | typing-spike: typed: no
+    | typing-spike: notepad_check: not checked: notepad already running
+    | typing-spike: edge_check: not checked: edge already running (existing browser process inspected read-only, nothing started or closed)
+    | typing-spike: edge_pid: 1296
+    | typing-spike: edge_package: none
+    | typing-spike: edge_appcontainer: no
+    | typing-spike: edge_host: unpackaged (no msix virtualization)
+    | typing-spike: edge_appcontainer_processes: 3 of 8
+    | typing-spike: FAIL refused: notepad already running
+    | read: mode: read
+    | read: text: 
+    | read: status: ok
+    | close: mode: close
+    | close: notepad_close_method: ctrl+w
+    | close: notepad_closed: yes
+    | close: notepad_saved: no
+    | close: notepad_restore_state_left: none
+    | close: status: ok
+  typing-spike-cleanup-test: PASS
+  ```
