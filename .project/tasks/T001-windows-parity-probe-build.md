@@ -3,9 +3,9 @@ id: T001
 title: 固定版の mitsume-engine から clang-cl（MSVC 形式・静的 CRT）で Windows x86_64 の一致確認プローブを 1 つの Nix コマンドで作り、AVX2/FMA/F16C の床を守る検査と、System32 の DLL だけを読むことの検査を足し、Linux 版（テスト・D-Bus ハーネス・秘匿検査）を壊さない
 wave: 1
 deps: []
-status: pending
-agent: null
-base: null
+status: done
+agent: build_T001
+base: d46e57dda31d09150f9268987c283b67640f21ac
 worktree: null
 task_branch: null
 files:
@@ -95,3 +95,27 @@ Heavy: yes
 - 2026-12-19 — coder full Verify (dispatch_driver.py verify, not evidence): fail, exit 1. Every step passed (Windows build, both script tests, Linux probe, `cargo test --workspace --locked`, D-Bus harness `ALL PASSED`) except the last: `scripts/check-privacy.sh` check 1 `tree: git status --porcelain が空ではありません` listing exactly this task's staged patch; all other check-privacy checks are ok. check-privacy.sh documents `CHECK_PRIVACY_SCOPE=generated` for "自分のパッチを未コミットで持つ task Verify"; the Verify uses the strict default, and neither the script nor the Verify text is mine to edit.
 - NEEDS-ORCHESTRATOR: T001's Verify ends with strict `nix develop -c bash scripts/check-privacy.sh`, which fails in a verify sidecar holding this task's uncommitted staged patch (tree check) while every other step passes — how should the Verify be satisfied? — readings: (a) amend the Verify's last step to `CHECK_PRIVACY_SCOPE=generated nix develop -c bash scripts/check-privacy.sh` (the script's documented task-Verify mode); (b) landing verifies a committed tree, so the strict form passes there and the coder-verify failure is expected; (c) the orchestrator decides the failure is environmental.
 - 2026-12-19 — Orchestrator answer: (a) — the Verify's last step becomes `CHECK_PRIVACY_SCOPE=generated nix develop -c bash scripts/check-privacy.sh`. scripts/check-privacy.sh:11-14 documents the generated scope for a task Verify that holds its own uncommitted patch, and the landing Verify runs in a sidecar holding the uncommitted patch, so (b) does not hold; SC7's strict check-privacy stays in PLAN.md's project Verify, which runs on the committed tree at ship. Plan-defect repair of the Verify field only; retry from a new base reapplies the preserved patch.
+- 2026-12-19 — coder (retry from base d46e57d): applied the preserved product patch /tmp/t001-save/T001-product.patch unchanged (15 product files, all in `files`; new files intent-to-add only, nothing staged or committed); no further product edits. `dispatch_driver.py verify --task-id T001` (not evidence): status pass, exit 0 — Windows probe build and both script tests passed, `cargo test --workspace --locked` all ok, D-Bus harness `ALL PASSED`, `CHECK_PRIVACY_SCOPE=generated` check-privacy `すべて ok`.
+- 2026-12-18 — orchestrator Verify (sidecar gsd-path-verify/task-t001-verify): pass, exit 0; output tail:
+  ```
+     Doc-tests fluentim_rule
+  warning: Git tree '/home/yuta/.gsd-path/projects/f5dc7dc94669a76b7a2cdd621d4323e3053a6a09329eb723da896b4862ece8f6/ca900e87a283c2e65828043da678a8eaa2f066596e9cd16dfc5d98f040dc7a2f/verify/task-t001-verify' is dirty
+  check-privacy: ok tree: git status --untracked-files=all に生成物・辞書・モデルのパスはない（CHECK_PRIVACY_SCOPE=generated）
+  check-privacy: ok index: git ls-files に *.dict *.dic *.safetensors *.swz *.gguf *.jsonl *.log はない（例外はパイプラインの検証台帳 .project/build/verify-ledger.jsonl と .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は数字 3 桁、slug は小文字・数字・-）だけ）
+  check-privacy: ok index: 追跡している *.tsv は名指しした同梱データと許可リストだけ
+  check-privacy: ok index: 範囲外のクレート・android/・macos/・crates/engine/・simeji・reports.rs・更新確認・旧 Session のパスに追跡ファイルはない
+  check-privacy: ok code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない
+  check-privacy: ok code: crates/ のソースの Command::new は許可（0 件）の外にない
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない
+  check-privacy: ok code: crates/log/src でファイルやディレクトリを作る・書く・権限を変える API は crates/log/src/writer.rs の中だけ
+  check-privacy: ok code: crates/log/src で環境変数を読むのは crates/log/src/paths.rs の XDG_STATE_HOME と HOME だけ（書き先は $XDG_STATE_HOME か $HOME/.local/state の下）
+  check-privacy: ok code: crates/paths/src にファイルやディレクトリを作る・書く・権限を変える API はない
+  check-privacy: ok code: crates/paths/src で環境変数を読むのは XDG_CONFIG_HOME・XDG_DATA_HOME・HOME だけ
+  check-privacy: ok code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない
+  check-privacy: ok code: crates/input/Cargo.toml と crates/rule/Cargo.toml は fluentim-log に依存しない
+  check-privacy: ok code: crates/ のソースに窓を作る API（GTK・Qt・Wayland の surface・layer shell・xcb・Xlib）はない
+  check-privacy: ok code: crates/fcitx5/cpp の候補は CommonCandidateList だけを通り、ほかの候補の列と fcitx::UserInterface の継承はない
+  check-privacy: ok crates: 依存の木に reqwest・ureq・hyper・curl・isahc・eframe はない
+  check-privacy: ok deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（8 件）
+  check-privacy: すべて ok
+  ```

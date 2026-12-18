@@ -37,6 +37,23 @@ pub const THREADS_ENV: &str = "MITSUME_GGML_THREADS";
 /// calls.
 pub const BUNDLE_FILES: [&str; 4] = ["config.json", "vocab.json", "lexicon.dict", "model.safetensors"];
 
+/// The fixed probe readings, (left context, reading): with and without
+/// context, long readings, ー, っ, small kana and punctuation. Read by
+/// `fluentim-mitsume-probe` (fluentim-eval) and `fluentim-parity-probe`
+/// (fluentim-parity, whose Linux and Windows outputs are compared).
+pub const PROBE_READINGS: [(&str, &str); 10] = [
+    ("", "きょうはいいてんきですね"),
+    ("今日は", "いいてんきですね"),
+    ("", "こーひーをのみにいきませんか"),
+    ("", "がっこうにいって、ともだちとあった。"),
+    ("", "ちょっとまってください"),
+    ("私は", "にほんごのにゅうりょくほうほうをけんきゅうしています"),
+    ("", "しゅっぱつのじかんがちかづいてきたので、いそいでえきにむかった。"),
+    ("", "ふぁいるをほぞんしますか？"),
+    ("昨日の", "ぱーてぃーはたのしかったです"),
+    ("", "きしゃのきしゃがきしゃできしゃした"),
+];
+
 /// The most ggml threads the IME gives Mitsume.
 pub const IME_THREADS_MAX: usize = 8;
 

@@ -73,6 +73,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fluentim-parity"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "fluentim-mitsume",
+]
+
+[[package]]
 name = "fluentim-paths"
 version = "0.1.0"
 dependencies = [

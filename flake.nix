@@ -30,6 +30,12 @@
         let
           rev = self.rev or self.dirtyRev or "unknown";
           mitsume = mitsumeFor pkgs;
+          parity = import ./nix/parity-probe.nix {
+            inherit pkgs mitsume;
+            windowsToolchainFor =
+              extraCompileFlags:
+              import ./nix/windows-toolchain.nix { inherit nixpkgs pkgs extraCompileFlags; };
+          };
         in
         rec {
           fluentim = pkgs.callPackage ./nix/package.nix { };
@@ -48,6 +54,14 @@
             evalData = eval-data;
             inherit fluentim rev mitsume;
           };
+          # The conversion-parity probe (crates/parity) for Linux and for
+          # Windows x86_64 (clang-cl, MSVC ABI, static CRT; the Microsoft
+          # licence is accepted only inside nix/windows-toolchain.nix), from
+          # the same `mitsume` engine and ggml sources.
+          # Run: nix build .#parity-probe-windows
+          #      bash scripts/check-windows-output.sh result
+          parity-probe = parity.linux;
+          parity-probe-windows = parity.windows;
         }
       );
 

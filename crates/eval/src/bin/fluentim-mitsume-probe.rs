@@ -10,21 +10,7 @@ use std::path::PathBuf;
 
 use anyhow::Context;
 use fluentim_eval::mitsume::{self, Converted, Mitsume};
-
-/// (left context, reading): with and without context, long readings, ー, っ,
-/// small kana and punctuation.
-const READINGS: [(&str, &str); 10] = [
-    ("", "きょうはいいてんきですね"),
-    ("今日は", "いいてんきですね"),
-    ("", "こーひーをのみにいきませんか"),
-    ("", "がっこうにいって、ともだちとあった。"),
-    ("", "ちょっとまってください"),
-    ("私は", "にほんごのにゅうりょくほうほうをけんきゅうしています"),
-    ("", "しゅっぱつのじかんがちかづいてきたので、いそいでえきにむかった。"),
-    ("", "ふぁいるをほぞんしますか？"),
-    ("昨日の", "ぱーてぃーはたのしかったです"),
-    ("", "きしゃのきしゃがきしゃできしゃした"),
-];
+use fluentim_mitsume::PROBE_READINGS as READINGS;
 
 const THREADS: usize = 1;
 const K: usize = 5;
