@@ -1,12 +1,13 @@
-//! Appending records to the daily files. The only
-//! place in fluentim that creates or writes files.
+//! Appending records to the daily files, and saving the learned histories of
+//! local learning ([`LearnStore`]). The only place in fluentim that creates or
+//! writes files.
 
 use std::fs::{DirBuilder, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use crate::{Record, inside_git_repo, log_dir, to_line};
+use crate::{Record, inside_git_repo, learn_dir, log_dir, to_line};
 
 /// Why a record was not written.
 #[derive(Debug, PartialEq, Eq)]
@@ -101,6 +102,28 @@ fn open_mode_ok(mode: u32) -> bool {
 }
 
 fn append_to(dir: &Path, rec: &Record) -> Result<(), WriteError> {
+    ensure_dir(dir)?;
+
+    let path = dir.join(file_name_for(rec.t));
+    let mut file = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(&path)
+        .map_err(io)?;
+    // Checked on the open file: an existing file keeps its own mode.
+    let mode = file.metadata().map_err(io)?.permissions().mode();
+    if !open_mode_ok(mode) {
+        return Err(WriteError::Permissions);
+    }
+    // One O_APPEND write of the whole line, so lines from several writers never
+    // interleave.
+    file.write_all(to_line(rec).as_bytes()).map_err(io)
+}
+
+/// Makes sure `dir` can be written: outside every git repository, a directory
+/// closed to group and others, created 0700 when missing.
+fn ensure_dir(dir: &Path) -> Result<(), WriteError> {
     if inside_git_repo(dir) {
         return Err(WriteError::InsideGit);
     }
@@ -122,22 +145,110 @@ fn append_to(dir: &Path, rec: &Record) -> Result<(), WriteError> {
         }
         Err(e) => return Err(io(e)),
     }
+    Ok(())
+}
 
-    let path = dir.join(file_name_for(rec.t));
-    let mut file = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .mode(0o600)
-        .open(&path)
-        .map_err(io)?;
-    // Checked on the open file: an existing file keeps its own mode.
-    let mode = file.metadata().map_err(io)?.permissions().mode();
-    if !open_mode_ok(mode) {
-        return Err(WriteError::Permissions);
+/// Saves and reads the learned histories of local learning, one file per
+/// history, under one directory ([`learn_dir`] in the product). The same rules
+/// as the input log: the directory is created 0700 and files 0600, nothing is
+/// written inside a git repository or into a directory or file open to group or
+/// others. A file is replaced whole or not at all (a temporary file beside it,
+/// renamed over it). Failures never panic; the first one prints one warning
+/// line (path and reason only).
+#[derive(Debug)]
+pub struct LearnStore {
+    dir: Option<PathBuf>,
+    warnings: Vec<String>,
+}
+
+impl LearnStore {
+    /// Under [`learn_dir`]. The only constructor fluentim's product code uses.
+    pub fn at_default() -> LearnStore {
+        LearnStore { dir: learn_dir(), warnings: Vec::new() }
     }
-    // One O_APPEND write of the whole line, so lines from several writers never
-    // interleave.
-    file.write_all(to_line(rec).as_bytes()).map_err(io)
+
+    /// Under `dir` (tests).
+    pub fn at(dir: PathBuf) -> LearnStore {
+        LearnStore { dir: Some(dir), warnings: Vec::new() }
+    }
+
+    /// The directory, if any.
+    pub fn dir(&self) -> Option<&Path> {
+        self.dir.as_deref()
+    }
+
+    /// Warning lines printed (at most one).
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
+    }
+
+    /// The text of the file `name`; `None` when there is no such file or it
+    /// cannot be read as UTF-8.
+    pub fn read(&self, name: &str) -> Option<String> {
+        if !plain_name(name) {
+            return None;
+        }
+        std::fs::read_to_string(self.dir.as_ref()?.join(name)).ok()
+    }
+
+    /// Replaces the file `name` (a plain file name) with `text`.
+    pub fn save(&mut self, name: &str, text: &str) -> Result<(), WriteError> {
+        let result = match &self.dir {
+            None => Err(WriteError::NoDir),
+            Some(_) if !plain_name(name) => Err(WriteError::Io(std::io::ErrorKind::InvalidInput)),
+            Some(dir) => replace_file(dir, name, text),
+        };
+        if let Err(e) = &result
+            && self.warnings.is_empty()
+        {
+            let place = match &self.dir {
+                Some(d) => d.display().to_string(),
+                None => "(なし)".to_owned(),
+            };
+            let reason = match e {
+                WriteError::Permissions => {
+                    "置き場かファイルがグループ・他人に開かれた権限になっている（0700・0600 にしてください）".to_owned()
+                }
+                other => other.reason(),
+            };
+            let line = format!("fluentim: 学習: {place} に書きません: {reason}");
+            eprintln!("{line}");
+            self.warnings.push(line);
+        }
+        result
+    }
+}
+
+/// A name with no directory part, not hidden.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('.') && !name.contains('/') && !name.contains('\0')
+}
+
+fn replace_file(dir: &Path, name: &str, text: &str) -> Result<(), WriteError> {
+    ensure_dir(dir)?;
+    let path = dir.join(name);
+    match std::fs::metadata(&path) {
+        Ok(meta) if !open_mode_ok(meta.permissions().mode()) => return Err(WriteError::Permissions),
+        Ok(meta) if !meta.is_file() => return Err(WriteError::Io(std::io::ErrorKind::InvalidInput)),
+        _ => {}
+    }
+    let temporary = dir.join(format!(".{name}.{}.tmp", std::process::id()));
+    let written = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&temporary)
+        .and_then(|mut f| {
+            f.write_all(text.as_bytes())?;
+            f.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&temporary, &path));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(io(e));
+    }
+    Ok(())
 }
 
 unsafe extern "C" {

@@ -36,6 +36,9 @@
 //! `fluentim_rule::RuleConfig::default()` is left as is; the defaults live in
 //! this layer.
 //!
+//! `learn` (default `on`, `on`/`off`/`true`/`false`) turns local learning on
+//! or off ([`Settings::learn`]).
+//!
 //! The input log keys are `log` (default `off`),
 //! `log_xim`, `log_unknown_apps`, `log_english` (default `off`) and `log_exclude`
 //! (application names added to [`DEFAULT_LOG_EXCLUDE`]; the defaults cannot be
@@ -123,6 +126,7 @@ pub const KEYS: &[&str] = &[
     "punct",
     "comma",
     "stable_k",
+    "learn",
     "log",
     "log_xim",
     "log_unknown_apps",
@@ -229,6 +233,10 @@ impl LogSettings {
 pub struct Settings {
     pub input: InputConfig,
     pub converter: Converter,
+    /// `learn`: local learning from what the user commits (default on). It
+    /// learns only where the input log would record (the same gate, with
+    /// `learn` in place of `log`).
+    pub learn: bool,
     pub log: LogSettings,
 }
 
@@ -256,12 +264,19 @@ impl Default for Settings {
                 stable_k: DEFAULT_STABLE_K,
             },
             converter: Converter::Mitsume,
+            learn: true,
             log: LogSettings::default(),
         }
     }
 }
 
 impl Settings {
+    /// The gate of local learning: the input log's, with `learn` in place of
+    /// `log` (where the log would record, learning learns).
+    pub fn learn_gate(&self) -> LogSettings {
+        LogSettings { log: self.learn, ..self.log.clone() }
+    }
+
     /// The value of `key` as written in `config.txt`; `None` for an unknown key.
     pub fn value(&self, key: &str) -> Option<String> {
         let r = &self.input.rule;
@@ -286,6 +301,7 @@ impl Settings {
             }
             .to_string(),
             "stable_k" => self.input.stable_k.to_string(),
+            "learn" => on_off(self.learn),
             "log" => on_off(self.log.log),
             "log_xim" => on_off(self.log.xim),
             "log_unknown_apps" => on_off(self.log.unknown_apps),
@@ -336,6 +352,7 @@ impl Settings {
             "punct" => self.input.punct = parse_punct(value)?,
             "comma" => self.input.comma = parse_comma(value)?,
             "stable_k" => self.input.stable_k = parse_stable_k(value)?,
+            "learn" => self.learn = on_off_flag(value)?,
             "log" => self.log.log = on_off_flag(value)?,
             "log_xim" => self.log.xim = on_off_flag(value)?,
             "log_unknown_apps" => self.log.unknown_apps = on_off_flag(value)?,
@@ -365,6 +382,7 @@ impl Settings {
             "punct" => self.input.punct = d.input.punct,
             "comma" => self.input.comma = d.input.comma,
             "stable_k" => self.input.stable_k = d.input.stable_k,
+            "learn" => self.learn = d.learn,
             "log" => self.log.log = d.log.log,
             "log_xim" => self.log.xim = d.log.xim,
             "log_unknown_apps" => self.log.unknown_apps = d.log.unknown_apps,

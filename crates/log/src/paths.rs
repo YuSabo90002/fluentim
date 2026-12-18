@@ -1,5 +1,5 @@
-//! Where the input log lives. Reads only `XDG_STATE_HOME`
-//! and `HOME`; creates nothing.
+//! Where the input log and the learned histories live. Reads only
+//! `XDG_STATE_HOME` and `HOME`; creates nothing.
 
 use std::path::{Path, PathBuf};
 
@@ -7,11 +7,23 @@ use std::path::{Path, PathBuf};
 /// `$HOME/.local/state/fluentim/log`; `None` when neither applies (the same XDG
 /// Base Directory rule as `fluentim-paths`).
 pub fn log_dir() -> Option<PathBuf> {
+    Some(state_dir()?.join("log"))
+}
+
+/// `$XDG_STATE_HOME/fluentim/learn` (or `$HOME/.local/state/fluentim/learn`),
+/// the learned histories of local learning; `None` as for [`log_dir`].
+pub fn learn_dir() -> Option<PathBuf> {
+    Some(state_dir()?.join("learn"))
+}
+
+/// `$XDG_STATE_HOME/fluentim` when `XDG_STATE_HOME` is absolute, otherwise
+/// `$HOME/.local/state/fluentim`.
+fn state_dir() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))?;
-    Some(base.join("fluentim").join("log"))
+    Some(base.join("fluentim"))
 }
 
 /// Whether `path` (made absolute against the current directory when relative)

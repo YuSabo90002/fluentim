@@ -19,13 +19,36 @@
 //! The judge is asked with [`Judge::judge_spelled`] and the ticket's English
 //! spellings ([`JudgeTicket::spellings`]), so the
 //! English segments are judged with their typed spelling as a candidate.
+//!
+//! Local learning (issue #4): [`JudgeWorker::learn`] and
+//! [`JudgeWorker::set_learning`] queue their work in order (none is dropped,
+//! unlike judgment requests); the worker thread applies it between two jobs,
+//! before the next judgment. What was learned is handed to the saver
+//! ([`JudgeWorker::set_saver`]) on the worker thread once the queue has been
+//! quiet for [`SAVE_IDLE`], and at least every [`SAVE_EVERY`] while typing
+//! goes on, so a save never waits on a keystroke and never blocks one.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use fluentim_input::JudgeTicket;
-use fluentim_rule::{Judge, Response};
+use fluentim_rule::{Commit, Judge, Learned, Response};
+
+/// How long the learn queue stays quiet before what was learned is saved.
+pub const SAVE_IDLE: Duration = Duration::from_secs(3);
+/// The longest time learned data waits to be saved while learning goes on.
+pub const SAVE_EVERY: Duration = Duration::from_secs(60);
+
+/// Called on the worker thread with what was learned, to save it.
+pub type Saver = Box<dyn FnMut(Learned) + Send>;
+
+/// Learning work, applied in order.
+enum LearnJob {
+    Commit(Commit),
+    Enable(bool),
+}
 
 /// Called on the worker thread with the ticket and its judgment.
 pub type Completion = Box<dyn FnOnce(JudgeTicket, Response) + Send>;
@@ -40,6 +63,8 @@ struct Job {
 #[derive(Default)]
 struct Pending {
     job: Option<Job>,
+    /// Learning work not yet applied, oldest first.
+    learn: Vec<LearnJob>,
     closed: bool,
     /// A loaded judge waiting for the worker thread to take it.
     swap: Option<BoxedJudge>,
@@ -58,6 +83,8 @@ struct Queue {
     ready: Condvar,
     /// Number of swaps done by the worker thread.
     epoch: AtomicU64,
+    /// Where learned data goes (none: it stays in memory).
+    saver: Mutex<Option<Saver>>,
 }
 
 impl Queue {
@@ -153,6 +180,26 @@ impl JudgeWorker {
         true
     }
 
+    /// Queues what the user committed for the judge to learn.
+    pub fn learn(&self, commits: Vec<Commit>) {
+        if commits.is_empty() {
+            return;
+        }
+        self.queue.lock().learn.extend(commits.into_iter().map(LearnJob::Commit));
+        self.queue.ready.notify_one();
+    }
+
+    /// Queues turning learning on or off ([`Judge::set_learning`]).
+    pub fn set_learning(&self, on: bool) {
+        self.queue.lock().learn.push(LearnJob::Enable(on));
+        self.queue.ready.notify_one();
+    }
+
+    /// Sets where learned data is saved (on the worker thread).
+    pub fn set_saver(&self, saver: impl FnMut(Learned) + Send + 'static) {
+        *self.queue.saver.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(saver));
+    }
+
     /// Number of judge swaps so far. Inside a completion (on the worker
     /// thread) it is the epoch of the judge that produced that result, since
     /// swaps happen only on the worker thread between jobs.
@@ -178,24 +225,62 @@ impl Drop for JudgeWorker {
     }
 }
 
+/// Hands what `judge` learned to the saver; a panic in either is dropped.
+fn save(judge: &mut BoxedJudge, q: &Queue) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if let Some(learned) = judge.take_learned()
+            && let Some(saver) = q.saver.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
+        {
+            saver(learned);
+        }
+    }));
+}
+
 fn run(mut judge: BoxedJudge, q: &Queue) {
+    // When something was learned and not yet saved, and when the last save was.
+    let mut unsaved = false;
+    let mut last_save = Instant::now();
     loop {
-        let (job, swap) = {
+        let (job, swap, learn, idle) = {
             let p = q.lock();
-            let mut p = q
-                .ready
-                .wait_while(p, |p| p.job.is_none() && p.swap.is_none() && !p.closed)
-                .unwrap_or_else(|e| e.into_inner());
+            let busy = |p: &mut Pending| p.job.is_some() || p.swap.is_some() || !p.learn.is_empty() || p.closed;
+            let (mut p, idle) = if unsaved {
+                let (p, timeout) =
+                    q.ready.wait_timeout_while(p, SAVE_IDLE, |p| !busy(p)).unwrap_or_else(|e| e.into_inner());
+                (p, timeout.timed_out())
+            } else {
+                (q.ready.wait_while(p, |p| !busy(p)).unwrap_or_else(|e| e.into_inner()), false)
+            };
             if p.closed {
+                drop(p);
+                if unsaved {
+                    save(&mut judge, q);
+                }
                 return;
             }
+            let learn = std::mem::take(&mut p.learn);
             // A loaded judge is taken before the next job, so every job that
             // starts after the swap uses it.
             match p.swap.take() {
-                Some(s) => (None, Some(s)),
-                None => (p.job.take(), None),
+                Some(s) => (None, Some(s), learn, idle),
+                None => (p.job.take(), None, learn, idle),
             }
         };
+        // Learning first: the next judgment sees what was just committed.
+        for work in learn {
+            let _ = catch_unwind(AssertUnwindSafe(|| match &work {
+                LearnJob::Commit(c) => {
+                    judge.learn(c);
+                    unsaved = true;
+                }
+                LearnJob::Enable(on) => judge.set_learning(*on),
+            }));
+        }
+        if unsaved && (idle || last_save.elapsed() >= SAVE_EVERY) {
+            save(&mut judge, q);
+            unsaved = false;
+            last_save = Instant::now();
+        }
         if let Some(new) = swap {
             let old = std::mem::replace(&mut judge, new);
             q.epoch.fetch_add(1, Ordering::SeqCst);

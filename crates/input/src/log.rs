@@ -17,7 +17,11 @@ pub enum LogEvent {
     /// before that Flush.
     Reselect { before: String, after: String, english: bool },
     EditEnter,
-    EditEnd,
+    /// Edit mode ended with Enter or by moving out (the edited range is judged
+    /// again): `reading` is that range's reading, for local learning (the piece
+    /// later flushed with this reading was fixed by the user). Empty when the
+    /// edit ended because everything was flushed (the range went out as kana).
+    EditEnd { reading: String },
     EditCancel,
     /// BackSpace in normal input with an empty preedit (the application gets it).
     PassBackspace,

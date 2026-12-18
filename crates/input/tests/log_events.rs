@@ -601,7 +601,11 @@ fn edit_mode_events() {
     assert_eq!(r.m.mode(), Mode::Edit);
     assert_eq!(r.take(), [LogEvent::EditEnter]);
     assert!(r.key(Key::Enter));
-    assert_eq!(r.take(), [LogEvent::EditEnd]);
+    let ev = r.take();
+    assert!(
+        matches!(ev.as_slice(), [LogEvent::EditEnd { reading }] if !reading.is_empty() && "ねこがいる".ends_with(reading.as_str())),
+        "{ev:?}"
+    );
     r.settle();
     assert!(r.key(Key::Backspace));
     assert!(r.key(Key::Char('u')));
@@ -612,7 +616,8 @@ fn edit_mode_events() {
     r.commit_all();
     let ev = r.take();
     assert_eq!(ev[0], LogEvent::EditEnter);
-    assert_eq!(ev[1], LogEvent::EditEnd);
+    // Ended by the flush: the range went out as kana, no reading.
+    assert_eq!(ev[1], LogEvent::EditEnd { reading: String::new() });
     assert!(matches!(ev[2], LogEvent::Flush(_)));
     assert_eq!(ev.last(), Some(&LogEvent::Boundary(BoundaryCause::CommitAll)));
     assert_eq!(boundaries(&ev), 1);

@@ -38,7 +38,7 @@ pub mod rule;
 pub mod stable;
 pub mod values;
 
-pub use judge::{FixedSpan, Judge, Request, Response, SegmentView, SpanCandidate};
+pub use judge::{Commit, CommitPiece, FixedSpan, Judge, Learned, Request, Response, SegmentView, SpanCandidate};
 pub use rule::{
     COMMAS, Conditions, Counting, HoldReason, Judgment, PERIODS, RHO_BUCKETS, RuleConfig, depth_bucket, flush_count,
     hold_reasons, is_period, marginal_hold_reasons, right_counts,

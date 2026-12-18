@@ -42,6 +42,14 @@ comma = period    # 「、」「，」までを句点と同じに次の打鍵で
 
 既定値は測定で決めた値です（`threshold_nats`・`strong_nats` は `eval/baseline/m008-mitsume-dev-sweep.txt` の格子探索、`judgment` は [M010 の記録](m010-marginal.md)）。変換は組み込みの Mitsume と mitsume-v1-nano だけで、変換器を選ぶ key はありません。
 
+## 学習の key
+
+| key | 値 | 既定値 | 意味 |
+|-----|----|--------|------|
+| `learn` | `on`・`off`・`true`・`false` | `on` | 確定した結果を手元で覚え、変換に使うか。`off` の間は覚えず、覚えたものも使わない |
+
+覚えること・置き場・覚えない場面・消し方は[学習](learning.md)にあります。覚えない場面は、入力ログの `log_xim`・`log_unknown_apps`・`log_exclude` に従います。
+
 ## 入力ログの key
 
 | key | 値 | 既定値 | 意味 |
@@ -59,7 +67,7 @@ comma = period    # 「、」「，」までを句点と同じに次の打鍵で
 読み直すたびに、fcitx5 のログ（`fcitx5 -rd` の端末）に、効いている値が 1 行出ます。打った文字はログに出ません。
 
 ```text
-fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,…
+fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,…
 ```
 
 `log_exclude` には、既定と足した分を合わせた除外リスト全体が出ます。
