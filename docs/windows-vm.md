@@ -211,6 +211,10 @@ preflight が通ったら、どれもリポジトリのルートで走らせま�
 - `bash scripts/vm/parity-check.sh`: 決まった読みの一覧で、Windows 版と Linux 版の変換候補がバイト単位で同じかを比べる（M001）。
 - `bash scripts/vm/typing-spike.sh`: VM のメモ帳に本物のキーで打ち、UI Automation で読み戻す（M001）。
 - `bash scripts/vm/core-tests.sh`: `.#core-windows` が作る fluentim-core・fluentim-log・fluentim-paths のテストを VM で走らせる（M002）。学習のフォルダーの DACL、既知フォルダー、モジュールの場所、Windows では入力ログを書かないことを確かめ、すべて通ると `core-tests: ok (<N> executables, <M> tests)` を出す。テストが作るフォルダーは VM の `%TEMP%` の下だけで、終わると消す。
+- `bash scripts/vm/tsf-check.sh`: 開発中の文字入力サービス（`.#tsf-windows`）を VM に入れて打つ（M003）。DLL の中身のハッシュごとのフォルダー `C:\Program Files\fluentim-dev\<hash>\` に DLL と辞書・モデルを置き、`regsvr32` で登録し、`rundll32 <dll>,FluentimEnable` で利用者の入力方式に足す。そのあと、その場限りの対話型タスクで自分の開いたメモ帳と Edge（新しいプロファイルで、`data:` のページの textarea）に fluentim を入力方式にして `kyouhaiitenkidesu` と Enter を打ち、UI Automation で読み戻す。読み戻しが日本語（ASCII の英字を含まない）なら `tsf-check: ok`。打つキーは `FLUENTIM_TSF_KEYS`（`\n` は Enter、`\b` は Backspace）、打つ先は `FLUENTIM_TSF_TARGETS`（既定 `notepad edge`）で変えられる。終わると入力方式を前のものに戻す。
+- `bash scripts/vm/msi-check.sh`: インストーラー（`.#msi-windows`）を確かめる（M003）。開発用の登録を外し、`msiexec /i /qn` で入れ、ファイル・COM のキー・TSF のプロファイル・利用者の入力方式の一覧を確かめ、`tsf-check.sh` と同じ打鍵の確認をし、`msiexec /x /qn` で外して、登録と一覧から消えたことを確かめる。msiexec の記録は VM の `%USERPROFILE%\fluentim-dev\msi\` に残る。
+
+TSF は文字入力サービスを、入力方式を切り替えたセッションの多くのプロセス（explorer・SearchHost など）に読み込みます。読み込まれている DLL と、エンジンが開いている辞書は消せも上書きもできないので、`tsf-check.sh` はビルドごとに別のフォルダーを使い、古いフォルダーは消せるだけ消します（使われなくなってから消える）。VM を再起動すれば残ったものも消せます。
 
 ## WinBoat が compose ファイルを書き戻したとき（入れ直し）
 

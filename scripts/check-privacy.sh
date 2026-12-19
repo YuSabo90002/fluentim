@@ -20,7 +20,7 @@
 #        （ほかの .project/ の下や別の場所の *.jsonl・深さや名前の違う台帳は落ちる）。
 #      - *.tsv は scripts/privacy-tsv-allowlist.tsv に名指しした同梱データと、2 つの許可リスト
 #        自身だけ。名指しの行が追跡されていなければ（古い行）それも落ちる。
-#      - 範囲外のクレートと通信の部分のパスに追跡ファイルが 0 件: crates/{tsf,tsf-shim,macos,
+#      - 範囲外のクレートと通信の部分のパスに追跡ファイルが 0 件: crates/{tsf-shim,macos,
 #        android,installer,settings,ui}/・android/・macos/・crates/engine/（M009 で消した）・
 #        crates/engine/src/simeji.rs・
 #        crates/engine/src/reports.rs・crates/settings/src/update.rs・crates/engine/src/session.rs・
@@ -28,14 +28,21 @@
 #   3. code — crates/ の Rust・C・C++ のソース（*.rs *.c *.cc *.cpp *.h。データファイルは見ない）:
 #      - curl・simeji・std::net・TcpStream・UdpSocket・TcpListener・reqwest・ureq・hyper・isahc・
 #        deleteSurroundingText・delete_surrounding_text・surroundingText がない（N1・N2）。
+#        Windows の通信の API（WinHttp*・WinINet の Internet*・HttpOpenRequest*・HttpSendRequest*・
+#        URLDownloadTo*・WSAStartup・WSASocket*・getaddrinfo・GetAddrInfo*・Win32_Networking_*・
+#        Win32_NetworkManagement_*）もない。
 #      - Command::new は下の CODE_COMMAND_ALLOW（ファイル・箇所数・理由）の外にない。
-#      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）、共通の core（crates/core/src）、状態機械（crates/input/src）、
+#      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）、共通の core（crates/core/src）、
+#        Windows の文字入力サービス（crates/tsf/src）、状態機械（crates/input/src）、
 #        規則の共有クレート（crates/rule/src）に ZenzReranker・with_reranker・with_history・
 #        with_user_dict・correct_with_gain・note_typed_word・UndoCommit の参照がない（ZenzReranker を持っていた
 #        crates/zenz は M005 で消した。再び入らないように調べ続ける）。ファイルへの書き込みの API（fs::write・
 #        File::create・OpenOptions・fs::create_dir・fs::create_dir_all・fs::rename・fs::remove_file・
 #        fs::copy・fs::hard_link・fs::set_permissions・fopen・ofstream）もない。config.txt を読む
-#        部分も含めて、打った内容をディスクに書かない。許可の行は置かない。
+#        部分も含めて、打った内容をディスクに書かない。Windows のファイルの API（CreateFile*・
+#        WriteFile*・CopyFile*・MoveFile*・DeleteFile*・CreateDirectory*・SetFileInformationByHandle）
+#        も同じクレートに置かない（学習の書き手は crates/log/src/writer.rs だけ）。許可の行は置かない。
+#        crates/tsf/src が書くのはレジストリ（登録: crates/tsf/src/setup.rs）だけ。
 #      - fluentim 独自の窓がない: crates/ のソースに窓を作る API（gtk_window_new・
 #        gtk_application_window_new・GtkWindow・QWidget・QWindow・QMainWindow・QQuickWindow・
 #        wl_compositor_create_surface・xdg_surface・xdg_toplevel・zwlr_layer_shell・xcb_create_window・
@@ -73,8 +80,9 @@
 #      hyper・curl・isahc・eframe（とそれで始まる名前の crate）がない（Windows だけの依存も見る）。
 #   5. deps — 依存のソース: `cargo metadata --format-version 1 --locked --offline
 #      --filter-platform <対象>` の resolve で、対象は x86_64-unknown-linux-gnu と
-#      x86_64-pc-windows-msvc の 2 つ（どちらも同じ許可リストと一致すること。Windows の対象は
-#      Windows だけの依存を取得済みであること: `cargo fetch --locked --target x86_64-pc-windows-msvc`）。
+#      x86_64-pc-windows-msvc の 2 つ（2 つの対象で見つかった箇所の和が許可リストと一致すること。
+#      Windows だけの依存の行もこの和に入る。Windows の対象は Windows だけの依存を取得済みであること:
+#      `cargo fetch --locked --target x86_64-pc-windows-msvc`）。
 #      ワークスペースのメンバーから
 #      通常の辺（dep_kinds[].kind が null）で届く外部の crate（source が null でないもの。
 #      ワークスペースのメンバーは検査 3 が見る）を読む。lib・proc-macro の target は src_path の
@@ -106,7 +114,7 @@
 #   - scripts/privacy-tsv-allowlist.tsv（検査 2）: タブ区切り 2 列 path reason。追跡してよい
 #     *.tsv を 1 ファイルずつ名指しする。
 #   - CODE_COMMAND_ALLOW（検査 3、この台本の中）: "path<TAB>count<TAB>reason" の配列。
-#     いまは 0 件。
+#     いまは 1 件（crates/tsf/build.rs: ビルドのときに llvm-rc で版の情報を作る）。
 #
 # 環境変数:
 #   CHECK_PRIVACY_ONLY       tree,index,code,crates,deps のカンマ区切りの部分集合（既定はすべて）
@@ -117,8 +125,10 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 
-# 検査 3 の Command::new の許可。1 要素 = "path<TAB>count<TAB>reason"（いまは 0 件）。
-CODE_COMMAND_ALLOW=()
+# 検査 3 の Command::new の許可。1 要素 = "path<TAB>count<TAB>reason"。
+CODE_COMMAND_ALLOW=(
+  $'crates/tsf/build.rs\t1\tビルドのときだけホストで llvm-rc を走らせ、DLL と fluentim-setup.exe の版の情報（VERSIONINFO）を作る。DLL にも EXE にも入らない'
+)
 
 SCOPE="${CHECK_PRIVACY_SCOPE:-all}"
 case "$SCOPE" in
@@ -219,8 +229,10 @@ fi
 # --- 2. 追跡ファイル ------------------------------------------------------------
 
 # 範囲外のクレートと通信の部分。末尾が / のものはディレクトリ、それ以外は 1 ファイル。
+# crates/tsf/ は Windows 版のプログラム（docs/windows-plan.md の M003）で範囲に入ったので外した。
+# 中身は検査 3 が見る（通信の API・ファイルへの書き込みの API がない）。
 REMOVED_PATHS=(
-  crates/tsf/ crates/tsf-shim/ crates/macos/ crates/android/ crates/installer/ crates/settings/ crates/ui/
+  crates/tsf-shim/ crates/macos/ crates/android/ crates/installer/ crates/settings/ crates/ui/
   android/ macos/
   crates/engine/
   crates/engine/src/simeji.rs
@@ -337,6 +349,16 @@ if want code; then
     ok "code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない"
   fi
 
+  # Windows の通信の API と、windows クレートの通信の機能（Cargo.toml も見る）。
+  win_net_re='\b(WinHttp[A-Za-z]*|Internet(Open|Connect|ReadFile|OpenUrl)[A-Za-z]*|HttpOpenRequest[A-Za-z]*|HttpSendRequest[A-Za-z]*|URLDownloadTo[A-Za-z]*|WSAStartup|WSASocket[A-Za-z]*|getaddrinfo|GetAddrInfo[A-Za-z]*|Win32_Networking[A-Za-z_]*|Win32_NetworkManagement[A-Za-z_]*)\b'
+  win_net_hits="$( { grep_sources "$win_net_re" crates/; git ls-files -z -- 'crates/*Cargo.toml' | xargs -0 -r grep -nHE -- "$win_net_re"; } || true)"
+  if [ -n "$win_net_hits" ]; then
+    bad "code: crates/ のソースか Cargo.toml に Windows の通信の API・機能があります:"
+    printf '%s\n' "$win_net_hits" >&2
+  else
+    ok "code: crates/ のソースと Cargo.toml に WinHttp・WinINet・URLDownloadTo・Winsock・Win32_Networking の語はない"
+  fi
+
   # Command::new の許可（N11 の形を確かめてから使う）。
   declare -A cmd_allow=()
   allow_bad=0
@@ -378,13 +400,13 @@ if want code; then
   # ファイルへの書き込みの API も禁止の参照に含める（許可の行は置かない）。
   # 英日の判別の経路に打ち間違いの補正（correct_with_gain）と、
   # 打った語を入力をまたいで覚える口（note_typed_word。判別の直し方の学習）がない。
-  ref_re='\b(ZenzReranker|with_reranker|with_history|with_user_dict|correct_with_gain|note_typed_word|UndoCommit|File::create|OpenOptions|fopen|ofstream)\b|\bfs::(write|create_dir|create_dir_all|rename|remove_file|copy|hard_link|set_permissions)\b'
-  ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/input/src/ crates/rule/src/ || true)"
+  ref_re='\b(ZenzReranker|with_reranker|with_history|with_user_dict|correct_with_gain|note_typed_word|UndoCommit|File::create|OpenOptions|fopen|ofstream)\b|\bfs::(write|create_dir|create_dir_all|rename|remove_file|copy|hard_link|set_permissions)\b|\b(CreateFile[AW2]?|WriteFile(Ex|Gather)?|CopyFile[A-Za-z]*|MoveFile[A-Za-z]*|DeleteFile[AW]?|CreateDirectory[A-Za-z]*|SetFileInformationByHandle)\b'
+  ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/tsf/src/ crates/input/src/ crates/rule/src/ || true)"
   if [ -n "$ref_hits" ]; then
-    bad "code: fcitx5 クレート・共通の core・状態機械・規則のクレートに禁止の部分（再順位付け・学習・補正・取り消し・ファイルへの書き込み）の参照があります:"
+    bad "code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートに禁止の部分（再順位付け・学習・補正・取り消し・ファイルへの書き込み）の参照があります:"
     printf '%s\n' "$ref_hits" >&2
   else
-    ok "code: fcitx5 クレート・共通の core・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない"
+    ok "code: fcitx5 クレート・共通の core・文字入力サービス（crates/tsf/src）・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API（Windows の CreateFile・WriteFile などを含む）の参照はない"
   fi
 
   # 入力ログと学習のファイル（$XDG_STATE_HOME/fluentim/log と learn）を
@@ -451,9 +473,9 @@ if want code; then
 
   # N2: fluentim の製品のコードはログを読み戻さず、書き先も選ばない。
   log_read_re='\bparse_line\b|\bWriter::at\(|\bserde_json::(from_str|from_slice|from_reader|from_value)\b|\buse[[:space:]]+serde_json::\{[^}]*\b(from_str|from_slice|from_reader|from_value)\b'
-  log_read_hits="$(grep_sources "$log_read_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/input/src/ crates/rule/src/ || true)"
+  log_read_hits="$(grep_sources "$log_read_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/tsf/src/ crates/input/src/ crates/rule/src/ || true)"
   if [ -n "$log_read_hits" ]; then
-    bad "code: fcitx5 クレート・共通の core・状態機械・規則のクレートにログの読み戻し・書き先の選択・JSON を読む関数の参照があります:"
+    bad "code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートにログの読み戻し・書き先の選択・JSON を読む関数の参照があります:"
     printf '%s\n' "$log_read_hits" >&2
   else
     ok "code: fcitx5 クレート・共通の core・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない"
@@ -511,12 +533,13 @@ fi
 
 # --- 5. 依存のソース ----------------------------------------------------------------
 
-# 標準入力に cargo metadata の JSON、第 1 引数に許可リスト。差分があれば非 0（3 は書き方の誤り）。
+# 標準入力に対象ごとの cargo metadata の JSON の配列、第 1 引数に許可リスト。
+# 見つかった箇所は対象ごとの和で許可リストと比べる。差分があれば非 0（3 は書き方の誤り）。
 DEPS_SCAN='
 import json, os, re, sys
 
 allow_path = sys.argv[1]
-meta = json.load(sys.stdin)
+metas = json.load(sys.stdin)
 
 # 許可リストを読む（N11: 1 行 1 ファイル 1 パターン、箇所数と理由つき、ワイルドカードなし）。
 allowed = set()
@@ -558,17 +581,19 @@ if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(3)
 
-# ワークスペースのメンバーから通常の辺で届く外部の crate。
-nodes = {n["id"]: [d["pkg"] for d in n["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
-         for n in meta["resolve"]["nodes"]}
-reach = set()
-stack = list(meta["workspace_members"])
-while stack:
-    i = stack.pop()
-    if i in reach:
-        continue
-    reach.add(i)
-    stack.extend(nodes.get(i, []))
+# ワークスペースのメンバーから通常の辺で届く外部の crate（対象ごと）。
+def reachable(meta):
+    nodes = {n["id"]: [d["pkg"] for d in n["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+             for n in meta["resolve"]["nodes"]}
+    reach = set()
+    stack = list(meta["workspace_members"])
+    while stack:
+        i = stack.pop()
+        if i in reach:
+            continue
+        reach.add(i)
+        stack.extend(nodes.get(i, []))
+    return reach
 
 PATTERNS = {
     "socket": re.compile(r"\b(TcpStream|UdpSocket|TcpListener|UnixStream|UnixListener|UnixDatagram)\b"
@@ -581,28 +606,30 @@ COMMAND_NEW = re.compile(r"\bCommand::new\b")
 SKIP_DIRS = {"bin", "tests", "benches", "examples"}
 
 files = set()
-for p in meta["packages"]:
-    if p["source"] is None or p["id"] not in reach:
-        continue
-    root = os.path.dirname(p["manifest_path"])
-    for t in p["targets"]:
-        kinds = t["kind"]
-        if "custom-build" in kinds:
-            role = "build"
-        elif "proc-macro" in kinds:
-            role = "proc-macro"
-        elif any(k in ("lib", "rlib", "dylib", "cdylib", "staticlib") for k in kinds):
-            role = "lib"
-        else:
+for meta in metas:
+    reach = reachable(meta)
+    for p in meta["packages"]:
+        if p["source"] is None or p["id"] not in reach:
             continue
-        if role == "build":
-            files.add((role, p["name"], p["version"], root, t["src_path"]))
-            continue
-        for d, subdirs, names in os.walk(os.path.dirname(t["src_path"])):
-            subdirs[:] = sorted(s for s in subdirs if s not in SKIP_DIRS)
-            for name in names:
-                if name.endswith(".rs"):
-                    files.add((role, p["name"], p["version"], root, os.path.join(d, name)))
+        root = os.path.dirname(p["manifest_path"])
+        for t in p["targets"]:
+            kinds = t["kind"]
+            if "custom-build" in kinds:
+                role = "build"
+            elif "proc-macro" in kinds:
+                role = "proc-macro"
+            elif any(k in ("lib", "rlib", "dylib", "cdylib", "staticlib") for k in kinds):
+                role = "lib"
+            else:
+                continue
+            if role == "build":
+                files.add((role, p["name"], p["version"], root, t["src_path"]))
+                continue
+            for d, subdirs, names in os.walk(os.path.dirname(t["src_path"])):
+                subdirs[:] = sorted(s for s in subdirs if s not in SKIP_DIRS)
+                for name in names:
+                    if name.endswith(".rs"):
+                        files.add((role, p["name"], p["version"], root, os.path.join(d, name)))
 
 found = set()
 for role, crate, version, root, f in files:
@@ -634,19 +661,25 @@ if want deps; then
   if ! command -v python3 > /dev/null 2>&1; then
     bad "deps: python3 がありません（devShell の中で実行してください）"
   else
+    metas=()
+    meta_ok=1
     for platform in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
-      if ! meta="$(cargo metadata --format-version 1 --locked --offline --filter-platform "$platform" 2>/dev/null)"; then
+      if ! m="$(cargo metadata --format-version 1 --locked --offline --filter-platform "$platform" 2>/dev/null)"; then
         bad "deps: $platform: cargo metadata --locked --offline が失敗しました（devShell の中で、依存を取得済みで実行してください。Windows の対象は cargo fetch --locked --target x86_64-pc-windows-msvc を一度）"
+        meta_ok=0
         continue
       fi
-      rc=0
-      count="$(printf '%s' "$meta" | python3 -I -c "$DEPS_SCAN" "$ALLOWLIST")" || rc=$?
-      case "$rc" in
-        0) ok "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（$platform、${count} 件）" ;;
-        3) bad "deps: 許可リスト $ALLOWLIST の書き方が正しくありません（上の行番号を見てください）" ;;
-        *) bad "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所が許可リスト $ALLOWLIST と一致しません（$platform。- は許可リストだけ、+ は実測だけ）" ;;
-      esac
+      metas+=("$m")
     done
+    if [ "$meta_ok" -eq 1 ]; then
+      rc=0
+      count="$(printf '[%s,%s]' "${metas[0]}" "${metas[1]}" | python3 -I -c "$DEPS_SCAN" "$ALLOWLIST")" || rc=$?
+      case "$rc" in
+        0) ok "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（x86_64-unknown-linux-gnu と x86_64-pc-windows-msvc の和、${count} 件）" ;;
+        3) bad "deps: 許可リスト $ALLOWLIST の書き方が正しくありません（上の行番号を見てください）" ;;
+        *) bad "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所が許可リスト $ALLOWLIST と一致しません（x86_64-unknown-linux-gnu と x86_64-pc-windows-msvc の和。- は許可リストだけ、+ は実測だけ）" ;;
+      esac
+    fi
   fi
 fi
 

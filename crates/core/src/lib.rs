@@ -26,4 +26,4 @@ pub use config::{
     Converter, DEFAULT_JUDGMENT, LogSettings, MARGINAL_RHO, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Settings,
     converter_thresholds, parse_config,
 };
-pub use session::{Input, Notifier, RESULT_CONSUMED, RESULT_MODE_CHANGED, Session, worker};
+pub use session::{Input, Notifier, RESULT_CONSUMED, RESULT_MODE_CHANGED, Session, forbid_learning, mitsume_dirs, preload, worker, worker_state};

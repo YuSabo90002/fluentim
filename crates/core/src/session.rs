@@ -15,7 +15,7 @@
 //!
 //! The judge is the only converter (M008 T012): the embedded Mitsume engine
 //! (fluentim-mitsume, statically linked with its ggml) with the bundle
-//! `mitsume-v1-nano` ([`mitsume_paths`]), opened once at
+//! `mitsume-v1-nano` ([`mitsume_dirs`]), opened once at
 //! [`fluentim_mitsume::ime_threads`] threads without converting anything.
 //! Only one Mitsume engine exists in the process, so two engines never judge
 //! at the same time. Mitsume converts only through its public reading
@@ -53,6 +53,7 @@
 //! and application names, never typed text) to stderr.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
@@ -94,24 +95,25 @@ const MITSUME_DIR: &str = "mitsume-v1-nano";
 /// The judge key of Mitsume in [`JudgeWorker::with_key`].
 const MITSUME_KEY: &str = "mitsume";
 
-/// Where the Mitsume bundle is looked up, in order: `FLUENTIM_MITSUME`,
-/// `FLUENTIM_DATADIR/mitsume-v1-nano` (set when the frontend is built), the
-/// user's data directory, then on Unix each `XDG_DATA_DIRS` entry's
-/// `fluentim/mitsume-v1-nano` and on Windows `mitsume-v1-nano` beside the
-/// module (the text service DLL) this code is linked into.
-fn mitsume_paths() -> Vec<PathBuf> {
+/// Where the Mitsume bundle is looked up, in order: `FLUENTIM_MITSUME`, then
+/// on Unix `FLUENTIM_DATADIR/mitsume-v1-nano` (set when the frontend is
+/// built), the user's data directory and each `XDG_DATA_DIRS` entry's
+/// `fluentim/mitsume-v1-nano`; on Windows only `mitsume-v1-nano` beside the
+/// module (the text service DLL) this code is linked into, so a text service
+/// loaded into every application opens the bundle that was installed with it.
+pub fn mitsume_dirs() -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Ok(p) = std::env::var("FLUENTIM_MITSUME") {
         v.push(PathBuf::from(p));
     }
-    if let Some(dir) = option_env!("FLUENTIM_DATADIR") {
-        v.push(PathBuf::from(dir).join(MITSUME_DIR));
-    }
-    if let Some(d) = paths::data_dir() {
-        v.push(d.join(MITSUME_DIR));
-    }
     #[cfg(not(windows))]
     {
+        if let Some(dir) = option_env!("FLUENTIM_DATADIR") {
+            v.push(PathBuf::from(dir).join(MITSUME_DIR));
+        }
+        if let Some(d) = paths::data_dir() {
+            v.push(d.join(MITSUME_DIR));
+        }
         let dirs = std::env::var_os("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
         for d in std::env::split_paths(&dirs).filter(|d| !d.as_os_str().is_empty()) {
             v.push(d.join("fluentim").join(MITSUME_DIR));
@@ -140,7 +142,7 @@ fn mitsume_judge(dir: &Path) -> Option<(fluentim_mitsume::ImeJudge, usize, bool)
 /// Opens Mitsume from the first bundle directory that exists and opens.
 /// Prints one line about the result (paths only).
 fn load_mitsume() -> Option<fluentim_mitsume::ImeJudge> {
-    let loaded = mitsume_paths()
+    let loaded = mitsume_dirs()
         .into_iter()
         .filter(|d| d.is_dir())
         .find_map(|d| mitsume_judge(&d).map(|j| (d, j)));
@@ -151,7 +153,9 @@ fn load_mitsume() -> Option<fluentim_mitsume::ImeJudge> {
                 dir.display(),
                 if english { "yes" } else { "no" }
             );
-            load_learned(&mut judge);
+            if learning_allowed() {
+                load_learned(&mut judge);
+            }
             Some(judge)
         }
         None => {
@@ -186,19 +190,61 @@ fn learned_saver() -> impl FnMut(fluentim_rule::Learned) + Send + 'static {
     }
 }
 
+/// Whether local learning may run in this process at all (see
+/// [`forbid_learning`]).
+static LEARNING_ALLOWED: AtomicBool = AtomicBool::new(true);
+
+/// Turns local learning off for the whole process, whatever `config.txt`
+/// says: the saved histories are neither read nor written and nothing is
+/// learned. Call it before the first [`worker`] call. The Windows text
+/// service does so until its sensitive-field gate exists.
+pub fn forbid_learning() {
+    LEARNING_ALLOWED.store(false, Ordering::SeqCst);
+}
+
+fn learning_allowed() -> bool {
+    LEARNING_ALLOWED.load(Ordering::SeqCst)
+}
+
+static WORKER: OnceLock<Option<JudgeWorker>> = OnceLock::new();
+
 /// The judgment worker shared by every session in the process, with the
 /// Mitsume judge; `None` when the bundle is missing (keys then pass through).
+/// The first call opens the engine and blocks until it is open.
 pub fn worker() -> Option<&'static JudgeWorker> {
-    static WORKER: OnceLock<Option<JudgeWorker>> = OnceLock::new();
     WORKER
         .get_or_init(|| {
             load_mitsume().map(|j| {
                 let w = JudgeWorker::with_key(MITSUME_KEY, j);
-                w.set_saver(learned_saver());
+                if learning_allowed() {
+                    w.set_saver(learned_saver());
+                } else {
+                    w.set_learning(false);
+                }
                 w
             })
         })
         .as_ref()
+}
+
+/// Whether [`worker`] has finished opening: `Some(w)` once it has (with
+/// `None` inside when the bundle is missing), `None` while it has not.
+/// Never blocks.
+pub fn worker_state() -> Option<Option<&'static JudgeWorker>> {
+    WORKER.get().map(Option::as_ref)
+}
+
+/// Opens the worker on a new thread (nothing happens when it is open or
+/// opening). A frontend that must not block its thread calls this and passes
+/// keys on until [`worker_state`] says the worker is open.
+pub fn preload() {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if WORKER.get().is_some() || STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("fluentim-open".into()).spawn(|| {
+        let _ = std::panic::catch_unwind(worker);
+    });
 }
 
 /// Shared with the worker: the latest judgment (with the epoch of the judge
@@ -394,7 +440,9 @@ impl Session {
             let learned = self.learner.pass(events.clone(), active);
             self.recorder.record(events, commit_all, english, active, &mut ProcessSink::new(), logging::now_ms());
             let commits = self.tracker.commits(&learned);
-            if let Some(w) = worker() {
+            if learning_allowed()
+                && let Some(w) = worker()
+            {
                 w.learn(commits);
             }
         });
@@ -443,7 +491,7 @@ impl Session {
             g.stamp = Some(stamp);
         }
         if let Some(w) = worker() {
-            w.set_learning(settings.learn);
+            w.set_learning(settings.learn && learning_allowed());
         }
         let active = self.machine.is_active();
         self.refresh_gate(active);

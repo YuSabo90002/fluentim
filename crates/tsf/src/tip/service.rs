@@ -1,0 +1,487 @@
+//! The text service: one per UI thread that activates it. It owns one
+//! [`Session`] (the neutral flow), keeps the composition it started, and
+//! writes every change into the document through an edit session.
+//!
+//! - Keys: `OnTestKeyDown` takes a key when [`keys::would_take`] says so;
+//!   `OnKeyDown` runs the machine, writes the change synchronously and reports
+//!   the key eaten only when the machine consumed it (Enter and the moving
+//!   keys flush and then reach the application).
+//! - Judgments: the worker wakes a message-only window of this thread, which
+//!   applies the result and writes the change through an asynchronous edit
+//!   session on the context of the composition.
+//! - Focus moving to another document, deactivation and a composition the
+//!   application ends all commit the preedit.
+//! - The engine is opened on a background thread when a document of this
+//!   thread has the focus (at activation or later), not merely because TSF
+//!   activated the text service in a thread (it does so in explorer and other
+//!   processes that never take text). Until it is open, and when the bundle is
+//!   missing or fails its check, every key passes through.
+
+use std::cell::RefCell;
+
+use fluentim_core::{Input, RESULT_CONSUMED, Session};
+use fluentim_log::Cause;
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+use windows::Win32::System::Variant::{VARIANT, VT_I4};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx};
+use windows::Win32::UI::TextServices::{
+    CLSID_TF_CategoryMgr, GUID_PROP_ATTRIBUTE, IEnumTfDisplayAttributeInfo, ITfCategoryMgr, ITfComposition,
+    ITfCompositionSink, ITfCompositionSink_Impl, ITfContext, ITfContextComposition, ITfDisplayAttributeInfo,
+    ITfDisplayAttributeProvider, ITfDisplayAttributeProvider_Impl, ITfDocumentMgr, ITfEditSession, ITfEditSession_Impl,
+    ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr, ITfRange, ITfSource,
+    ITfTextInputProcessor_Impl, ITfTextInputProcessorEx, ITfTextInputProcessorEx_Impl, ITfThreadMgr,
+    ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl, TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START,
+    TF_ES_ASYNCDONTCARE, TF_ES_READWRITE, TF_ES_SYNC, TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE,
+};
+use windows_core::{BOOL, ComObject, GUID, IUnknownImpl, Interface, Ref, Result, implement};
+
+use super::display::{AttributeEnum, AttributeInfo, guid};
+use super::guard::guarded;
+use super::sta::Sta;
+use super::{bundle, wake};
+use crate::keys::{self, MOD_ALT, MOD_CTRL, MOD_SHIFT};
+use crate::text::{Look, Render};
+
+struct State {
+    thread_mgr: Option<ITfThreadMgr>,
+    client: u32,
+    thread_sink: u32,
+    session: Session,
+    composition: Option<ITfComposition>,
+    /// The context of the last key event (where the composition lives).
+    context: Option<ITfContext>,
+    wake: Option<wake::Window>,
+    /// Atoms of the display attributes (input, focused).
+    atoms: (u32, u32),
+}
+
+#[implement(
+    ITfTextInputProcessorEx,
+    ITfKeyEventSink,
+    ITfThreadMgrEventSink,
+    ITfCompositionSink,
+    ITfDisplayAttributeProvider
+)]
+pub struct TextService {
+    st: Sta<RefCell<State>>,
+}
+
+impl TextService {
+    pub fn new() -> TextService {
+        super::object_created();
+        TextService {
+            st: Sta::new(RefCell::new(State {
+                thread_mgr: None,
+                client: 0,
+                thread_sink: 0,
+                session: Session::new(),
+                composition: None,
+                context: None,
+                wake: None,
+                atoms: (0, 0),
+            })),
+        }
+    }
+}
+
+impl Drop for TextService {
+    fn drop(&mut self) {
+        super::object_destroyed();
+    }
+}
+
+/// Opens the engine on a background thread once per process, after the
+/// bundle passed its check.
+fn start_engine() {
+    if !super::engine_is_started() && bundle::check() {
+        super::engine_started();
+        fluentim_core::preload();
+    }
+}
+
+/// The modifier state of the keyboard (`MOD_*`).
+fn modifiers() -> u32 {
+    // SAFETY: GetKeyState only reads this thread's keyboard state.
+    let down = |vk: i32| unsafe { GetKeyState(vk) } < 0;
+    let mut m = 0;
+    if down(0x10) {
+        m |= MOD_SHIFT;
+    }
+    if down(0x11) {
+        m |= MOD_CTRL;
+    }
+    if down(0x12) {
+        m |= MOD_ALT;
+    }
+    m
+}
+
+/// The character `vk` types with the current keyboard state, without changing
+/// that state (no dead-key side effects).
+fn character(vk: u16, lparam: LPARAM) -> Option<char> {
+    let mut state = [0u8; 256];
+    // SAFETY: a 256-byte buffer we own.
+    unsafe { GetKeyboardState(&mut state).ok()? };
+    let scan = ((lparam.0 >> 16) & 0xff) as u32;
+    let mut buf = [0u16; 8];
+    // SAFETY: buffers we own; flag 0x4 keeps the keyboard state unchanged.
+    let n = unsafe { ToUnicodeEx(vk as u32, scan, &state, &mut buf, 0x4, Some(GetKeyboardLayout(0))) };
+    if n != 1 {
+        return None;
+    }
+    char::from_u32(buf[0] as u32)
+}
+
+impl TextService_Impl {
+    /// The key event as the machine sees it; `None` while the engine is not
+    /// open (or the bundle is missing): every key passes through then.
+    fn input(&self, wparam: WPARAM, lparam: LPARAM) -> Option<(Input, bool)> {
+        if !matches!(fluentim_core::worker_state(), Some(Some(_))) {
+            // A key reached this thread before any focus event did.
+            start_engine();
+            return None;
+        }
+        let vk = wparam.0 as u16;
+        let st = self.st.borrow();
+        let active = st.session.machine().is_active();
+        let input = keys::translate(vk, character(vk, lparam), modifiers(), active);
+        Some((input, keys::would_take(input, st.session.is_open(), active)))
+    }
+
+    /// Takes what changed in the machine since the last render.
+    fn take_render(&self) -> Option<Render> {
+        let mut st = self.st.borrow_mut();
+        if !st.session.take_dirty() {
+            return None;
+        }
+        let m = st.session.machine_mut();
+        let commit = m.take_commit();
+        Some(Render::new(&commit, &m.preedit()))
+    }
+
+    /// Writes `render` into `ctx` through an edit session.
+    fn request(&self, ctx: &ITfContext, render: Render, sync: bool) -> Result<()> {
+        let client = self.st.borrow().client;
+        let session: ITfEditSession = EditSession { service: self.to_object(), context: Sta::new(ctx.clone()), render }.into();
+        let flags = TF_ES_READWRITE | if sync { TF_ES_SYNC } else { TF_ES_ASYNCDONTCARE };
+        // SAFETY: a context of this thread and an edit session object.
+        unsafe { ctx.RequestEditSession(client, &session, flags)?.ok()? };
+        Ok(())
+    }
+
+    /// Writes what changed, if anything, into the composition's context.
+    fn flush_to(&self, ctx: Option<ITfContext>, sync: bool) -> Result<()> {
+        let Some(render) = self.take_render() else { return Ok(()) };
+        match ctx {
+            Some(c) => self.request(&c, render, sync),
+            None => Ok(()),
+        }
+    }
+
+    /// Commits the preedit (focus moved away, deactivation).
+    fn commit_preedit(&self, cause: Cause) -> Result<()> {
+        let ctx = self.st.borrow().context.clone();
+        self.st.borrow_mut().session.boundary(cause);
+        self.flush_to(ctx, false)
+    }
+
+    /// The worker has a judgment (on this thread, from the wake window).
+    pub fn on_live(&self) {
+        let _ = guarded(|| {
+            let changed = self.st.borrow_mut().session.apply_live();
+            if !changed {
+                return Ok(());
+            }
+            let ctx = self.st.borrow().context.clone();
+            self.flush_to(ctx, false)
+        });
+    }
+
+    /// Writes `render` in edit cookie `ec`: the composition's text becomes the
+    /// commit and the preedit; the commit is moved out of the composition
+    /// (or the composition ends when the preedit is empty).
+    fn apply(&self, ec: u32, ctx: &ITfContext, render: &Render) -> Result<()> {
+        let sink: ITfCompositionSink = self.to_interface();
+        let existing = self.st.borrow().composition.clone();
+        if existing.is_none() && render.is_empty() {
+            return Ok(());
+        }
+        let mut full = render.commit.clone();
+        full.extend_from_slice(&render.preedit);
+        // SAFETY (all calls below): TSF objects of this thread inside the edit
+        // session `ec`.
+        unsafe {
+            let (composition, range) = match existing {
+                Some(c) => {
+                    let r = c.GetRange()?;
+                    (Some(c), r)
+                }
+                None => {
+                    let insert: ITfInsertAtSelection = ctx.cast()?;
+                    let r = insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[])?;
+                    if render.preedit.is_empty() {
+                        (None, r)
+                    } else {
+                        let cc: ITfContextComposition = ctx.cast()?;
+                        let c = cc.StartComposition(ec, &r, &sink)?;
+                        let r = c.GetRange()?;
+                        self.st.borrow_mut().composition = Some(c.clone());
+                        (Some(c), r)
+                    }
+                }
+            };
+            range.SetText(ec, 0, &full)?;
+            let property = ctx.GetProperty(&GUID_PROP_ATTRIBUTE)?;
+            let _ = property.Clear(ec, &range);
+            if render.preedit.is_empty() {
+                if let Some(c) = composition {
+                    c.EndComposition(ec)?;
+                }
+                self.st.borrow_mut().composition = None;
+                let end = range.Clone()?;
+                end.Collapse(ec, TF_ANCHOR_END)?;
+                return select(ec, ctx, end);
+            }
+            let preedit = range.Clone()?;
+            if !render.commit.is_empty() {
+                let mut moved = 0;
+                preedit.ShiftStart(ec, render.commit.len() as i32, &mut moved, std::ptr::null())?;
+                let composition = composition.expect("a preedit always has a composition");
+                if composition.ShiftStart(ec, &preedit).is_err() {
+                    // The application refuses a partial commit: end the
+                    // composition (the commit stays) and start one over the preedit.
+                    composition.EndComposition(ec)?;
+                    let cc: ITfContextComposition = ctx.cast()?;
+                    let c = cc.StartComposition(ec, &preedit, &sink)?;
+                    self.st.borrow_mut().composition = Some(c);
+                }
+            }
+            let atoms = self.st.borrow().atoms;
+            for &(a, b, look) in &render.spans {
+                let r = sub_range(ec, &preedit, a, b)?;
+                let atom = if look == Look::Focused { atoms.1 } else { atoms.0 };
+                property.SetValue(ec, &r, &atom_variant(atom))?;
+            }
+            select(ec, ctx, sub_range(ec, &preedit, render.caret, render.caret)?)
+        }
+    }
+}
+
+fn atom_variant(atom: u32) -> VARIANT {
+    let mut v = VARIANT::default();
+    // SAFETY: a VT_I4 variant holds its value in lVal.
+    unsafe {
+        let inner = &mut *v.Anonymous.Anonymous;
+        inner.vt = VT_I4;
+        inner.Anonymous.lVal = atom as i32;
+    }
+    v
+}
+
+/// `[a, b)` (UTF-16 units) of `range`.
+unsafe fn sub_range(ec: u32, range: &ITfRange, a: u32, b: u32) -> Result<ITfRange> {
+    let mut moved = 0;
+    unsafe {
+        let r = range.Clone()?;
+        r.Collapse(ec, TF_ANCHOR_START)?;
+        r.ShiftEnd(ec, b as i32, &mut moved, std::ptr::null())?;
+        r.ShiftStart(ec, a as i32, &mut moved, std::ptr::null())?;
+        Ok(r)
+    }
+}
+
+unsafe fn select(ec: u32, ctx: &ITfContext, range: ITfRange) -> Result<()> {
+    let sel = TF_SELECTION {
+        range: std::mem::ManuallyDrop::new(Some(range)),
+        style: TF_SELECTIONSTYLE { ase: TF_AE_NONE, fInterimChar: BOOL(0) },
+    };
+    let r = unsafe { ctx.SetSelection(ec, std::slice::from_ref(&sel)) };
+    drop(std::mem::ManuallyDrop::into_inner(sel.range));
+    r
+}
+
+impl ITfTextInputProcessor_Impl for TextService_Impl {
+    fn Activate(&self, ptim: Ref<ITfThreadMgr>, tid: u32) -> Result<()> {
+        self.ActivateEx(ptim, tid, 0)
+    }
+
+    fn Deactivate(&self) -> Result<()> {
+        guarded(|| {
+            let _ = self.commit_preedit(Cause::Focus);
+            let mut st = self.st.borrow_mut();
+            st.session.set_notifier(None);
+            st.wake = None;
+            if let Some(tm) = st.thread_mgr.take() {
+                // SAFETY: undoes the advises of ActivateEx.
+                unsafe {
+                    if let Ok(km) = tm.cast::<ITfKeystrokeMgr>() {
+                        let _ = km.UnadviseKeyEventSink(st.client);
+                    }
+                    if let Ok(src) = tm.cast::<ITfSource>() {
+                        let _ = src.UnadviseSink(st.thread_sink);
+                    }
+                }
+            }
+            st.composition = None;
+            st.context = None;
+            Ok(())
+        })
+    }
+}
+
+impl ITfTextInputProcessorEx_Impl for TextService_Impl {
+    fn ActivateEx(&self, ptim: Ref<ITfThreadMgr>, tid: u32, _dwflags: u32) -> Result<()> {
+        guarded(|| {
+            let tm = ptim.ok()?.clone();
+            // No learning until the sensitive-field gate exists (M005).
+            fluentim_core::forbid_learning();
+            // SAFETY: the thread manager of this thread.
+            if unsafe { tm.GetFocus() }.is_ok() {
+                start_engine();
+            }
+            let key_sink: ITfKeyEventSink = self.to_interface();
+            let thread_sink: ITfThreadMgrEventSink = self.to_interface();
+            // SAFETY: the thread manager of this thread and our own sinks.
+            let (cookie, atoms) = unsafe {
+                tm.cast::<ITfKeystrokeMgr>()?.AdviseKeyEventSink(tid, &key_sink, true)?;
+                let cookie = tm.cast::<ITfSource>()?.AdviseSink(&ITfThreadMgrEventSink::IID, &thread_sink)?;
+                let categories: ITfCategoryMgr = CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)?;
+                let atoms = (categories.RegisterGUID(&guid(Look::Input))?, categories.RegisterGUID(&guid(Look::Focused))?);
+                (cookie, atoms)
+            };
+            let window = wake::Window::new(self.to_object())?;
+            let hwnd = window.hwnd();
+            let mut st = self.st.borrow_mut();
+            st.session.set_notifier(Some(Box::new(move || wake::post(hwnd))));
+            st.wake = Some(window);
+            st.thread_mgr = Some(tm);
+            st.client = tid;
+            st.thread_sink = cookie;
+            st.atoms = atoms;
+            Ok(())
+        })
+    }
+}
+
+impl ITfKeyEventSink_Impl for TextService_Impl {
+    fn OnSetFocus(&self, _fforeground: BOOL) -> Result<()> {
+        Ok(())
+    }
+
+    fn OnTestKeyDown(&self, _pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guarded(|| Ok(BOOL::from(self.input(wparam, lparam).is_some_and(|(_, take)| take))))
+    }
+
+    fn OnTestKeyUp(&self, _pic: Ref<ITfContext>, _wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
+        Ok(BOOL(0))
+    }
+
+    fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guarded(|| {
+            let Some((input, true)) = self.input(wparam, lparam) else {
+                return Ok(BOOL(0));
+            };
+            let ctx = pic.ok()?.clone();
+            let result = {
+                let mut st = self.st.borrow_mut();
+                st.context = Some(ctx.clone());
+                st.session.process_key(|_| input)
+            };
+            self.flush_to(Some(ctx), true)?;
+            Ok(BOOL::from(result & RESULT_CONSUMED != 0))
+        })
+    }
+
+    fn OnKeyUp(&self, _pic: Ref<ITfContext>, _wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
+        Ok(BOOL(0))
+    }
+
+    fn OnPreservedKey(&self, _pic: Ref<ITfContext>, _rguid: *const GUID) -> Result<BOOL> {
+        Ok(BOOL(0))
+    }
+}
+
+impl ITfThreadMgrEventSink_Impl for TextService_Impl {
+    fn OnInitDocumentMgr(&self, _pdim: Ref<ITfDocumentMgr>) -> Result<()> {
+        Ok(())
+    }
+
+    fn OnUninitDocumentMgr(&self, _pdim: Ref<ITfDocumentMgr>) -> Result<()> {
+        Ok(())
+    }
+
+    fn OnSetFocus(&self, pdimfocus: Ref<ITfDocumentMgr>, _pdimprevfocus: Ref<ITfDocumentMgr>) -> Result<()> {
+        guarded(|| {
+            if !pdimfocus.is_null() {
+                start_engine();
+            }
+            self.commit_preedit(Cause::Focus)
+        })
+    }
+
+    fn OnPushContext(&self, _pic: Ref<ITfContext>) -> Result<()> {
+        Ok(())
+    }
+
+    fn OnPopContext(&self, _pic: Ref<ITfContext>) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl ITfCompositionSink_Impl for TextService_Impl {
+    /// The application ended the composition (a click elsewhere, for example):
+    /// the preedit is committed in place of what the composition shows.
+    fn OnCompositionTerminated(&self, ecwrite: u32, pcomposition: Ref<ITfComposition>) -> Result<()> {
+        guarded(|| {
+            let ours = self.st.borrow_mut().composition.take();
+            let Some(composition) = ours else { return Ok(()) };
+            let render = {
+                let mut st = self.st.borrow_mut();
+                st.session.commit_all();
+                let _ = st.session.take_dirty();
+                let commit = st.session.machine_mut().take_commit();
+                Render { commit: commit.encode_utf16().collect(), ..Render::default() }
+            };
+            let c = pcomposition.ok().map(|c| c.clone()).unwrap_or(composition);
+            // SAFETY: the write cookie TSF gives for this notification.
+            unsafe {
+                let range = c.GetRange()?;
+                range.SetText(ecwrite, 0, &render.commit)?;
+                if let Ok(ctx) = range.GetContext() {
+                    if let Ok(p) = ctx.GetProperty(&GUID_PROP_ATTRIBUTE) {
+                        let _ = p.Clear(ecwrite, &range);
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
+impl ITfDisplayAttributeProvider_Impl for TextService_Impl {
+    fn EnumDisplayAttributeInfo(&self) -> Result<IEnumTfDisplayAttributeInfo> {
+        Ok(AttributeEnum::new())
+    }
+
+    fn GetDisplayAttributeInfo(&self, guid: *const GUID) -> Result<ITfDisplayAttributeInfo> {
+        guarded(|| {
+            // SAFETY: TSF passes a valid GUID pointer.
+            let g = unsafe { guid.as_ref() }.ok_or(windows::Win32::Foundation::E_INVALIDARG)?;
+            AttributeInfo::of(g).ok_or_else(|| windows::Win32::Foundation::E_INVALIDARG.into())
+        })
+    }
+}
+
+#[implement(ITfEditSession)]
+struct EditSession {
+    service: ComObject<TextService>,
+    context: Sta<ITfContext>,
+    render: Render,
+}
+
+impl ITfEditSession_Impl for EditSession_Impl {
+    fn DoEditSession(&self, ec: u32) -> Result<()> {
+        guarded(|| self.service.apply(ec, &self.context, &self.render))
+    }
+}
