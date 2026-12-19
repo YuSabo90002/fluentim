@@ -31,7 +31,8 @@
 #   FLUENTIM_TSF_WAIT_MS  入力方式を切り替えてから打ち始めるまでの待ち（既定 8000）
 #   FLUENTIM_TSF_TARGETS  打つ先（既定 "notepad edge"。edge は新しいプロファイルの Edge で
 #                         data: のページの textarea に打ち、終わるとそのプロファイルのプロセスだけを
-#                         終わらせてプロファイルを消す）
+#                         終わらせてプロファイルを消す。edgepw は同じ Edge のパスワード欄で、
+#                         読み戻しは空になる）
 #   FLUENTIM_TYPING_SPIKE_TIMEOUT  結果を待つ秒数（既定 120）
 set -uo pipefail
 

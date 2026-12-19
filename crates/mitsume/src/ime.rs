@@ -75,7 +75,7 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use fluentim_rule::logic;
-use fluentim_rule::{Commit, Judge, Learned, Request, Response, SegmentView, SpanCandidate};
+use fluentim_rule::{Commit, Judge, Learned, LearnedFiles, Request, Response, SegmentView, SpanCandidate};
 
 use crate::judge::{self, Fnv1a, K, MitsumeConfidence};
 use crate::learn::Learner;
@@ -512,6 +512,10 @@ impl Judge for ImeJudge {
 
     fn take_learned(&mut self) -> Option<Learned> {
         self.learner.snapshot(&self.engine)
+    }
+
+    fn sync_learned(&mut self, files: &mut dyn LearnedFiles) {
+        self.learner.sync(&mut self.engine, files);
     }
 }
 

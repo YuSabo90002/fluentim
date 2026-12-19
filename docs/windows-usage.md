@@ -1,6 +1,6 @@
 # Windows 版の使い方と設定（試用）
 
-fluentim の Windows 版で日本語を打つときの操作と、設定のしかたです。入れ方は [Windows 版の導入](windows-install.md) を見てください。Windows 版は作っている途中で（[windows-plan.md](windows-plan.md)）、学習はまだありません。
+fluentim の Windows 版で日本語を打つときの操作と、設定のしかたです。入れ方は [Windows 版の導入](windows-install.md) を見てください。Windows 版は作っている途中です（[windows-plan.md](windows-plan.md)）。
 
 操作は Linux 版と同じ表にしてあります。それぞれのキーの細かい動きは [操作マニュアル](manual.md) の 2.〜7. と 11. がそのまま当てはまります。この文書では、Windows 版で違うところと、確かめたことを書きます。
 
@@ -40,8 +40,23 @@ comma = period    # 「、」までを句点と同じに次の打鍵で流す
 
 - 書ける key と値は Linux 版と同じです（[設定（config.txt）](configuration.md)）。
 - 保存したあと、それぞれのアプリで次にキーを押したときに読み直します。アプリや Windows を再起動する必要はありません。
-- Windows 版では、`learn` と入力ログの key（`log`・`log_xim`・`log_unknown_apps`・`log_english`・`log_exclude`）は書いても何も変わりません。Windows 版には入力ログがなく、いまの版は学習しないためです。
+- Windows 版には入力ログがないので、`log`・`log_xim`・`log_english` は書いても何も変わりません。`learn` と、学習しないアプリを決める `log_unknown_apps`・`log_exclude` は効きます（「学習」）。
 - 書き間違えた key は無視し、値が不正な key はその key だけ既定値で動きます。Linux 版はそのことをログに 1 行出しますが、Windows 版にはそれを見る場所がありません。思った動きにならないときは、key と値を [設定（config.txt）](configuration.md) と見比べてください。
+
+## 学習
+
+確定した結果を手元で覚え、次からの変換を自分の書き方に寄せます。既定で有効です。覚えること・強さ・効き方は Linux 版と同じです（[学習](learning.md)）。外へは何も送りません。
+
+- **置き場**: `%LOCALAPPDATA%\fluentim\learn`（ふつうは `C:\Users\<名前>\AppData\Local\fluentim\learn`）の `history.tsv`（確定の履歴）と `input-history.tsv`（入力履歴）。fluentim を使うすべてのアプリで、この 1 組を使います。
+- **置き場の権限**: fluentim が置き場を作るときは、使っている人と SYSTEM だけが開ける権限（継承しない DACL）にします。Everyone や Users などの広い利用者に開かれた置き場やファイルには書きません。
+- **読むとき**: アプリで辞書とモデルを読み込むときに読みます。そのあとも、アプリに焦点が来たとき・離れたときに、ほかのアプリが書いた分を読み直して合わせます。メモ帳で選んだ候補が、そのあとに開いた Edge でも効きます。
+- **書くとき**: 確定が 3 秒止まったとき、打ち続けているときは 1 分ごと、アプリから焦点が離れたとき、入力方式を切り替えたとき。書く前に、ほかのアプリが書いた分をロックの下で読み直し、そのアプリで覚えた分だけを足して書きます。同時に打っていたアプリの覚えた分も消えません。
+- **覚えない場面**:
+  - パスワード欄などの秘密の欄: 入力スコープがパスワード・PIN・プライベートの欄、`ES_PASSWORD` の Edit、TSF が入力を無効にした欄（キーボード無効・空の文脈）、セキュアモード（サインインの画面など）、コンソール。TSF が入力を無効にした欄（Edge のパスワード欄など）では、fluentim はキーを受け取らず、そのままアプリに渡します（候補の窓も出ません）。
+  - 既定の除外リストのアプリ: Windows ターミナル・コマンドプロンプト・PowerShell・PuTTY などの端末と、KeePass・KeePassXC・Bitwarden・1Password などのパスワード管理ソフト（一覧は [入力ログ](input-log.md) の既定の除外リスト。exe の名前で比べ、`.exe` は除きます）。config.txt の `log_exclude` で足せます。
+  - AppContainer で動くアプリ（ストアの一部のアプリ）: 学習のファイルを読みも書きもしません。
+- **止める**: config.txt に `learn = off` と書きます。止めている間は覚えず、覚えたものも使いません。
+- **消す**: fluentim を使っているアプリをすべて閉じてから、`%LOCALAPPDATA%\fluentim\learn` をフォルダーごと消します。
 
 ## 確かめたこと
 
@@ -52,5 +67,6 @@ Windows 11（25H2）の検証用 VM のメモ帳と Microsoft Edge の入力欄�
 - 候補の窓の `BackSpace` で編集モードに入り、左矢印で動き、`Enter` は改行にならずに普段の入力に戻る。
 - 半角/全角・漢字・無変換キーでオンとオフが切り替わる。
 - config.txt を保存すると、次に打ったときから動きが変わる。
+- 学習（`scripts/vm/learn-check.sh`）: メモ帳で `Ctrl+J` で 2 番目の候補を選んで確定すると、`history.tsv` にその表記が書かれ、置き場の DACL が継承しない・使う人と SYSTEM だけになる。新しく開いたメモ帳と Edge で、同じ読みがその表記に変換される。Edge のパスワード欄で打ったものは覚えず、候補の窓も出ない（同じキーを Edge の textarea で打つと覚える）。
 
 左右の矢印での範囲の伸び縮みと、ページが 2 つ以上ある候補の窓は、VM ではまだ確かめていません。

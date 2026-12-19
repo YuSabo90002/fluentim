@@ -1,6 +1,6 @@
 # Windows 版の計画（開発者向け）
 
-fluentim を Windows（TSF）でも動かすための計画と、ここまでに分かったことをまとめた文書です。利用者向けの案内ではありません。**fluentim の Windows 版は作っている途中です。** M003 で、Nix で作ったインストーラーから入れて、メモ帳と Edge でローマ字を打つと暗黙確定するところまで、M004 で候補の窓・編集モード・config.txt までできました。学習はまだありません。試すときの手順は [windows-install.md](windows-install.md) と [windows-usage.md](windows-usage.md) にあります。
+fluentim を Windows（TSF）でも動かすための計画と、ここまでに分かったことをまとめた文書です。利用者向けの案内ではありません。**fluentim の Windows 版は作っている途中です。** M003 で、Nix で作ったインストーラーから入れて、メモ帳と Edge でローマ字を打つと暗黙確定するところまで、M004 で候補の窓・編集モード・config.txt、M005 で学習と秘匿欄の門までできました。試すときの手順は [windows-install.md](windows-install.md) と [windows-usage.md](windows-usage.md) にあります。
 
 この計画は 2026-12-18 に GSD Path のプログラムとして始め、最初の段階（M001）を 2026-12-19 に main へ入れました。そのあとは GSD Path のパイプラインを使わず、普通のブランチと PR で進めます。M001 の計画・調査・レビューの全文は、タグ `milestone/001-windows-build-skeleton`（マージ 8bcab19）の `.project/` に残っています。
 
@@ -42,6 +42,19 @@ fluentim を Windows（TSF）でも動かすための計画と、ここまでに
 4. 最後の段階でも、Linux の fcitx5 版が workspace のテストと D-Bus ハーネス（`ALL PASSED`）を通る。
 5. Windows のインストーラーが Linux の Nix のコマンド 1 つでできる。Windows のビルドにはネットワークのコードも、固定版 mitsume-engine（ggml）以外の推論ライブラリも入っていない。
 6. 決まった読みの一覧で、Windows 版と Linux 版が同じ変換候補を返す。
+
+### 最終のビルドでの確認（M005、2026-12-19）
+
+| 条件 | 確かめたこと | 結果 |
+|------|--------------|------|
+| 1 | `scripts/vm/msi-check.sh`: MSI を入れて（exit 0）メモ帳と Edge で `kyouhaiitenkidesu` を打つと「今日はいい天気です」、外して（exit 0）フォルダーが消える | ok |
+| 2 | `scripts/vm/edit-check.sh`（候補の窓・クリック・編集モード・オンとオフ・config.txt、メモ帳と Edge）、`scripts/vm/learn-check.sh`（選び直した候補が `history.tsv` に入り、新しく開いたメモ帳と Edge で先に出る） | ok |
+| 3 | `scripts/vm/learn-check.sh`: Edge のパスワード欄（キーボード無効・空の文脈）で打っても学習のファイルに入らない。同じキーを textarea で打つと入る | ok |
+| 4 | `cargo test --workspace`、D-Bus ハーネス `ALL PASSED`（250） | ok |
+| 5 | `nix build .#msi-windows`、`scripts/check-windows-tsf.sh`（通信の DLL を読み込まない）、`scripts/check-privacy.sh`、`scripts/check-inference-libs.sh` | ok |
+| 6 | `scripts/vm/parity-check.sh`: 10 個の読みで Windows 版と Linux 版がバイト単位で同じ | ok |
+
+ほかに `scripts/vm/tsf-check.sh`・`scripts/vm/core-tests.sh`（Windows の core・log・paths のテスト 22 個）も通った。「再起動しても残る」はアプリを開き直して確かめた（Windows の再起動では確かめていない）。所有者の手での walkthrough はまだ。
 
 ## 段階
 
@@ -94,7 +107,7 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
   - 開く前に、束の 4 つのファイルの大きさを、ビルドのときに記録した値と比べる。
   - エンジンを開いたら `DllCanUnloadNow` は `S_FALSE` を返し続ける。
   - すべての COM の入口で panic を止め、MXCSR を戻す。
-  - 学習は `fluentim_core::forbid_learning` で切っている。
+  - 学習は `fluentim_core::forbid_learning` で切っている（M005 で AppContainer のプロセスだけにした）。
 - `nix build .#tsf-windows`: DLL（`fluentim-tsf-<版>.dll`）、`fluentim-setup.exe`、束を、入れるときと同じ並びで出す。DLL と EXE には VERSIONINFO（llvm-rc）を付ける。
 - `nix build .#msi-windows`: wixl で作る per-machine の x64 MSI。
   - COM のキーは MSI のレジストリ行。
@@ -114,7 +127,7 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 - msitools の `wixl` で per-machine の x64 MSI を Nix で作る。COM のキーは MSI のレジストリ行、TSF のプロファイルとカテゴリーは Rust の登録 EXE（deferred・no-impersonate）で登録し、利用者ごとに有効にする。アンインストールでは逆をたどる。DLL には VERSIONINFO と版ごとのファイル名を付ける。
 - Windows 版の秘匿・出所の検査、SSH からの自動の導入・登録・打鍵の確認、Windows の導入の文書（SmartScreen の警告を含む）。
 
-### M004 — 候補・編集モード・config.txt
+### 済み: M004 — 候補・編集モード・config.txt（PR #10、main の b49657a）
 
 1 つの PR にまとめる（ブランチ `windows-m004-candidates`）。できたもの:
 
@@ -137,6 +150,19 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 - SSH からの自動の確認と、Windows の使い方・設定の文書。
 
 ### M005 — 学習と秘匿欄の門
+
+1 つの PR にまとめる（ブランチ `windows-m005-learning`）。できたもの:
+
+- `fluentim_mitsume::merge`（Linux でテストする）: 2 つの履歴のファイルを「ディスクの今 ＋（このプロセスの今 − 前に読んだ・書いたとき）」で合わせる。回数と選んだ回数は差を足し、最後に確定した時刻は新しい方（とその前後の読み）。入力履歴の文の番号は、このプロセスで足した文をディスクの文の後ろに並べ直す。ほかのプロセスが消した語は、このプロセスで覚え直していなければ消えたまま。
+- `Learner::sync` と `Judge::sync_learned`: ファイルを読み、変わっていれば（またはこのプロセスで覚えていれば）ロックを取って読み直し、合わせたものを使い、ディスクと違うものを書く。書けなかったファイルは次に合わせ直す。学習を止めている間は読みも書きもしない。
+- `LearnStore::lock`: 置き場の `.lock` の排他ロック（Unix は flock、Windows は LockFileEx。標準ライブラリの `File::try_lock`）。置き場の決まり（Unix の 0700・0600、Windows の継承しない DACL と広い利用者の拒否）はそのまま。worker の保存はこのロックの下で合わせて書く（Linux も同じ）。`JudgeWorker::sync` と `fluentim_core::sync_learning` ですぐに合わせる。
+- `crates/tsf` の `field`（Linux でテストする）: 秘匿欄の判定。焦点の文脈がない、`KEYBOARD_DISABLED`・`EMPTYCONTEXT`、入力スコープ（`IS_PASSWORD`・`IS_PRIVATE`・`IS_NUMERIC_PASSWORD`・`IS_NUMERIC_PIN`・`IS_ALPHANUMERIC_PIN`・`IS_ALPHANUMERIC_PIN_SET`）、`ES_PASSWORD` の Edit、`TF_TMF_SECUREMODE`・`TF_TMF_CONSOLE`。キーボード無効・空の文脈ではキーを受け取らない。
+- `tip::field`: 文脈の compartment・入力スコープ（同期の読み取りの編集セッション）・窓、プロセスの exe、AppContainer かどうかを読む。文脈が変わった最初のキーで判定し、セッションに渡す。AppContainer のプロセスでは学習を切る（`forbid_learning`）。有効化・焦点が来たとき・離れたとき・無効化のときに `sync_learning`。
+- 既定の除外リスト（`DEFAULT_LOG_EXCLUDE`）に Windows の端末・コンソールとパスワード管理ソフトの exe の名前を足した（Linux の除外も同じ一覧）。
+- `scripts/vm/learn-check.sh`: VM で学習・DACL・別のプロセスでの再読み込み・Edge のパスワード欄で覚えないことを確かめる。`typing-spike-helper.ps1` に打つ先 `edgepw` を足した。
+- 文書: [windows-usage.md](windows-usage.md#学習)、[windows-install.md](windows-install.md)、[learning.md](learning.md)、[input-log.md](input-log.md)、[windows-vm.md](windows-vm.md)。
+
+計画:
 
 - 秘匿欄の判定: 焦点の文脈がない、焦点の文脈の `KEYBOARD_DISABLED`・`EMPTYCONTEXT` の compartment、入力スコープ（PASSWORD・PRIVATE・NUMERIC_PASSWORD・PIN など）、secure mode、`ES_PASSWORD` の Edit、コンソール、AppContainer、端末とパスワード管理ソフトの既定の除外リスト（exe の名前）。
 - 学習を既定で有効にする。`%LOCALAPPDATA%\fluentim` の 1 組の学習ファイルを全アプリで共有し、保存のときは排他ロックの下で読み直して合わせてから書く。変わっていれば有効化のときに読み直し、焦点が外れたときと無効化のときに書き出す。AppContainer のアプリでは読みも書きもしない。合わせる処理は中立のコードに置き、Linux でテストする。
@@ -173,6 +199,14 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 - **BackSpace の編集モード**: 普段の入力では最後の文節はいつも保留（〔 〕）なので、BackSpace は 1 打鍵を消す。編集モードには候補の窓の BackSpace から入る（Linux 版と同じ機械の決まり）。
 - **読点と 〔 〕**: `comma = attach`（既定）でも、`kyouha,kinou` の 「今日は、」 は判定で確定した。config.txt の確認には、何も確定しなくなる `threshold_nats = 1000` を使っている。
 
+## M005 で分かったこと
+
+- **入力スコープの読み方**: `ITfContext::GetProperty(GUID_PROP_INPUTSCOPE)` は E_FAIL を返す。入力スコープはアプリのプロパティで、`GetAppProperty` で取る。メモ帳はそのプロパティの値の読み出し（`GetValue`）が E_FAIL で、スコープを出さない（スコープなしとして扱う）。Edge の textarea は `IS_DEFAULT`。
+- **Edge のパスワード欄**: 文脈はキーボード無効（`KEYBOARD_DISABLED`）・空の文脈（`EMPTYCONTEXT`）で、入力スコープは `IS_PRIVATE`。それでもキーは TIP に届き、合わせる前は候補の窓に打った文字が出ていた。キーボード無効・空の文脈ではキーを受け取らずにアプリへ渡すようにした（学習の門は別に、どの事実でも秘密の欄として閉じる）。
+- **MSIX のメモ帳と学習ファイル**: パッケージのメモ帳が書いた学習ファイルは仮想化されず、`%LOCALAPPDATA%\fluentim\learn` にそのまま置かれた（後から開いた Edge がそれを読んで同じ変換になった）。
+- **置き場の DACL**: fluentim が作った置き場は継承しない DACL で、使う人と SYSTEM だけ。`history.tsv` は置き場から継承して同じ 2 つ。ロックのファイル `.lock`（空）も置き場に作る。
+- **合わせ方**: 学習を止めている間は、ファイルを読みも書きもしない（Linux 版と同じ）。焦点が動いたときは読むだけで、ほかのプロセスが書いた分か、このプロセスで覚えた分があるときだけ、ロックを取って読み直してから合わせて書く。
+
 ## まだ分からないこと
 
 - 静的にリンクした Microsoft の CRT に、インストーラーで帰属表示が要るか（インストーラーの段階で確かめる）。
@@ -180,6 +214,6 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 - 候補の窓の左右の矢印（範囲の伸び縮み）と、ページが 2 つ以上あるときの見え方（VM では確かめていない）。
 - 候補を自分で描くアプリ（UI-less）と、画面の読み上げソフトでの候補の窓の振る舞い。
 - 高い DPI（拡大 125% 以上）での候補の窓の大きさと位置（VM は 100%）。
-- 既定の除外リストの exe の正確な名前と、Win32 の `ES_PASSWORD` の Edit が TIP からどう見えるか（M005）。
+- 既定の除外リストの exe の名前は、各ソフトの配布物では確かめていない。Win32 の `ES_PASSWORD` の Edit・コンソール・セキュアモード・AppContainer のアプリで判定がどう効くかは、VM では確かめていない（判定の組み合わせは Linux のテストで確かめた）。
 - 通常のプロファイルでの `%LOCALAPPDATA%` の既定の ACL（M002・M005）。
 - プロセスごとのエンジンのメモリーと読み込みの時間（157 MB の辞書を map し、約 20 MB の重みをプロセスごとに写す）。アプリが落ちる、読み込めない、学習できないと分かったら、変換を別のプロセスに移すかを所有者が決める。

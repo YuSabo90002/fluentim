@@ -19,6 +19,7 @@
 pub mod ime;
 pub mod judge;
 pub mod learn;
+pub mod merge;
 
 pub use ime::{ImeJudge, MarginalCounts, MarginalSource};
 

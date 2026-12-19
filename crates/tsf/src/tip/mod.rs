@@ -3,6 +3,7 @@
 mod bundle;
 mod candidate;
 mod display;
+mod field;
 mod guard;
 mod service;
 mod sta;

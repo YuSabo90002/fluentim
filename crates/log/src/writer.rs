@@ -161,7 +161,10 @@ fn ensure_dir(dir: &Path) -> Result<(), WriteError> {
 /// others. A file is replaced whole or not at all (a temporary file beside it,
 /// renamed over it). Failures never panic; the first one prints one warning
 /// line (path and reason only).
-#[derive(Debug)]
+///
+/// Several processes may share the files (Windows: every app runs its own
+/// text service): [`LearnStore::lock`] holds them for one process at a time.
+#[derive(Debug, Clone)]
 pub struct LearnStore {
     dir: Option<PathBuf>,
     warnings: Vec<String>,
@@ -204,7 +207,27 @@ impl LearnStore {
             Some(_) if !plain_name(name) => Err(WriteError::Io(std::io::ErrorKind::InvalidInput)),
             Some(dir) => replace_file(dir, name, text),
         };
-        if let Err(e) = &result
+        self.warn(&result);
+        result
+    }
+
+    /// Holds the files for this process alone until the guard is dropped: an
+    /// exclusive lock on `.lock` in the directory (created like [`save`]'s),
+    /// which every process using this waits for, up to [`LOCK_WAIT`].
+    ///
+    /// [`save`]: LearnStore::save
+    pub fn lock(&mut self) -> Result<LearnLock, WriteError> {
+        let result = match &self.dir {
+            None => Err(WriteError::NoDir),
+            Some(dir) => lock_dir(dir),
+        };
+        self.warn(&result);
+        result
+    }
+
+    /// Prints the first failure.
+    fn warn<T>(&mut self, result: &Result<T, WriteError>) {
+        if let Err(e) = result
             && self.warnings.is_empty()
         {
             let place = match &self.dir {
@@ -219,7 +242,33 @@ impl LearnStore {
             eprintln!("{line}");
             self.warnings.push(line);
         }
-        result
+    }
+}
+
+/// How long [`LearnStore::lock`] waits for another process to let go.
+pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The files held by one process ([`LearnStore::lock`]); dropping it lets go.
+#[derive(Debug)]
+pub struct LearnLock {
+    _file: std::fs::File,
+}
+
+fn lock_dir(dir: &Path) -> Result<LearnLock, WriteError> {
+    ensure_dir(dir)?;
+    let file = access::private(OpenOptions::new().read(true).write(true).create(true).truncate(false))
+        .open(dir.join(".lock"))
+        .map_err(io)?;
+    let start = std::time::Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(LearnLock { _file: file }),
+            Err(std::fs::TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(std::fs::TryLockError::WouldBlock) => return Err(WriteError::Io(std::io::ErrorKind::TimedOut)),
+            Err(std::fs::TryLockError::Error(e)) => return Err(io(e)),
+        }
     }
 }
 

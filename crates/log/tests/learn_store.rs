@@ -116,3 +116,28 @@ fn the_default_place_is_under_the_state_directory() {
         assert_eq!(d.parent(), fluentim_log::log_dir().as_deref().and_then(|l| l.parent()));
     }
 }
+
+#[test]
+fn the_lock_holds_the_files_for_one_holder_at_a_time() {
+    let t = Tmp::new();
+    let dir = t.0.join("learn");
+    let mut s = LearnStore::at(dir.clone());
+    let held = s.lock().unwrap();
+    assert_eq!(mode(&dir), 0o700);
+    assert_eq!(mode(&dir.join(".lock")), 0o600);
+    // Another holder (its own open file, as another process has) waits.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let d = dir.clone();
+    let other = std::thread::spawn(move || {
+        let mut s = LearnStore::at(d);
+        let lock = s.lock();
+        tx.send(lock.is_ok()).unwrap();
+    });
+    assert!(rx.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "waits while held");
+    drop(held);
+    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(3)), Ok(true), "gets it once let go");
+    other.join().unwrap();
+    // A directory open to others is not locked (nor written).
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(s.lock().map(|_| ()), Err(WriteError::Permissions));
+}

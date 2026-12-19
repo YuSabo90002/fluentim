@@ -57,6 +57,8 @@ fluentim は、日常で打った結果を後で測るために、入力の事�
 
 - 端末: `foot`・`footclient`・`kitty`・`alacritty`・`wezterm`・`wezterm-gui`・`org.wezfurlong.wezterm`・`konsole`・`org.kde.konsole`・`gnome-terminal`・`gnome-terminal-server`・`org.gnome.terminal`・`org.gnome.console`・`kgx`・`xterm`・`uxterm`・`urxvt`・`rxvt`・`ghostty`・`com.mitchellh.ghostty`・`xfce4-terminal`・`tilix`・`com.gexperts.tilix`・`terminator`・`terminology`・`contour`・`blackbox`・`com.raggesilver.blackbox`・`ptyxis`・`org.gnome.ptyxis`
 - パスワード管理ソフト: `keepassxc`・`org.keepassxc.keepassxc`・`keepass`・`keepass2`・`bitwarden`・`1password`・`seahorse`・`org.gnome.seahorse.application`・`kwalletmanager5`・`kwalletmanager`・`enpass`・`proton-pass`
+- Windows の端末とコンソール（exe の名前。`.exe` を除いて比べる）: `windowsterminal`・`wt`・`openconsole`・`conhost`・`cmd`・`powershell`・`powershell_ise`・`pwsh`・`mintty`・`putty`・`conemu`・`conemu64`・`cmder`・`tabby`・`mobaxterm`・`ttermpro`・`securecrt`
+- Windows のパスワード管理ソフトと資格情報の入力: `dashlane`・`nordpass`・`roboform`・`lastpass`・`keeperpasswordmanager`・`pwsafe`・`credentialuibroker`
 
 足すときは config.txt に `log_exclude` をカンマ区切りで書きます（前後の空白は除き、空の項目は無視します）。既定に足すだけで、既定は消せません。同じ key を 2 回書くと後の行が勝ちます。
 

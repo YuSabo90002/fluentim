@@ -22,7 +22,7 @@ mod paths;
 mod writer;
 
 pub use paths::{inside_git_repo, learn_dir, log_dir};
-pub use writer::{LearnStore, WriteError, Writer};
+pub use writer::{LOCK_WAIT, LearnLock, LearnStore, WriteError, Writer};
 #[cfg(unix)]
 pub use writer::file_name_for;
 
