@@ -128,6 +128,8 @@ add_user_interface_class() { cpp_append 'class FluentimPanel final : public fcit
 # crates/log/src/paths.rs の XDG_STATE_HOME・HOME だけ、製品のコードはログを読み戻さず書き先を選ばない。
 add_log_open_options() { printf '\nfn _save() { let _ = std::fs::OpenOptions::new().append(true).open("typed.jsonl"); }\n' >> crates/log/src/lib.rs; }
 add_log_env_tmpdir() { printf '\nfn _tmp() -> Option<String> { std::env::var("TMPDIR").ok() }\n' >> crates/log/src/writer.rs; }
+add_core_fs_write() { printf '\nfn _save(t: &str) { let _ = std::fs::write("typed.txt", t); }\n' >> crates/core/src/session.rs; }
+add_core_parse_line() { printf '\nfn _replay(l: &str) { let _ = fluentim_log::parse_line(l); }\n' >> crates/core/src/logging.rs; }
 add_fcitx5_parse_line() { printf '\nfn _replay(l: &str) { let _ = fluentim_log::parse_line(l); }\n' >> crates/fcitx5/src/lib.rs; }
 add_input_writer_at() { printf '\nfn _elsewhere() { let _ = fluentim_log::Writer::at(std::path::PathBuf::from("/tmp")); }\n' >> crates/input/src/lib.rs; }
 add_input_log_dep() {
@@ -219,8 +221,8 @@ run_case 'コメントの行にだけ simeji を足す' pass '' add_comment_sime
 run_case 'コメントの行にだけ入力ログの語を足す' pass '' add_comment_log_words
 run_case 'crates/log/src/lib.rs に OpenOptions の行を足す' fail 'NG code: crates/log/src の crates/log/src/writer.rs の外に' add_log_open_options
 run_case 'crates/log/src/writer.rs で env::var("TMPDIR") を読む' fail 'NG code: crates/log/src で環境変数を読む所' add_log_env_tmpdir
-run_case 'crates/fcitx5/src に fluentim_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートにログの読み戻し' add_fcitx5_parse_line
-run_case 'crates/input/src に Writer::at( の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートにログの読み戻し' add_input_writer_at
+run_case 'crates/fcitx5/src に fluentim_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートにログの読み戻し' add_fcitx5_parse_line
+run_case 'crates/input/src に Writer::at( の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートにログの読み戻し' add_input_writer_at
 run_case 'crates/input/Cargo.toml に fluentim-log の依存を足す' fail 'NG code: crates/input・crates/rule が fluentim-log に依存' add_input_log_dep
 run_case '*.dict のファイルを追跡に足す' fail 'NG index:' add_dict
 run_case '名指しにない *.tsv を足す' fail 'NG index:' add_unnamed_tsv
@@ -230,9 +232,11 @@ run_case 'crates/engine/src/simeji.rs を戻す' fail 'NG index:' restore_simeji
 run_case 'crates/engine/Cargo.toml を戻す' fail 'NG index: 範囲外のクレート' restore_engine
 run_case 'crates/paths/src に fs::write の行を足す' fail 'NG code: crates/paths/src にファイルやディレクトリを作る' add_paths_fs_write
 run_case 'crates/paths/src で env::var_os("TMPDIR") を読む' fail 'NG code: crates/paths/src で環境変数を読む所' add_paths_env_other
-run_case 'crates/input/src に correct_with_gain の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートに禁止の部分' add_correct_with_gain
-run_case 'crates/input/src に note_typed_word の行を足す' fail 'NG code: fcitx5 クレート・状態機械・規則のクレートに禁止の部分' add_note_typed_word
+run_case 'crates/input/src に correct_with_gain の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートに禁止の部分' add_correct_with_gain
+run_case 'crates/input/src に note_typed_word の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートに禁止の部分' add_note_typed_word
 run_case 'crates/fcitx5/src に fs::write の行を足す' fail 'NG code:' add_fs_write
+run_case 'crates/core/src に fs::write の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートに禁止の部分' add_core_fs_write
+run_case 'crates/core/src に fluentim_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートにログの読み戻し' add_core_parse_line
 run_case 'crates/input/src に File::create の行を足す' fail 'NG code:' add_file_create
 run_case 'crates/rule/src に OpenOptions の行を足す' fail 'NG code:' add_open_options
 run_case 'crates/fcitx5/cpp に fopen の行を足す' fail 'NG code:' add_fopen_cpp

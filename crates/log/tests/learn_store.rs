@@ -5,6 +5,10 @@
 //!
 //! Every test runs under a temporary directory outside any repository.
 
+// The Unix rules (XDG directories, 0700/0600 modes); the Windows rules are in
+// their own test files.
+#![cfg(unix)]
+
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};

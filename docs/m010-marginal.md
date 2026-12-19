@@ -55,7 +55,7 @@ rule: among levels whose dev wrong-commit rate <= the margin judgment's dev wron
 chosen: level 0.95 rho 0.9821035861968994,0.9744698405265808,0.9727813601493835,0.9538576602935791 dev wrong-commit rate 2.76%, dev hold rate 83.99% (the lowest dev hold rate among levels with a dev wrong-commit rate <= the margin judgment's 2.94%)
 ```
 
-IME の `MARGINAL_RHO`（`crates/fcitx5/src/config.rs`）はこの `chosen:` の rho で、`crates/fcitx5/tests/config_txt.rs` がファイルを読んで確かめます。
+IME の `MARGINAL_RHO`（`crates/core/src/config.rs`。M010 のときは `crates/fcitx5/src/config.rs`）はこの `chosen:` の rho で、`crates/fcitx5/tests/config_txt.rs` がファイルを読んで確かめます。
 
 ## test での比べ
 

@@ -4,6 +4,10 @@
 //! so everything runs in one test function. Nothing is created: the paths are
 //! only compared.
 
+// The Unix rules (XDG directories, 0700/0600 modes); the Windows rules are in
+// their own test files.
+#![cfg(unix)]
+
 use std::path::{Path, PathBuf};
 
 use fluentim_paths::{config_dir, config_file, data_dir, modified};

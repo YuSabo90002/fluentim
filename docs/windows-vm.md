@@ -204,6 +204,14 @@ bash scripts/vm/preflight.sh
 
 compose の項目（`127.0.0.1:2222:22` と `USER_PORTS` の `22`）、ホストの待ち受けが `127.0.0.1` だけであること、鍵だけでのログイン、VM の `PasswordAuthentication no` を読むだけで確かめ、すべて通れば最後に `vm-preflight: ok` を出します。どれかが欠けると `vm-preflight: NG <理由>` と入れ直しの手順を出して止まります。compose ファイルの場所は `FLUENTIM_VM_COMPOSE`、ssh の宛先は `FLUENTIM_VM_SSH`（既定 `fluentim-vm`）で変えられます。
 
+## VM で走らせる検査
+
+preflight が通ったら、どれもリポジトリのルートで走らせます。どれも VM の `%USERPROFILE%\fluentim-dev\` の下に使うファイルを写し、出力は Linux 側の `mktemp -d` の下に受けます。
+
+- `bash scripts/vm/parity-check.sh`: 決まった読みの一覧で、Windows 版と Linux 版の変換候補がバイト単位で同じかを比べる（M001）。
+- `bash scripts/vm/typing-spike.sh`: VM のメモ帳に本物のキーで打ち、UI Automation で読み戻す（M001）。
+- `bash scripts/vm/core-tests.sh`: `.#core-windows` が作る fluentim-core・fluentim-log・fluentim-paths のテストを VM で走らせる（M002）。学習のフォルダーの DACL、既知フォルダー、モジュールの場所、Windows では入力ログを書かないことを確かめ、すべて通ると `core-tests: ok (<N> executables, <M> tests)` を出す。テストが作るフォルダーは VM の `%TEMP%` の下だけで、終わると消す。
+
 ## WinBoat が compose ファイルを書き戻したとき（入れ直し）
 
 WinBoat は設定画面の Apply、移行、入れ直しのときに compose ファイルを書き直し、`ports` と `USER_PORTS` を元に戻すことがあります。preflight が `vm-preflight: NG compose の…` を出したら:

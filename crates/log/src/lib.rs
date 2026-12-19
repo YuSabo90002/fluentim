@@ -7,7 +7,10 @@
 //! - Format: JSON Lines, one [`Record`] per line, one file per local-time day
 //!   of the event (`YYYY-MM-DD.jsonl`). Directories are created
 //!   0700 and files 0600; an existing directory or file readable by group or
-//!   others is never written.
+//!   others is never written. Unix only: the Windows build has no input log.
+//! - Windows: only the learned histories, under `%LOCALAPPDATA%\fluentim\learn`,
+//!   in a directory with a protected DACL (the user and SYSTEM); a directory or
+//!   file that a broad group may open is never written.
 //! - This crate is the only fluentim crate allowed to write files; the fcitx5,
 //!   input and rule crates keep their write ban.
 //! - [`parse_line`] is the single read-back entry point, for tools outside the
@@ -19,7 +22,9 @@ mod paths;
 mod writer;
 
 pub use paths::{inside_git_repo, learn_dir, log_dir};
-pub use writer::{LearnStore, WriteError, Writer, file_name_for};
+pub use writer::{LearnStore, WriteError, Writer};
+#[cfg(unix)]
+pub use writer::file_name_for;
 
 /// Version of the line format written in every record's `v`.
 pub const FORMAT_VERSION: u32 = 1;

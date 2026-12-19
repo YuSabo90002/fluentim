@@ -4,18 +4,7 @@ use fluentim_input::Key;
 
 use crate::{MOD_ALT, MOD_CTRL, MOD_SHIFT};
 
-/// The frontend's view of a key event.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Input {
-    /// The application gets the key.
-    Pass,
-    /// The IME takes the key and does nothing (a key the table has no action
-    /// for while the preedit is not empty: nothing flushes, nothing is lost).
-    Swallow,
-    /// Switch direct input off or on (`None` toggles).
-    Toggle(Option<bool>),
-    Key(Key),
-}
+pub use fluentim_core::Input;
 
 const SPACE: u32 = 0x20;
 const KP_SPACE: u32 = 0xff80;

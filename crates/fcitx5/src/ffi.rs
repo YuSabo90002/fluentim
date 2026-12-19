@@ -4,7 +4,7 @@ use std::ffi::{CStr, c_char, c_void};
 
 use fluentim_log::Cause;
 
-use super::{Notify, NotifyFn, FluentimContext, logging::ContextInfo, worker};
+use super::{FluentimContext, NotifyFn, logging, logging::ContextInfo, worker};
 
 unsafe fn ctx<'a>(p: *mut FluentimContext) -> &'a mut FluentimContext {
     unsafe { &mut *p }
@@ -38,7 +38,7 @@ pub unsafe extern "C" fn fluentim_context_free(p: *mut FluentimContext) {
         return;
     }
     let c = unsafe { Box::from_raw(p) };
-    *c.live.notify.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    c.session.set_notifier(None);
 }
 
 /// Sets the callback run on the worker thread when a judgment is ready.
@@ -52,10 +52,9 @@ pub unsafe extern "C" fn fluentim_context_set_notify(
     user: *mut c_void,
 ) {
     let c = unsafe { ctx(p) };
-    *c.live.notify.lock().unwrap_or_else(|e| e.into_inner()) = f.map(|f| Notify {
-        f,
-        user: user as usize,
-    });
+    let user = user as usize;
+    c.session
+        .set_notifier(f.map(|f| -> fluentim_core::Notifier { Box::new(move || f(user as *mut c_void)) }));
 }
 
 /// Handles a key press. `sym` is an X keysym, `unicode` the character it
@@ -140,7 +139,7 @@ pub unsafe extern "C" fn fluentim_context_set_info(
         }
     };
     let info = ContextInfo { program: text(program), frontend: text(frontend), capabilities };
-    guard((), || c.set_info(info))
+    guard((), || c.session.set_field(logging::Field::field(&info)))
 }
 
 /// Focus left the context (`deactivate`), called with or without a preedit: a
@@ -171,14 +170,14 @@ pub unsafe extern "C" fn fluentim_click(p: *mut FluentimContext) -> bool {
 /// `p` is a live context.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fluentim_is_active(p: *mut FluentimContext) -> bool {
-    unsafe { ctx(p) }.machine.is_active()
+    unsafe { ctx(p) }.session.machine().is_active()
 }
 
 /// # Safety
 /// `p` is a live context.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fluentim_is_open(p: *mut FluentimContext) -> bool {
-    unsafe { ctx(p) }.open
+    unsafe { ctx(p) }.session.is_open()
 }
 
 /// # Safety

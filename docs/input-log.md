@@ -51,9 +51,9 @@ fluentim は、日常で打った結果を後で測るために、入力の事�
 2. 欄の種類（fcitx5 の capability flags）に `Password`・`Sensitive`・`Terminal`・`Disable` のどれか 1 つでも立っている（パスワード欄・秘匿欄・端末）。
 3. XIM のフロントエンドでつながっている（`log_xim = on` で記録する）。
 4. アプリ名（fcitx5 の `program()`）が分からない（空）（`log_unknown_apps = on` で記録する）。
-5. アプリ名の最後の `/` より後ろが、除外リストの名前のどれかと大文字小文字を区別せずに完全に一致する。
+5. アプリ名の最後の `/`（か `\`）より後ろが、除外リストの名前のどれかと大文字小文字を区別せずに完全に一致する。末尾の `.exe` はどちらからも外して比べる。
 
-既定の除外リスト（`crates/fcitx5/src/config.rs` の `DEFAULT_LOG_EXCLUDE`）:
+既定の除外リスト（`crates/core/src/config.rs` の `DEFAULT_LOG_EXCLUDE`）:
 
 - 端末: `foot`・`footclient`・`kitty`・`alacritty`・`wezterm`・`wezterm-gui`・`org.wezfurlong.wezterm`・`konsole`・`org.kde.konsole`・`gnome-terminal`・`gnome-terminal-server`・`org.gnome.terminal`・`org.gnome.console`・`kgx`・`xterm`・`uxterm`・`urxvt`・`rxvt`・`ghostty`・`com.mitchellh.ghostty`・`xfce4-terminal`・`tilix`・`com.gexperts.tilix`・`terminator`・`terminology`・`contour`・`blackbox`・`com.raggesilver.blackbox`・`ptyxis`・`org.gnome.ptyxis`
 - パスワード管理ソフト: `keepassxc`・`org.keepassxc.keepassxc`・`keepass`・`keepass2`・`bitwarden`・`1password`・`seahorse`・`org.gnome.seahorse.application`・`kwalletmanager5`・`kwalletmanager`・`enpass`・`proton-pass`
