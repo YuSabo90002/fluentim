@@ -18,6 +18,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
+name = "fluentim-core"
+version = "0.1.0"
+dependencies = [
+ "fluentim-input",
+ "fluentim-log",
+ "fluentim-mitsume",
+ "fluentim-paths",
+ "fluentim-rule",
+]
+
+[[package]]
 name = "fluentim-eval"
 version = "0.1.0"
 dependencies = [
@@ -36,10 +47,10 @@ name = "fluentim-fcitx5"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "fluentim-core",
  "fluentim-input",
  "fluentim-log",
  "fluentim-mitsume",
- "fluentim-paths",
  "fluentim-rule",
 ]
 
@@ -55,9 +66,11 @@ dependencies = [
 name = "fluentim-log"
 version = "0.1.0"
 dependencies = [
+ "fluentim-paths",
  "libc",
  "serde",
  "serde_json",
+ "windows-sys",
 ]
 
 [[package]]
@@ -85,6 +98,7 @@ name = "fluentim-paths"
 version = "0.1.0"
 dependencies = [
  "fluentim-log",
+ "windows-sys",
 ]
 
 [[package]]
@@ -272,6 +286,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
 dependencies = [
  "tinyvec",
+]
+
+[[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link",
 ]
 
 [[package]]

@@ -6,6 +6,10 @@
 //! every test that reaches `file_name_for` holds `LOCK` (cargo runs tests in
 //! parallel threads).
 
+// The Unix rules (XDG directories, 0700/0600 modes); the Windows rules are in
+// their own test files.
+#![cfg(unix)]
+
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

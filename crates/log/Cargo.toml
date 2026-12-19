@@ -9,6 +9,20 @@ name = "fluentim_log"
 path = "src/lib.rs"
 
 [dependencies]
-libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Unix: the local date of a record (localtime_r, tzset).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Windows: where the learned histories live (the local application data
+# folder) and the folder's access control list (a protected DACL on create; no
+# writes into a folder or file that a broad group may access).
+[target.'cfg(windows)'.dependencies]
+fluentim-paths = { path = "../paths" }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_SystemServices", "Win32_System_Threading"] }
+
+# Windows tests: make and inspect DACLs (tests/windows_store.rs).
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem"] }

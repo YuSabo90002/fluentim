@@ -1,0 +1,20 @@
+[package]
+name = "fluentim-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The frontend-neutral core of fluentim: settings, the judgment worker, local learning, the log gate and the per-context flow"
+
+[lib]
+name = "fluentim_core"
+path = "src/lib.rs"
+
+[dependencies]
+# Read-only per-user paths (config.txt, the data directory).
+fluentim-paths = { path = "../paths" }
+fluentim-rule = { path = "../rule" }
+fluentim-input = { path = "../input" }
+fluentim-log = { path = "../log" }
+# The pinned Mitsume engine with its ggml (the only converter), statically
+# linked into each frontend (charter correction 2026-12-16).
+fluentim-mitsume = { path = "../mitsume" }

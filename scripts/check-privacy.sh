@@ -29,7 +29,7 @@
 #      - curl・simeji・std::net・TcpStream・UdpSocket・TcpListener・reqwest・ureq・hyper・isahc・
 #        deleteSurroundingText・delete_surrounding_text・surroundingText がない（N1・N2）。
 #      - Command::new は下の CODE_COMMAND_ALLOW（ファイル・箇所数・理由）の外にない。
-#      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）、状態機械（crates/input/src）、
+#      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）、共通の core（crates/core/src）、状態機械（crates/input/src）、
 #        規則の共有クレート（crates/rule/src）に ZenzReranker・with_reranker・with_history・
 #        with_user_dict・correct_with_gain・note_typed_word・UndoCommit の参照がない（ZenzReranker を持っていた
 #        crates/zenz は M005 で消した。再び入らないように調べ続ける）。ファイルへの書き込みの API（fs::write・
@@ -52,8 +52,8 @@
 #        (b) crates/log/src で環境変数を読む（env::var・env::var_os・env::vars・env::vars_os）のは
 #            crates/log/src/paths.rs だけで、`env::var("XDG_STATE_HOME")`・`env::var_os("HOME")` の
 #            ように名前を文字列で書いた XDG_STATE_HOME と HOME だけ。
-#        (c) fcitx5 クレート・状態機械・規則のクレート（crates/fcitx5/src・crates/fcitx5/cpp・
-#            crates/input/src・crates/rule/src）に、ログの読み戻しの口（parse_line）、書き先を
+#        (c) fcitx5 クレート・共通の core・状態機械・規則のクレート（crates/fcitx5/src・crates/fcitx5/cpp・
+#            crates/core/src・crates/input/src・crates/rule/src）に、ログの読み戻しの口（parse_line）、書き先を
 #            選べる口（Writer::at(）、JSON を読む関数（serde_json::from_str・from_slice・
 #            from_reader・from_value と、それを `use serde_json::{…}` で取り込む行）の参照がない（N2。
 #            製品のコードが使うのは Writer::at_default だけ）。
@@ -69,10 +69,13 @@
 #            XDG_DATA_HOME・HOME だけ。
 #        許可の行は置かない。
 #      先頭の空白の後が `//` の行（`///`・`//!` を含むコメント）は数えない。
-#   4. crates — `cargo tree --workspace --locked --offline -e normal` に reqwest・ureq・hyper・
-#      curl・isahc・eframe（とそれで始まる名前の crate）がない。
+#   4. crates — `cargo tree --workspace --locked --offline -e normal --target all` に reqwest・ureq・
+#      hyper・curl・isahc・eframe（とそれで始まる名前の crate）がない（Windows だけの依存も見る）。
 #   5. deps — 依存のソース: `cargo metadata --format-version 1 --locked --offline
-#      --filter-platform x86_64-unknown-linux-gnu` の resolve で、ワークスペースのメンバーから
+#      --filter-platform <対象>` の resolve で、対象は x86_64-unknown-linux-gnu と
+#      x86_64-pc-windows-msvc の 2 つ（どちらも同じ許可リストと一致すること。Windows の対象は
+#      Windows だけの依存を取得済みであること: `cargo fetch --locked --target x86_64-pc-windows-msvc`）。
+#      ワークスペースのメンバーから
 #      通常の辺（dep_kinds[].kind が null）で届く外部の crate（source が null でないもの。
 #      ワークスペースのメンバーは検査 3 が見る）を読む。lib・proc-macro の target は src_path の
 #      ディレクトリの下の .rs（bin/・tests/・benches/・examples/ は除く）、build script はその
@@ -376,12 +379,12 @@ if want code; then
   # 英日の判別の経路に打ち間違いの補正（correct_with_gain）と、
   # 打った語を入力をまたいで覚える口（note_typed_word。判別の直し方の学習）がない。
   ref_re='\b(ZenzReranker|with_reranker|with_history|with_user_dict|correct_with_gain|note_typed_word|UndoCommit|File::create|OpenOptions|fopen|ofstream)\b|\bfs::(write|create_dir|create_dir_all|rename|remove_file|copy|hard_link|set_permissions)\b'
-  ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/input/src/ crates/rule/src/ || true)"
+  ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/input/src/ crates/rule/src/ || true)"
   if [ -n "$ref_hits" ]; then
-    bad "code: fcitx5 クレート・状態機械・規則のクレートに禁止の部分（再順位付け・学習・補正・取り消し・ファイルへの書き込み）の参照があります:"
+    bad "code: fcitx5 クレート・共通の core・状態機械・規則のクレートに禁止の部分（再順位付け・学習・補正・取り消し・ファイルへの書き込み）の参照があります:"
     printf '%s\n' "$ref_hits" >&2
   else
-    ok "code: fcitx5 クレート・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない"
+    ok "code: fcitx5 クレート・共通の core・状態機械・規則のクレートに ZenzReranker・with_reranker・with_history・with_user_dict・correct_with_gain・note_typed_word・UndoCommit・ファイルへの書き込みの API の参照はない"
   fi
 
   # 入力ログと学習のファイル（$XDG_STATE_HOME/fluentim/log と learn）を
@@ -448,12 +451,12 @@ if want code; then
 
   # N2: fluentim の製品のコードはログを読み戻さず、書き先も選ばない。
   log_read_re='\bparse_line\b|\bWriter::at\(|\bserde_json::(from_str|from_slice|from_reader|from_value)\b|\buse[[:space:]]+serde_json::\{[^}]*\b(from_str|from_slice|from_reader|from_value)\b'
-  log_read_hits="$(grep_sources "$log_read_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/input/src/ crates/rule/src/ || true)"
+  log_read_hits="$(grep_sources "$log_read_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/input/src/ crates/rule/src/ || true)"
   if [ -n "$log_read_hits" ]; then
-    bad "code: fcitx5 クレート・状態機械・規則のクレートにログの読み戻し・書き先の選択・JSON を読む関数の参照があります:"
+    bad "code: fcitx5 クレート・共通の core・状態機械・規則のクレートにログの読み戻し・書き先の選択・JSON を読む関数の参照があります:"
     printf '%s\n' "$log_read_hits" >&2
   else
-    ok "code: fcitx5 クレート・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない"
+    ok "code: fcitx5 クレート・共通の core・状態機械・規則のクレートに parse_line・Writer::at(・serde_json の読む関数の参照はない"
   fi
 
   log_dep_hits=""
@@ -493,8 +496,8 @@ fi
 # --- 4. 依存の木 ------------------------------------------------------------------
 
 if want crates; then
-  if ! tree="$(cargo tree --workspace --locked --offline -e normal 2>/dev/null)"; then
-    bad "crates: cargo tree --workspace --locked --offline -e normal が失敗しました（devShell の中で、依存を取得済みで実行してください）"
+  if ! tree="$(cargo tree --workspace --locked --offline -e normal --target all 2>/dev/null)"; then
+    bad "crates: cargo tree --workspace --locked --offline -e normal --target all が失敗しました（devShell の中で、依存を取得済みで実行してください）"
   else
     dep_hits="$(printf '%s\n' "$tree" | grep -E '(^|[^A-Za-z0-9_-])(reqwest|ureq|hyper|curl|isahc|eframe)[A-Za-z0-9_-]* v[0-9]' | sort -u || true)"
     if [ -n "$dep_hits" ]; then
@@ -630,16 +633,20 @@ print(len(found))
 if want deps; then
   if ! command -v python3 > /dev/null 2>&1; then
     bad "deps: python3 がありません（devShell の中で実行してください）"
-  elif ! meta="$(cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-unknown-linux-gnu 2>/dev/null)"; then
-    bad "deps: cargo metadata --locked --offline が失敗しました（devShell の中で、依存を取得済みで実行してください）"
   else
-    rc=0
-    count="$(printf '%s' "$meta" | python3 -I -c "$DEPS_SCAN" "$ALLOWLIST")" || rc=$?
-    case "$rc" in
-      0) ok "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（${count} 件）" ;;
-      3) bad "deps: 許可リスト $ALLOWLIST の書き方が正しくありません（上の行番号を見てください）" ;;
-      *) bad "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所が許可リスト $ALLOWLIST と一致しません（- は許可リストだけ、+ は実測だけ）" ;;
-    esac
+    for platform in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+      if ! meta="$(cargo metadata --format-version 1 --locked --offline --filter-platform "$platform" 2>/dev/null)"; then
+        bad "deps: $platform: cargo metadata --locked --offline が失敗しました（devShell の中で、依存を取得済みで実行してください。Windows の対象は cargo fetch --locked --target x86_64-pc-windows-msvc を一度）"
+        continue
+      fi
+      rc=0
+      count="$(printf '%s' "$meta" | python3 -I -c "$DEPS_SCAN" "$ALLOWLIST")" || rc=$?
+      case "$rc" in
+        0) ok "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（$platform、${count} 件）" ;;
+        3) bad "deps: 許可リスト $ALLOWLIST の書き方が正しくありません（上の行番号を見てください）" ;;
+        *) bad "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所が許可リスト $ALLOWLIST と一致しません（$platform。- は許可リストだけ、+ は実測だけ）" ;;
+      esac
+    done
   fi
 fi
 

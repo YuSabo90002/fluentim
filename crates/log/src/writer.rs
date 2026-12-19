@@ -1,13 +1,24 @@
 //! Appending records to the daily files, and saving the learned histories of
 //! local learning ([`LearnStore`]). The only place in fluentim that creates or
 //! writes files.
+//!
+//! Who may open the files ([`access`]):
+//! - Unix: directories are created 0700 and files 0600; an existing directory
+//!   or file readable by group or others is never written.
+//! - Windows: a directory is created with a protected DACL that allows only
+//!   the user and SYSTEM (its files inherit it); an existing directory or file
+//!   whose DACL allows a broad group (Everyone, Users, Authenticated Users,
+//!   Guests, Anonymous, Interactive, Network, Batch, Local, All Application
+//!   Packages), or that has no DACL at all, is never written. There is no
+//!   input log on Windows: [`Writer`] never writes there.
 
-use std::fs::{DirBuilder, OpenOptions};
+use std::fs::OpenOptions;
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use crate::{Record, inside_git_repo, learn_dir, log_dir, to_line};
+use crate::{Record, inside_git_repo, learn_dir, log_dir};
+#[cfg(unix)]
+use crate::to_line;
 
 /// Why a record was not written.
 #[derive(Debug, PartialEq, Eq)]
@@ -27,10 +38,7 @@ impl WriteError {
         match self {
             WriteError::NoDir => "置き場が決まらない（XDG_STATE_HOME も HOME もない）".to_owned(),
             WriteError::InsideGit => "置き場が git のリポジトリの中にある".to_owned(),
-            WriteError::Permissions => {
-                "置き場か日ごとのファイルがグループ・他人に開かれた権限になっている（0700・0600 にしてください）"
-                    .to_owned()
-            }
+            WriteError::Permissions => format!("置き場か日ごとのファイルが{}", access::OPEN),
             WriteError::Io(kind) => format!("書き込みに失敗した（{kind}）"),
         }
     }
@@ -97,23 +105,18 @@ fn io(e: std::io::Error) -> WriteError {
     WriteError::Io(e.kind())
 }
 
-fn open_mode_ok(mode: u32) -> bool {
-    mode & 0o077 == 0
-}
-
+#[cfg(unix)]
 fn append_to(dir: &Path, rec: &Record) -> Result<(), WriteError> {
+    use std::os::unix::fs::PermissionsExt;
     ensure_dir(dir)?;
 
     let path = dir.join(file_name_for(rec.t));
-    let mut file = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .mode(0o600)
+    let mut file = access::private(OpenOptions::new().append(true).create(true))
         .open(&path)
         .map_err(io)?;
     // Checked on the open file: an existing file keeps its own mode.
     let mode = file.metadata().map_err(io)?.permissions().mode();
-    if !open_mode_ok(mode) {
+    if mode & 0o077 != 0 {
         return Err(WriteError::Permissions);
     }
     // One O_APPEND write of the whole line, so lines from several writers never
@@ -121,8 +124,15 @@ fn append_to(dir: &Path, rec: &Record) -> Result<(), WriteError> {
     file.write_all(to_line(rec).as_bytes()).map_err(io)
 }
 
+/// No input log outside Unix: nothing is ever written.
+#[cfg(not(unix))]
+fn append_to(_dir: &Path, _rec: &Record) -> Result<(), WriteError> {
+    Err(WriteError::NoDir)
+}
+
 /// Makes sure `dir` can be written: outside every git repository, a directory
-/// closed to group and others, created 0700 when missing.
+/// closed to everyone but the user ([`access::closed`]), created so when
+/// missing ([`access::create_dir`]).
 fn ensure_dir(dir: &Path) -> Result<(), WriteError> {
     if inside_git_repo(dir) {
         return Err(WriteError::InsideGit);
@@ -132,16 +142,12 @@ fn ensure_dir(dir: &Path) -> Result<(), WriteError> {
             if !meta.is_dir() {
                 return Err(WriteError::Io(std::io::ErrorKind::NotADirectory));
             }
-            if !open_mode_ok(meta.permissions().mode()) {
+            if !access::closed(dir, &meta).map_err(io)? {
                 return Err(WriteError::Permissions);
             }
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(dir)
-                .map_err(io)?;
+            access::create_dir(dir).map_err(io)?;
         }
         Err(e) => return Err(io(e)),
     }
@@ -206,9 +212,7 @@ impl LearnStore {
                 None => "(なし)".to_owned(),
             };
             let reason = match e {
-                WriteError::Permissions => {
-                    "置き場かファイルがグループ・他人に開かれた権限になっている（0700・0600 にしてください）".to_owned()
-                }
+                WriteError::Permissions => format!("置き場かファイルが{}", access::OPEN),
                 other => other.reason(),
             };
             let line = format!("fluentim: 学習: {place} に書きません: {reason}");
@@ -219,25 +223,22 @@ impl LearnStore {
     }
 }
 
-/// A name with no directory part, not hidden.
+/// A name with no directory part (neither `/` nor `\` nor a drive's `:`),
+/// not hidden.
 fn plain_name(name: &str) -> bool {
-    !name.is_empty() && !name.starts_with('.') && !name.contains('/') && !name.contains('\0')
+    !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', ':', '\0'])
 }
 
 fn replace_file(dir: &Path, name: &str, text: &str) -> Result<(), WriteError> {
     ensure_dir(dir)?;
     let path = dir.join(name);
     match std::fs::metadata(&path) {
-        Ok(meta) if !open_mode_ok(meta.permissions().mode()) => return Err(WriteError::Permissions),
+        Ok(meta) if !access::closed(&path, &meta).map_err(io)? => return Err(WriteError::Permissions),
         Ok(meta) if !meta.is_file() => return Err(WriteError::Io(std::io::ErrorKind::InvalidInput)),
         _ => {}
     }
     let temporary = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let written = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
+    let written = access::private(OpenOptions::new().write(true).create(true).truncate(true))
         .open(&temporary)
         .and_then(|mut f| {
             f.write_all(text.as_bytes())?;
@@ -251,6 +252,7 @@ fn replace_file(dir: &Path, name: &str, text: &str) -> Result<(), WriteError> {
     Ok(())
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     /// POSIX `tzset` from the C library (the `libc` crate does not declare it
     /// for this target). glibc's `localtime_r` does not re-read `TZ` by itself.
@@ -259,6 +261,7 @@ unsafe extern "C" {
 
 /// `YYYY-MM-DD.jsonl` for the local-time date of `t_ms` (UTC milliseconds),
 /// following `TZ`.
+#[cfg(unix)]
 pub fn file_name_for(t_ms: u64) -> String {
     let secs = (t_ms / 1000) as libc::time_t;
     tzset();
@@ -281,6 +284,7 @@ pub fn file_name_for(t_ms: u64) -> String {
 }
 
 /// UTC date for days since 1970-01-01 (fallback when localtime_r fails).
+#[cfg(unix)]
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
@@ -292,4 +296,230 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     let y = yoe + era * 400 + i64::from(m <= 2);
     (y, m, d)
+}
+
+/// Who may open fluentim's directories and files (Unix modes).
+#[cfg(unix)]
+mod access {
+    use std::fs::{DirBuilder, Metadata, OpenOptions};
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+    use std::path::Path;
+
+    /// The end of the warning when a directory or file is too open.
+    pub const OPEN: &str = "グループ・他人に開かれた権限になっている（0700・0600 にしてください）";
+
+    /// Whether `meta` (of `_path`) is closed to group and others.
+    pub fn closed(_path: &Path, meta: &Metadata) -> std::io::Result<bool> {
+        Ok(meta.permissions().mode() & 0o077 == 0)
+    }
+
+    /// Creates `dir` and its missing parents 0700.
+    pub fn create_dir(dir: &Path) -> std::io::Result<()> {
+        DirBuilder::new().recursive(true).mode(0o700).create(dir)
+    }
+
+    /// A new file is created 0600.
+    pub fn private(o: &mut OpenOptions) -> &mut OpenOptions {
+        o.mode(0o600)
+    }
+}
+
+/// Who may open fluentim's directories and files (Windows DACLs).
+#[cfg(windows)]
+mod access {
+    use std::ffi::{OsStr, c_void};
+    use std::fs::{Metadata, OpenOptions};
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW,
+        SDDL_REVISION_1, SE_FILE_OBJECT,
+    };
+    use windows_sys::Win32::Security::{
+        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation, DACL_SECURITY_INFORMATION,
+        GetAce, GetAclInformation, GetTokenInformation, IsWellKnownSid, PSECURITY_DESCRIPTOR, PSID,
+        SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser, WELL_KNOWN_SID_TYPE, WinAnonymousSid,
+        WinAuthenticatedUserSid, WinBatchSid, WinBuiltinAnyPackageSid, WinBuiltinGuestsSid, WinBuiltinUsersSid,
+        WinInteractiveSid, WinLocalSid, WinNetworkSid, WinWorldSid,
+    };
+    use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
+    use windows_sys::Win32::System::SystemServices::ACCESS_ALLOWED_ACE_TYPE;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    /// The end of the warning when a directory or file is too open.
+    pub const OPEN: &str = "広いグループ（Everyone・Users など）に開かれている（自分と SYSTEM だけにしてください）";
+
+    /// Groups that make a directory or file too open when an allow entry
+    /// names them.
+    const BROAD: [WELL_KNOWN_SID_TYPE; 10] = [
+        WinWorldSid,
+        WinAnonymousSid,
+        WinAuthenticatedUserSid,
+        WinBuiltinUsersSid,
+        WinBuiltinGuestsSid,
+        WinInteractiveSid,
+        WinNetworkSid,
+        WinBatchSid,
+        WinLocalSid,
+        WinBuiltinAnyPackageSid,
+    ];
+
+    fn wide(s: &OsStr) -> Vec<u16> {
+        s.encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    /// Frees a `LocalAlloc` block when dropped.
+    struct Local(*mut c_void);
+
+    impl Drop for Local {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: the block came from a call that allocates with LocalAlloc.
+                unsafe { LocalFree(self.0) };
+            }
+        }
+    }
+
+    /// Whether `path`'s DACL allows no broad group (and exists).
+    pub fn closed(path: &Path, _meta: &Metadata) -> std::io::Result<bool> {
+        let name = wide(path.as_os_str());
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: `name` is NUL-terminated; the out pointers are ours.
+        let err = unsafe {
+            GetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut dacl,
+                std::ptr::null_mut(),
+                &mut sd,
+            )
+        };
+        if err != 0 {
+            return Err(std::io::Error::from_raw_os_error(err as i32));
+        }
+        let _sd = Local(sd);
+        if dacl.is_null() {
+            // No DACL: everyone has full access.
+            return Ok(false);
+        }
+        let mut info = ACL_SIZE_INFORMATION::default();
+        // SAFETY: `dacl` points into `sd`; `info` is the size class's struct.
+        if unsafe {
+            GetAclInformation(
+                dacl,
+                (&mut info as *mut ACL_SIZE_INFORMATION).cast(),
+                size_of::<ACL_SIZE_INFORMATION>() as u32,
+                AclSizeInformation,
+            )
+        } == 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+        for i in 0..info.AceCount {
+            let mut ace: *mut c_void = std::ptr::null_mut();
+            // SAFETY: `i` is below the ACE count of `dacl`.
+            if unsafe { GetAce(dacl, i, &mut ace) } == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // SAFETY: every ACE starts with an ACE_HEADER.
+            let header = unsafe { *(ace as *const ACE_HEADER) };
+            if u32::from(header.AceType) != ACCESS_ALLOWED_ACE_TYPE {
+                continue;
+            }
+            // SAFETY: an ACCESS_ALLOWED_ACE's SID starts at `SidStart`.
+            let sid: PSID = unsafe { std::ptr::addr_of_mut!((*(ace as *mut ACCESS_ALLOWED_ACE)).SidStart) }.cast();
+            // SAFETY: `sid` is a valid SID inside the ACE.
+            if BROAD.iter().any(|&t| unsafe { IsWellKnownSid(sid, t) } != 0) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The string form (`S-1-5-…`) of the process user's SID.
+    fn user_sid() -> std::io::Result<String> {
+        let mut token: HANDLE = std::ptr::null_mut();
+        // SAFETY: the pseudo handle of this process and an out pointer we own.
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let result = (|| {
+            let mut len = 0u32;
+            // SAFETY: a size query (null buffer, zero length).
+            unsafe { GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut len) };
+            if len == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // u64 elements keep the TOKEN_USER aligned.
+            let mut buf = vec![0u64; (len as usize).div_ceil(8)];
+            // SAFETY: `buf` holds at least `len` bytes.
+            if unsafe { GetTokenInformation(token, TokenUser, buf.as_mut_ptr().cast(), len, &mut len) } == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // SAFETY: the buffer now holds a TOKEN_USER.
+            let sid = unsafe { (*(buf.as_ptr() as *const TOKEN_USER)).User.Sid };
+            let mut s: *mut u16 = std::ptr::null_mut();
+            // SAFETY: `sid` points into `buf`; `s` receives a LocalAlloc string.
+            if unsafe { ConvertSidToStringSidW(sid, &mut s) } == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            let _s = Local(s.cast());
+            let mut n = 0;
+            // SAFETY: `s` is NUL-terminated.
+            while unsafe { *s.add(n) } != 0 {
+                n += 1;
+            }
+            // SAFETY: `n` elements before the NUL.
+            Ok(String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(s, n) }))
+        })();
+        // SAFETY: the token handle opened above.
+        unsafe { CloseHandle(token) };
+        result
+    }
+
+    /// Creates the missing parents of `dir` (they inherit their parent's DACL)
+    /// and `dir` itself with a protected DACL that allows only SYSTEM and the
+    /// user, inherited by everything created in it.
+    pub fn create_dir(dir: &Path) -> std::io::Result<()> {
+        if let Some(parent) = dir.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let sddl = wide(OsStr::new(&format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{})", user_sid()?)));
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: `sddl` is NUL-terminated; `sd` receives a LocalAlloc block.
+        if unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut sd,
+                std::ptr::null_mut(),
+            )
+        } == 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+        let _sd = Local(sd);
+        let sa = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: sd,
+            bInheritHandle: 0,
+        };
+        let name = wide(dir.as_os_str());
+        // SAFETY: `name` is NUL-terminated and `sa` outlives the call.
+        if unsafe { CreateDirectoryW(name.as_ptr(), &sa) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    /// A new file inherits its directory's DACL.
+    pub fn private(o: &mut OpenOptions) -> &mut OpenOptions {
+        o
+    }
 }

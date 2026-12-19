@@ -30,11 +30,11 @@
         let
           rev = self.rev or self.dirtyRev or "unknown";
           mitsume = mitsumeFor pkgs;
+          windowsToolchainFor =
+            extraCompileFlags:
+            import ./nix/windows-toolchain.nix { inherit nixpkgs pkgs extraCompileFlags; };
           parity = import ./nix/parity-probe.nix {
-            inherit pkgs mitsume;
-            windowsToolchainFor =
-              extraCompileFlags:
-              import ./nix/windows-toolchain.nix { inherit nixpkgs pkgs extraCompileFlags; };
+            inherit pkgs mitsume windowsToolchainFor;
           };
         in
         rec {
@@ -62,6 +62,14 @@
           #      bash scripts/check-windows-output.sh result
           parity-probe = parity.linux;
           parity-probe-windows = parity.windows;
+          # The frontend-neutral crates for Windows x86_64 (same toolchain)
+          # and the test executables of fluentim-core, -log and -paths.
+          # Run: nix build .#core-windows
+          #      bash scripts/vm/core-tests.sh result
+          core-windows = import ./nix/core-windows.nix {
+            inherit pkgs mitsume;
+            windowsToolchain = windowsToolchainFor [ ];
+          };
         }
       );
 

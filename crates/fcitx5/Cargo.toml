@@ -9,8 +9,8 @@ description = "C ABI over the fluentim implicit-commit input machine for the fci
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-# Read-only per-user paths (config.txt, the data directory).
-fluentim-paths = { path = "../paths" }
+# The frontend-neutral core (settings, worker, learning, log gate, per-context flow).
+fluentim-core = { path = "../core" }
 fluentim-rule = { path = "../rule" }
 fluentim-input = { path = "../input" }
 fluentim-log = { path = "../log" }

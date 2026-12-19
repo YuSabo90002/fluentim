@@ -58,6 +58,15 @@ fluentim を Windows（TSF）でも動かすための計画と、ここまでに
 
 fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fluentim-core`）に移す。Linux の動きは変えない。
 
+1 つの PR にまとめた（ブランチ `windows-m002-core`）。
+
+- `crates/core`（fluentim-core）に、判定の worker・config.txt・学習の tracker・記録と学習の門・文脈ごとの流れ（`Session`）を移した。門は中立の `FieldInfo`（アプリ名・秘匿の欄か・XIM か）を `Field` の trait を通して受け、アプリ名は `/` と `\` で区切り、末尾の `.exe` を外して比べる。
+- fluentim-paths: Windows では既知フォルダー（設定は RoamingAppData、データは LocalAppData）と、モジュール（DLL・EXE）の場所（`module_dir`）。環境変数は読まない。
+- fluentim-log: Windows では入力ログを書かない（`log_dir` は `None`）。学習は `%LOCALAPPDATA%\fluentim\learn` に置き、フォルダーは保護した DACL（自分と SYSTEM だけ）で作り、広いグループ（Everyone・Users・Authenticated Users・Guests など）に許すフォルダーとファイルには書かない。
+- 束の探し方: Unix では `XDG_DATA_DIRS` を `split_paths` で区切り、Windows ではモジュールの隣の `mitsume-v1-nano` を見る。
+- `nix build .#core-windows` で中立の crate（rule・input・mitsume・core・log・paths）を M001 のツールチェーンで Windows 向けにビルドし、`scripts/vm/core-tests.sh` でそのテストを VM で走らせる（11 の実行ファイル、21 件が通った）。
+- `scripts/check-privacy.sh` は `crates/core/src` も調べ、依存の木と依存のソースを Windows の対象（x86_64-pc-windows-msvc）でも調べる。
+
 - 移すもの: 判定の worker、config.txt の読み取りと `Settings`、学習の tracker、記録・学習の門（fcitx の `CAP_*` ではなく中立の欄の情報を受ける）、`\` と `.exe` を扱えるアプリ名の取り出し、文脈ごとの流れ。
 - fluentim-fcitx5 は keysym の変換、C ABI、`CAP_*` から中立の情報への対応だけにし、移したモジュールを再公開して、fcitx5 のテストと fluentim-eval を書き換えずに通す。
 - fluentim-paths・fluentim-log に Windows の分岐を足す: 既知フォルダー（学習は LocalAppData、設定は RoamingAppData）、DLL の場所からの束の探し方、`split_paths`、保護した DACL でのフォルダー作成と、広いグループに許すフォルダーへの書き込み拒否。入力ログの書き手は unix だけにする。

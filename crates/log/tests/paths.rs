@@ -6,6 +6,10 @@
 //! `HOME` and `XDG_STATE_HOME` point at temporary directories; the resolved
 //! paths are only compared, never created.
 
+// The Unix rules (XDG directories, 0700/0600 modes); the Windows rules are in
+// their own test files.
+#![cfg(unix)]
+
 use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
