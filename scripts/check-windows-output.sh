@@ -53,6 +53,7 @@ SYSTEM_DLLS=(
   ws2_32.dll userenv.dll dbghelp.dll version.dll
   msctf.dll uxtheme.dll comctl32.dll
   rpcrt4.dll setupapi.dll powrprof.dll
+  uiautomationcore.dll
 )
 
 is_system_dll() {

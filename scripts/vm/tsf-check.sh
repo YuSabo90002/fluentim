@@ -19,11 +19,15 @@
 # 結果: 読み戻しが空でなく ASCII の英字を含まなければ tsf-check: ok と記録の項目を出し、0。
 #       それ以外は tsf-check: FAIL <理由>、1。
 #
-# scripts/vm/msi-check.sh はこのファイルを source して tsf_type を使う。
+# scripts/vm/msi-check.sh と scripts/vm/edit-check.sh はこのファイルを source して使う。
 #
 # 環境変数:
 #   FLUENTIM_VM_SSH       ssh の宛先（既定 fluentim-vm）
-#   FLUENTIM_TSF_KEYS     打つキー（既定 "kyouhaiitenkidesu\n"。\n は Enter、\b は Backspace）
+#   FLUENTIM_TSF_KEYS     打つキー（既定 "kyouhaiitenkidesu\n"。\n は Enter、\b は Backspace、
+#                         \J・\K は Ctrl+J・Ctrl+K、\L・\R・\U・\D は矢印、\E は Escape、
+#                         \Z は半角/全角、\Q は漢字、\M は無変換、\H は変換、\w は 2 秒待つ、
+#                         \C は候補の窓の最後の行をクリック、\S は画面を screen-N.png に保存。
+#                         \J・\K・矢印・\E・\H・\C の後は候補の窓を cand_N に記録する）
 #   FLUENTIM_TSF_WAIT_MS  入力方式を切り替えてから打ち始めるまでの待ち（既定 8000）
 #   FLUENTIM_TSF_TARGETS  打つ先（既定 "notepad edge"。edge は新しいプロファイルの Edge で
 #                         data: のページの textarea に打ち、終わるとそのプロファイルのプロセスだけを
@@ -50,16 +54,17 @@ fail() {
   exit 1
 }
 
-# tsf_type <ローカルの作業 dir> <読み込まれるはずの DLL の名前> <notepad|edge>
-#   その場限りの対話型タスクで typing-spike-helper.ps1 -Mode ime を走らせ、記録を出し、
-#   読み戻しが空でなく ASCII の英字を含まないことを確かめる（だめなら fail）。
+# tsf_run <ローカルの作業 dir> <読み込まれるはずの DLL の名前> <notepad|edge> [打つキー]
+#   その場限りの対話型タスクで typing-spike-helper.ps1 -Mode ime を走らせて記録を出し、
+#   打ち終わったことと DLL が読み込まれたことを確かめる（だめなら fail）。記録は
+#   <作業 dir>/result.txt に残る。キーを省くと KEYS。
 #   呼び出し側は spike_task_delete と spike_remote_cleanup を EXIT の trap に置くこと。
-tsf_type() {
-  local tmp="$1" name="$2" target="$3"
+tsf_run() {
+  local tmp="$1" name="$2" target="$3" keys="${4:-$KEYS}"
   echo "$TAG: typing into $target"
   spike_ssh "if exist $RDIR\\notepad.pid del /q $RDIR\\notepad.pid $RDIR\\notepad.file" >/dev/null
   spike_ssh "if not exist $RDIR mkdir $RDIR" >/dev/null
-  printf '%s' "$KEYS" >"$tmp/ime-keys.txt"
+  printf '%s' "$keys" >"$tmp/ime-keys.txt"
   scp "${SCP_OPTS[@]}" "$tmp/ime-keys.txt" "$SPIKE_DEST:${RDIR//\\//}/ime-keys.txt" </dev/null || fail "scp of the keys failed"
   local result="$tmp/result.txt"
   spike_task_run "$RDIR" "$result" -Mode ime -Target "$target" -WaitMs "$WAIT_MS" || fail "$SPIKE_ERR"
@@ -67,14 +72,27 @@ tsf_type() {
   while IFS= read -r line; do
     [ -n "$line" ] && printf '%s: %s\n' "$TAG" "$line"
   done <"$result"
-  local status readback loaded text
+  local status loaded
   status="$(spike_field status "$result")"
-  readback="$(spike_field readback "$result")"
   loaded="$(spike_field dll_loaded "$result")"
   [ "$status" = "typed" ] || fail "status $status"
   [ "$loaded" = "$name" ] || fail "$target did not load $name (dll_loaded: $loaded)"
+}
+
+# 記録の読み戻しの値から、改行の書き方（\r・\n・\t）を外した文字列。
+tsf_text() {
+  printf '%s' "$1" | sed 's/\\[rnt]//g'
+}
+
+# tsf_type <ローカルの作業 dir> <読み込まれるはずの DLL の名前> <notepad|edge>
+#   tsf_run で KEYS を打ち、読み戻しが空でなく ASCII の英字を含まないことを確かめる。
+tsf_type() {
+  local tmp="$1" name="$2" target="$3"
+  tsf_run "$tmp" "$name" "$target"
+  local readback text
+  readback="$(spike_field readback "$tmp/result.txt")"
   # 読み戻しの改行は \r・\n と書かれている。
-  text="$(printf '%s' "$readback" | sed 's/\\[rnt]//g')"
+  text="$(tsf_text "$readback")"
   [ -n "$text" ] || fail "empty readback"
   if printf '%s' "$text" | grep -q '[A-Za-z]'; then
     fail "readback \"$readback\" still has ASCII letters"
@@ -123,12 +141,25 @@ tsf_main() {
   # 1. preflight
   tsf_preflight
 
+  tsf_install "$@"
+
+  # 5. 打つ
+  local target
+  for target in $TARGETS; do
+    tsf_type "$tmp" "$TSF_NAME" "$target"
+  done
+  echo "tsf-check: ok"
+}
+
+# tsf_install [.#tsf-windows の出力]
+#   2〜4（ビルド、置く、登録）。登録した DLL の名前を TSF_NAME に入れる。
+tsf_install() {
   # 2. ビルド
   local OUTPUT
   if [ "$#" -eq 1 ]; then
     OUTPUT="$1"
   else
-    echo "tsf-check: building .#tsf-windows"
+    echo "$TAG: building .#tsf-windows"
     OUTPUT="$(nix build --no-link --print-out-paths .#tsf-windows)" || fail "nix build failed"
   fi
   local src_dll name dll out
@@ -138,16 +169,20 @@ tsf_main() {
   hash="$(sha256sum "$src_dll" | cut -c1-12)"
   name="fluentim-tsf-$hash.dll"
   dll="$INSTALL\\$hash\\$name"
-  echo "tsf-check: dll $name"
+  echo "$TAG: dll $name"
 
   # 3. 置く
   local dir="$INSTALL\\$hash"
   # cmd の if は後ろの & の先まで含むので、それぞれを括弧で閉じる。
   spike_ssh "(if not exist $STAGE\\mitsume-v1-nano mkdir $STAGE\\mitsume-v1-nano) & (if not exist \"$dir\\mitsume-v1-nano\" mkdir \"$dir\\mitsume-v1-nano\")" >/dev/null ||
     fail "remote mkdir failed"
-  scp "${SCP_OPTS[@]}" "$src_dll" "$SPIKE_DEST:$STAGE_SCP/$name" </dev/null || fail "scp of the DLL failed"
-  out="$(spike_ssh "move /y $STAGE\\$name \"$dir\\$name\" >nul && echo moved")"
-  printf '%s\n' "$out" | grep -qx moved || fail "move into $dir failed: $out"
+  # 同じハッシュの DLL がもう置いてあれば（読み込まれていて上書きできないことがある）そのまま使う。
+  out="$(spike_ssh "if exist \"$dir\\$name\" (echo present) else (echo absent)" | tr -d '\r ')"
+  if [ "$out" != present ]; then
+    scp "${SCP_OPTS[@]}" "$src_dll" "$SPIKE_DEST:$STAGE_SCP/$name" </dev/null || fail "scp of the DLL failed"
+    out="$(spike_ssh "move /y $STAGE\\$name \"$dir\\$name\" >nul && echo moved")"
+    printf '%s\n' "$out" | grep -qx moved || fail "move into $dir failed: $out"
+  fi
   local f b want have
   for f in "$OUTPUT"/bin/mitsume-v1-nano/*; do
     b="$(basename "$f")"
@@ -157,6 +192,8 @@ tsf_main() {
       echo "$TAG: copying mitsume-v1-nano/$b ($want bytes)"
       scp "${SCP_OPTS[@]}" "$f" "$SPIKE_DEST:$STAGE_SCP/mitsume-v1-nano/$b" </dev/null || fail "scp of $b failed"
     fi
+    have="$(spike_ssh "for %I in (\"$dir\\mitsume-v1-nano\\$b\") do @echo %~zI" | tr -dc '0-9')"
+    [ "$have" = "$want" ] && continue
     out="$(spike_ssh "copy /y $STAGE\\mitsume-v1-nano\\$b \"$dir\\mitsume-v1-nano\\$b\" >nul && echo copied")"
     printf '%s\n' "$out" | grep -qx copied || fail "copy of $b failed: $out"
   done
@@ -169,14 +206,8 @@ tsf_main() {
   # 古いフォルダーは消せるだけ消す（使用中のファイルは残り、使われなくなってから消える）。
   spike_ssh "for /d %d in (\"$INSTALL\\*\") do @if /i not \"%~nxd\"==\"$hash\" rmdir /s /q \"%d\" 2>nul" >/dev/null
   spike_ssh "del /q \"$INSTALL\\fluentim-tsf-*.dll\" 2>nul" >/dev/null
-  echo "tsf-check: registered"
-
-  # 5. 打つ
-  local target
-  for target in $TARGETS; do
-    tsf_type "$tmp" "$name" "$target"
-  done
-  echo "tsf-check: ok"
+  echo "$TAG: registered"
+  TSF_NAME="$name"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
