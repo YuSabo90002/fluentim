@@ -20,12 +20,13 @@
 #          own -Target (Notepad, or Edge with a fresh profile on a data: page with one
 #          textarea, or with edgepw one password input, whose value reads back empty),
 #          make the fluentim profile the session's input method
-#          (ITfInputProcessorProfileMgr::ActivateProfile, TF_IPPMF_FORSESSION), wait
+#          (ITfInputProcessorProfileMgr::ActivateProfile, TF_IPPMF_FORSESSION) after the target
+#          is open, or with -Via start before it starts (the target starts with fluentim), wait
 #          -WaitMs for the engine, type the keys of ime-keys.txt next to this script
 #          (a-z, space, '-', ',', '.', "\n" for Enter, "\b" for Backspace, "\J" Ctrl+J, "\K" Ctrl+K,
 #          "\L" "\R" "\U" "\D" the arrows, "\E" Escape, "\w" a 2-second pause, "\C" a click on the last
 #          row of the candidate window, "\S" a screenshot screen-N.png next to this script, "\Z"
-#          Hankaku/Zenkaku, "\Q" Kanji, "\M" Muhenkan, "\H" Henkan) with
+#          Hankaku/Zenkaku, "\A" Alt+` of a US keyboard (scan codes only), "\Q" Kanji, "\M" Muhenkan, "\H" Henkan) with
 #          SendInput, read the
 #          text back through UI Automation before each Enter and at the end, record the candidate
 #          window (AutomationId IME_Candidate_Window) after each Ctrl+J, Ctrl+K, arrow, Escape
@@ -48,7 +49,9 @@ param(
   [ValidateSet('notepad', 'edge', 'edgepw')]
   [string]$Target = 'notepad',
   [int]$NotepadPid = 0,
-  [string]$TempFile = ''
+  [string]$TempFile = '',
+  [ValidateSet('api', 'start')]
+  [string]$Via = 'api'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -88,6 +91,7 @@ public static class SpikeNative {
 
   public const uint INPUT_KEYBOARD = 1;
   public const uint KEYEVENTF_KEYUP = 0x0002;
+  public const uint KEYEVENTF_SCANCODE = 0x0008;
 
   [DllImport("user32.dll", SetLastError = true)]
   public static extern uint SendInput(uint n, INPUT[] inputs, int size);
@@ -242,6 +246,17 @@ public static class SpikeNative {
     inputs[0].type = INPUT_KEYBOARD; inputs[0].u.ki.wVk = vk; inputs[0].u.ki.wScan = scan; inputs[0].u.ki.dwFlags = 0;
     inputs[1].type = INPUT_KEYBOARD; inputs[1].u.ki.wVk = vk; inputs[1].u.ki.wScan = scan; inputs[1].u.ki.dwFlags = KEYEVENTF_KEYUP;
     return SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT)));
+  }
+
+  // Alt+<key> by scan codes only, as a keyboard sends them (the layout picks the keys).
+  public static uint AltScan(ushort scan) {
+    var inputs = new INPUT[4];
+    for (int i = 0; i < 4; i++) inputs[i].type = INPUT_KEYBOARD;
+    inputs[0].u.ki.wScan = 0x38; inputs[0].u.ki.dwFlags = KEYEVENTF_SCANCODE;
+    inputs[1].u.ki.wScan = scan; inputs[1].u.ki.dwFlags = KEYEVENTF_SCANCODE;
+    inputs[2].u.ki.wScan = scan; inputs[2].u.ki.dwFlags = KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP;
+    inputs[3].u.ki.wScan = 0x38; inputs[3].u.ki.dwFlags = KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP;
+    return SendInput(4, inputs, Marshal.SizeOf(typeof(INPUT)));
   }
 
   // Ctrl+<vk>: Ctrl down, key down, key up, Ctrl up (US virtual-key and scan codes).
@@ -779,7 +794,7 @@ foreach ($c in $scans.Keys) { $ImeKeyMap[$c] = @([int][char]$c.ToUpper(), $scans
 $ImeEscapes = [ordered]@{ J = [char]0xE001; K = [char]0xE002; L = [char]0xE003; R = [char]0xE004
                           U = [char]0xE005; D = [char]0xE006; E = [char]0xE007; w = [char]0xE008
                           C = [char]0xE009; S = [char]0xE00A; Z = [char]0xE00B; Q = [char]0xE00C
-                          M = [char]0xE00D; H = [char]0xE00E }
+                          M = [char]0xE00D; H = [char]0xE00E; A = [char]0xE00F }
 $ImeWait = $ImeEscapes['w']
 $ImeKeyMap[[string]$ImeEscapes['J']] = @(0x4A, 0x24, 'ctrl')
 $ImeKeyMap[[string]$ImeEscapes['K']] = @(0x4B, 0x25, 'ctrl')
@@ -792,6 +807,7 @@ $ImeKeyMap[[string]$ImeEscapes['Z']] = @(0xF3, 0x29)  # Hankaku/Zenkaku (VK_OEM_
 $ImeKeyMap[[string]$ImeEscapes['Q']] = @(0x19, 0x29)  # Kanji (VK_KANJI)
 $ImeKeyMap[[string]$ImeEscapes['M']] = @(0x1D, 0x7B)  # Muhenkan (VK_NONCONVERT)
 $ImeKeyMap[[string]$ImeEscapes['H']] = @(0x1C, 0x79)  # Henkan (VK_CONVERT)
+$ImeKeyMap[[string]$ImeEscapes['A']] = @(0, 0x29, 'alt')  # Alt+` (US keyboard; scan code 0x29)
 $ImeKeyMap[[string]$ImeWait] = @(0, 0)
 $ImeShot = $ImeEscapes['S']
 $ImeKeyMap[[string]$ImeShot] = @(0, 0)
@@ -948,6 +964,11 @@ function Invoke-Ime {
   $previous = [ImeNative]::Active()
   Add-Field 'profile_before' ([ImeNative]::Describe($previous))
   $edgeProfile = ''
+  if ($Via -eq 'start') {
+    # fluentim is the session's input method before the target starts.
+    Add-Field 'activate_hr' ('0x{0:X8}' -f [ImeNative]::ActivateFluentim())
+    Start-Sleep -Milliseconds 1500
+  }
   if ($Target -eq 'notepad') {
     $w = Open-OwnNotepad
   } else {
@@ -967,8 +988,9 @@ function Invoke-Ime {
     Add-Field 'foreground_method' $(if ($method) { $method } else { 'none worked' })
     if ($el -and $method) { try { $el.SetFocus() } catch { } }
     Start-Sleep -Milliseconds 300
-    $hr = [ImeNative]::ActivateFluentim()
-    Add-Field 'activate_hr' ('0x{0:X8}' -f $hr)
+    if ($Via -eq 'api') {
+      Add-Field 'activate_hr' ('0x{0:X8}' -f [ImeNative]::ActivateFluentim())
+    }
     Start-Sleep -Milliseconds 500
     Add-Field 'profile_active' ([ImeNative]::Describe([ImeNative]::Active()))
     $tmp = [uint32]0
@@ -1003,6 +1025,8 @@ function Invoke-Ime {
       if ($ch -eq $ImeClick) {
         Add-Field 'click' (Click-LastCandidate $w.Hwnd)
         Add-Field 'foreground_after_click' $(if ([SpikeNative]::GetForegroundWindow() -eq $w.Hwnd) { 'target' } else { 'other' })
+      } elseif ($k.Count -gt 2 -and $k[2] -eq 'alt') {
+        [void][SpikeNative]::AltScan([uint16]$k[1])
       } elseif ($k.Count -gt 2) {
         [void][SpikeNative]::CtrlKey([uint16]$k[0], [uint16]$k[1])
       } else {

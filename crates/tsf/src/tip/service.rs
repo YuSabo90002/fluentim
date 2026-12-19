@@ -11,8 +11,10 @@
 //!   session on the context of the composition.
 //! - Open and closed: the session's direct-input switch and the thread's
 //!   keyboard open/close compartment follow each other (the toggle keys of the
-//!   table set the compartment; the Kanji key, which Windows keeps for itself,
-//!   changes it). Activation opens both.
+//!   table set the compartment, also with Alt: a Japanese layout makes
+//!   Alt+Hankaku/Zenkaku the Kanji key with Alt). Activation opens both; a close before any document of the
+//!   thread has the focus (Windows closes an app that starts with fluentim as
+//!   its input method) is undone.
 //! - Focus moving to another document, deactivation and a composition the
 //!   application ends all commit the preedit.
 //! - The sensitive-field gate ([`crate::field`]): the first key in a context
@@ -85,6 +87,12 @@ struct State {
     program: String,
     /// The field takes no input method ([`crate::field::Facts::no_input`]).
     no_input: bool,
+    /// A document of this thread has had the focus since the activation.
+    /// Before that, the keyboard is closed only by Windows itself (an app
+    /// that starts with fluentim as its input method is closed right after
+    /// the activation), never by a person: such a close is undone, so that
+    /// fluentim starts open in every app.
+    focused: bool,
 }
 
 #[implement(
@@ -119,6 +127,7 @@ impl TextService {
                 field_context: None,
                 program: String::new(),
                 no_input: false,
+                focused: false,
             })),
             popup: Sta::new(RefCell::new(candidate::Popup::new())),
         }
@@ -283,6 +292,10 @@ impl TextService_Impl {
             let inner = &v.Anonymous.Anonymous;
             if inner.vt == VT_I4 { inner.Anonymous.lVal != 0 } else { false }
         };
+        if !open && !self.st.borrow().focused && self.st.borrow().session.is_open() {
+            self.publish_open();
+            return Ok(());
+        }
         let ctx = {
             let mut st = self.st.borrow_mut();
             if st.session.is_open() == open {
@@ -501,7 +514,8 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
             }
             fluentim_core::sync_learning();
             // SAFETY: the thread manager of this thread.
-            if unsafe { tm.GetFocus() }.is_ok() {
+            let focused = unsafe { tm.GetFocus() }.is_ok();
+            if focused {
                 start_engine();
             }
             let key_sink: ITfKeyEventSink = self.to_interface();
@@ -539,6 +553,7 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
             st.thread_flags = dwflags;
             st.field_context = None;
             st.program = field::program();
+            st.focused = focused;
             Ok(())
         })
     }
@@ -611,6 +626,7 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
         guarded(|| {
             if !pdimfocus.is_null() {
                 start_engine();
+                self.st.borrow_mut().focused = true;
             }
             let r = self.commit_preedit(Cause::Focus);
             self.st.borrow_mut().field_context = None;

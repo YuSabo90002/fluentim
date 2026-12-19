@@ -87,6 +87,12 @@ let
         <Media Id="1" Cabinet="fluentim.cab" EmbedCab="yes"/>
         <MajorUpgrade AllowSameVersionUpgrades="yes"
                       DowngradeErrorMessage="A newer version of fluentim is already installed."/>
+        <!-- Every file is copied, also over the same file of the version being
+             replaced: costing runs before the older version is removed
+             (RemoveExistingProducts below), and a file it skipped as already
+             there would be missing afterwards (fluentim-setup.exe: error
+             2753, 1603). The files are fluentim's own. -->
+        <Property Id="REINSTALLMODE" Value="amus"/>
 
         <Directory Id="TARGETDIR" Name="SourceDir">
           <Directory Id="ProgramFiles64Folder">

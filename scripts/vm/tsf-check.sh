@@ -25,7 +25,8 @@
 #   FLUENTIM_VM_SSH       ssh の宛先（既定 fluentim-vm）
 #   FLUENTIM_TSF_KEYS     打つキー（既定 "kyouhaiitenkidesu\n"。\n は Enter、\b は Backspace、
 #                         \J・\K は Ctrl+J・Ctrl+K、\L・\R・\U・\D は矢印、\E は Escape、
-#                         \Z は半角/全角、\Q は漢字、\M は無変換、\H は変換、\w は 2 秒待つ、
+#                         \Z は半角/全角、\A は US キーボードの Alt+`（スキャンコードで送る）、
+#                         \Q は漢字、\M は無変換、\H は変換、\w は 2 秒待つ、
 #                         \C は候補の窓の最後の行をクリック、\S は画面を screen-N.png に保存。
 #                         \J・\K・矢印・\E・\H・\C の後は候補の窓を cand_N に記録する）
 #   FLUENTIM_TSF_WAIT_MS  入力方式を切り替えてから打ち始めるまでの待ち（既定 8000）
@@ -55,20 +56,21 @@ fail() {
   exit 1
 }
 
-# tsf_run <ローカルの作業 dir> <読み込まれるはずの DLL の名前> <notepad|edge> [打つキー]
+# tsf_run <ローカルの作業 dir> <読み込まれるはずの DLL の名前> <notepad|edge> [打つキー] [api|start]
 #   その場限りの対話型タスクで typing-spike-helper.ps1 -Mode ime を走らせて記録を出し、
 #   打ち終わったことと DLL が読み込まれたことを確かめる（だめなら fail）。記録は
-#   <作業 dir>/result.txt に残る。キーを省くと KEYS。
+#   <作業 dir>/result.txt に残る。キーを省くと KEYS。start は、打つ先を起動する前に fluentim を
+#   セッションの入力方式にする（打つ先は fluentim で起動する）。省くと api（起動してから切り替える）。
 #   呼び出し側は spike_task_delete と spike_remote_cleanup を EXIT の trap に置くこと。
 tsf_run() {
-  local tmp="$1" name="$2" target="$3" keys="${4:-$KEYS}"
+  local tmp="$1" name="$2" target="$3" keys="${4:-$KEYS}" via="${5:-api}"
   echo "$TAG: typing into $target"
   spike_ssh "if exist $RDIR\\notepad.pid del /q $RDIR\\notepad.pid $RDIR\\notepad.file" >/dev/null
   spike_ssh "if not exist $RDIR mkdir $RDIR" >/dev/null
   printf '%s' "$keys" >"$tmp/ime-keys.txt"
   scp "${SCP_OPTS[@]}" "$tmp/ime-keys.txt" "$SPIKE_DEST:${RDIR//\\//}/ime-keys.txt" </dev/null || fail "scp of the keys failed"
   local result="$tmp/result.txt"
-  spike_task_run "$RDIR" "$result" -Mode ime -Target "$target" -WaitMs "$WAIT_MS" || fail "$SPIKE_ERR"
+  spike_task_run "$RDIR" "$result" -Mode ime -Target "$target" -WaitMs "$WAIT_MS" -Via "$via" || fail "$SPIKE_ERR"
 
   while IFS= read -r line; do
     [ -n "$line" ] && printf '%s: %s\n' "$TAG" "$line"
@@ -83,6 +85,17 @@ tsf_run() {
 # 記録の読み戻しの値から、改行の書き方（\r・\n・\t）を外した文字列。
 tsf_text() {
   printf '%s' "$1" | sed 's/\\[rnt]//g'
+}
+
+# tsf_start <ローカルの作業 dir> <読み込まれるはずの DLL の名前>
+#   fluentim で起動したメモ帳がオンで始まること、US キーボードの Alt+` でオフとオンが切り替わり、
+#   オフにするとき打ちかけを確定することを確かめる（「今日」、改行、オフで kyou、オンで「今日」）。
+tsf_start() {
+  local tmp="$1" name="$2"
+  tsf_run "$tmp" "$name" notepad 'kyou\w\A\w\nkyou\w\A\wkyou\n' start
+  local text
+  text="$(tsf_text "$(spike_field readback "$tmp/result.txt")")"
+  [ "$text" = "今日kyou今日" ] || fail "started with fluentim: readback \"$text\" is not 今日kyou今日"
 }
 
 # tsf_type <ローカルの作業 dir> <読み込まれるはずの DLL の名前> <notepad|edge>
@@ -149,6 +162,7 @@ tsf_main() {
   for target in $TARGETS; do
     tsf_type "$tmp" "$TSF_NAME" "$target"
   done
+  tsf_start "$tmp" "$TSF_NAME"
   echo "tsf-check: ok"
 }
 
