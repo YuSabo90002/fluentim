@@ -1,6 +1,6 @@
 # Windows 版の計画（開発者向け）
 
-fluentim を Windows（TSF）でも動かすための計画と、ここまでに分かったことをまとめた文書です。利用者向けの案内ではありません。**fluentim の Windows 版は作っている途中です。** M003 で、Nix で作ったインストーラーから入れて、メモ帳と Edge でローマ字を打つと暗黙確定するところまで、M004 で候補の窓・編集モード・config.txt、M005 で学習と秘匿欄の門までできました。試すときの手順は [windows-install.md](windows-install.md) と [windows-usage.md](windows-usage.md) にあります。
+fluentim を Windows（TSF）でも動かすための計画と、ここまでに分かったことをまとめた文書です。利用者向けの案内ではありません。計画した段階（M001〜M005）は、2026-12-19 にすべて main に入りました。M003 で、Nix で作ったインストーラーから入れて、メモ帳と Edge でローマ字を打つと暗黙確定するところまで、M004 で候補の窓・編集モード・config.txt、M005 で学習と秘匿欄の門までできました。試すときの手順は [windows-install.md](windows-install.md) と [windows-usage.md](windows-usage.md) にあります。
 
 この計画は 2026-12-18 に GSD Path のプログラムとして始め、最初の段階（M001）を 2026-12-19 に main へ入れました。そのあとは GSD Path のパイプラインを使わず、普通のブランチと PR で進めます。M001 の計画・調査・レビューの全文は、タグ `milestone/001-windows-build-skeleton`（マージ 8bcab19）の `.project/` に残っています。
 
@@ -149,7 +149,7 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 - `%APPDATA%\fluentim\config.txt` を共通 core で読む。
 - SSH からの自動の確認と、Windows の使い方・設定の文書。
 
-### M005 — 学習と秘匿欄の門
+### 済み: M005 — 学習と秘匿欄の門（PR #11、main の fb4bc07）
 
 1 つの PR にまとめる（ブランチ `windows-m005-learning`）。できたもの:
 
