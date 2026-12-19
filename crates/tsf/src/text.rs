@@ -1,8 +1,11 @@
 //! What a text service writes into the document after each change: the text
 //! to commit and the preedit, with the preedit's caret and spans in UTF-16
-//! code units (TSF's unit) instead of the machine's UTF-8 byte offsets.
+//! code units (TSF's unit) instead of the machine's UTF-8 byte offsets, and
+//! the candidate window of candidate mode.
 
-use fluentim_input::{Preedit, SpanKind};
+use fluentim_input::{Candidates, Preedit, SpanKind};
+
+use crate::candidates::CandidateView;
 
 /// The look of a preedit span: every span is underlined; the target of
 /// candidate mode is also highlighted.
@@ -22,11 +25,13 @@ pub struct Render {
     pub caret: u32,
     /// Spans of the preedit (UTF-16 units, end exclusive).
     pub spans: Vec<(u32, u32, Look)>,
+    /// The candidate window (`None`: hidden).
+    pub candidates: Option<CandidateView>,
 }
 
 impl Render {
-    /// From the machine's commit text and preedit.
-    pub fn new(commit: &str, preedit: &Preedit) -> Render {
+    /// From the machine's commit text, preedit and candidate list.
+    pub fn new(commit: &str, preedit: &Preedit, candidates: Option<&Candidates>) -> Render {
         let to16 = |byte: usize| utf16_offset(&preedit.text, byte);
         Render {
             commit: commit.encode_utf16().collect(),
@@ -41,7 +46,17 @@ impl Render {
                     (to16(a), to16(b), look)
                 })
                 .collect(),
+            candidates: candidates.and_then(CandidateView::new),
         }
+    }
+
+    /// The span the candidate window goes under: the target of candidate
+    /// mode, or the caret when there is none.
+    pub fn anchor(&self) -> (u32, u32) {
+        self.spans
+            .iter()
+            .find(|s| s.2 == Look::Focused)
+            .map_or((self.caret, self.caret), |&(a, b, _)| (a, b))
     }
 
     /// Whether nothing changes in the document.

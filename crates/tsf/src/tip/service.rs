@@ -9,8 +9,15 @@
 //! - Judgments: the worker wakes a message-only window of this thread, which
 //!   applies the result and writes the change through an asynchronous edit
 //!   session on the context of the composition.
+//! - Open and closed: the session's direct-input switch and the thread's
+//!   keyboard open/close compartment follow each other (the toggle keys of the
+//!   table set the compartment; the Kanji key, which Windows keeps for itself,
+//!   changes it). Activation opens both.
 //! - Focus moving to another document, deactivation and a composition the
 //!   application ends all commit the preedit.
+//! - Candidate mode: after writing a change the edit session places the
+//!   candidate window ([`candidate::Popup`]) under the target's text extent,
+//!   or hides it; a click on a candidate selects it as cycling does.
 //! - The engine is opened on a background thread when a document of this
 //!   thread has the focus (at activation or later), not merely because TSF
 //!   activated the text service in a thread (it does so in explorer and other
@@ -19,15 +26,16 @@
 
 use std::cell::RefCell;
 
-use fluentim_core::{Input, RESULT_CONSUMED, Session};
+use fluentim_core::{Input, RESULT_CONSUMED, RESULT_MODE_CHANGED, Session};
 use fluentim_log::Cause;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Variant::{VARIANT, VT_I4};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx};
 use windows::Win32::UI::TextServices::{
     CLSID_TF_CategoryMgr, GUID_PROP_ATTRIBUTE, IEnumTfDisplayAttributeInfo, ITfCategoryMgr, ITfComposition,
-    ITfCompositionSink, ITfCompositionSink_Impl, ITfContext, ITfContextComposition, ITfDisplayAttributeInfo,
+    ITfCompartment, ITfCompartmentEventSink, ITfCompartmentEventSink_Impl, ITfCompartmentMgr, ITfCompositionSink,
+    ITfCompositionSink_Impl, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, ITfContext, ITfContextComposition, ITfDisplayAttributeInfo,
     ITfDisplayAttributeProvider, ITfDisplayAttributeProvider_Impl, ITfDocumentMgr, ITfEditSession, ITfEditSession_Impl,
     ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr, ITfRange, ITfSource,
     ITfTextInputProcessor_Impl, ITfTextInputProcessorEx, ITfTextInputProcessorEx_Impl, ITfThreadMgr,
@@ -39,6 +47,7 @@ use windows_core::{BOOL, ComObject, GUID, IUnknownImpl, Interface, Ref, Result, 
 use super::display::{AttributeEnum, AttributeInfo, guid};
 use super::guard::guarded;
 use super::sta::Sta;
+use super::candidate::{self, Placement};
 use super::{bundle, wake};
 use crate::keys::{self, MOD_ALT, MOD_CTRL, MOD_SHIFT};
 use crate::text::{Look, Render};
@@ -47,6 +56,10 @@ struct State {
     thread_mgr: Option<ITfThreadMgr>,
     client: u32,
     thread_sink: u32,
+    /// The thread's keyboard open/close compartment (the Kanji key changes
+    /// it) and our sink on it.
+    openclose: Option<ITfCompartment>,
+    openclose_sink: u32,
     session: Session,
     composition: Option<ITfComposition>,
     /// The context of the last key event (where the composition lives).
@@ -61,10 +74,12 @@ struct State {
     ITfKeyEventSink,
     ITfThreadMgrEventSink,
     ITfCompositionSink,
+    ITfCompartmentEventSink,
     ITfDisplayAttributeProvider
 )]
 pub struct TextService {
     st: Sta<RefCell<State>>,
+    popup: Sta<RefCell<candidate::Popup>>,
 }
 
 impl TextService {
@@ -75,12 +90,15 @@ impl TextService {
                 thread_mgr: None,
                 client: 0,
                 thread_sink: 0,
+                openclose: None,
+                openclose_sink: 0,
                 session: Session::new(),
                 composition: None,
                 context: None,
                 wake: None,
                 atoms: (0, 0),
             })),
+            popup: Sta::new(RefCell::new(candidate::Popup::new())),
         }
     }
 }
@@ -157,7 +175,8 @@ impl TextService_Impl {
         }
         let m = st.session.machine_mut();
         let commit = m.take_commit();
-        Some(Render::new(&commit, &m.preedit()))
+        let candidates = m.candidates();
+        Some(Render::new(&commit, &m.preedit(), candidates.as_ref()))
     }
 
     /// Writes `render` into `ctx` through an edit session.
@@ -183,7 +202,89 @@ impl TextService_Impl {
     fn commit_preedit(&self, cause: Cause) -> Result<()> {
         let ctx = self.st.borrow().context.clone();
         self.st.borrow_mut().session.boundary(cause);
+        if ctx.is_none() {
+            self.hide_candidates();
+        }
         self.flush_to(ctx, false)
+    }
+
+    /// A candidate was clicked (on this thread, from the candidate window).
+    pub fn on_candidate_click(&self, index: usize) {
+        let _ = guarded(|| {
+            let changed = self.st.borrow_mut().session.select_candidate(index);
+            if !changed {
+                return Ok(());
+            }
+            let ctx = self.st.borrow().context.clone();
+            self.flush_to(ctx, false)
+        });
+    }
+
+    /// Writes whether the session is open into the open/close compartment.
+    fn publish_open(&self) {
+        let (c, client, open) = {
+            let st = self.st.borrow();
+            (st.openclose.clone(), st.client, st.session.is_open())
+        };
+        if let Some(c) = c {
+            // SAFETY: the compartment of this thread's manager.
+            let _ = unsafe { c.SetValue(client, &atom_variant(open as u32)) };
+        }
+    }
+
+    /// The open/close compartment changed: the session follows it (closing
+    /// commits the preedit).
+    fn on_openclose(&self) -> Result<()> {
+        let Some(c) = self.st.borrow().openclose.clone() else { return Ok(()) };
+        // SAFETY: the compartment of this thread's manager; a VT_I4 holds lVal.
+        let open = unsafe {
+            let v = c.GetValue()?;
+            let inner = &v.Anonymous.Anonymous;
+            if inner.vt == VT_I4 { inner.Anonymous.lVal != 0 } else { false }
+        };
+        let ctx = {
+            let mut st = self.st.borrow_mut();
+            if st.session.is_open() == open {
+                return Ok(());
+            }
+            st.session.set_open(open);
+            st.context.clone()
+        };
+        if ctx.is_none() {
+            self.hide_candidates();
+        }
+        self.flush_to(ctx, false)
+    }
+
+    fn hide_candidates(&self) {
+        let tm = self.st.borrow().thread_mgr.clone();
+        self.popup.borrow_mut().hide(tm.as_ref());
+    }
+
+    /// Shows the candidates of `render` under the target in `preedit` (the
+    /// composition's preedit range), or hides the window.
+    fn place_candidates(&self, ec: u32, ctx: &ITfContext, render: &Render, preedit: Option<&ITfRange>) {
+        let (Some(view), Some(range)) = (render.candidates.clone(), preedit) else {
+            self.hide_candidates();
+            return;
+        };
+        let (a, b) = render.anchor();
+        // SAFETY: TSF objects of this thread inside the edit session `ec`.
+        let place = unsafe {
+            let view_ = ctx.GetActiveView().ok();
+            let mut anchor = None;
+            if let (Some(v), Ok(r)) = (&view_, sub_range(ec, range, a, b)) {
+                let mut rect = RECT::default();
+                let mut clipped = BOOL(0);
+                if v.GetTextExt(ec, &r, &mut rect, &mut clipped).is_ok() {
+                    anchor = Some(rect);
+                }
+            }
+            let owner = view_.and_then(|v| v.GetWnd().ok()).map_or(0, |h| h.0 as isize);
+            Placement { anchor, owner, doc: ctx.GetDocumentMgr().ok() }
+        };
+        let tm = self.st.borrow().thread_mgr.clone();
+        self.popup.borrow_mut().show(tm.as_ref(), &self.to_object(), view, place);
     }
 
     /// The worker has a judgment (on this thread, from the wake window).
@@ -198,14 +299,23 @@ impl TextService_Impl {
         });
     }
 
+    /// Writes `render` in edit cookie `ec`, then shows or hides the
+    /// candidate window.
+    fn apply(&self, ec: u32, ctx: &ITfContext, render: &Render) -> Result<()> {
+        let preedit = self.write(ec, ctx, render);
+        self.place_candidates(ec, ctx, render, preedit.as_ref().ok().and_then(Option::as_ref));
+        preedit.map(|_| ())
+    }
+
     /// Writes `render` in edit cookie `ec`: the composition's text becomes the
     /// commit and the preedit; the commit is moved out of the composition
-    /// (or the composition ends when the preedit is empty).
-    fn apply(&self, ec: u32, ctx: &ITfContext, render: &Render) -> Result<()> {
+    /// (or the composition ends when the preedit is empty). Returns the
+    /// preedit's range (`None` when there is no preedit).
+    fn write(&self, ec: u32, ctx: &ITfContext, render: &Render) -> Result<Option<ITfRange>> {
         let sink: ITfCompositionSink = self.to_interface();
         let existing = self.st.borrow().composition.clone();
         if existing.is_none() && render.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
         let mut full = render.commit.clone();
         full.extend_from_slice(&render.preedit);
@@ -241,7 +351,8 @@ impl TextService_Impl {
                 self.st.borrow_mut().composition = None;
                 let end = range.Clone()?;
                 end.Collapse(ec, TF_ANCHOR_END)?;
-                return select(ec, ctx, end);
+                select(ec, ctx, end)?;
+                return Ok(None);
             }
             let preedit = range.Clone()?;
             if !render.commit.is_empty() {
@@ -263,7 +374,8 @@ impl TextService_Impl {
                 let atom = if look == Look::Focused { atoms.1 } else { atoms.0 };
                 property.SetValue(ec, &r, &atom_variant(atom))?;
             }
-            select(ec, ctx, sub_range(ec, &preedit, render.caret, render.caret)?)
+            select(ec, ctx, sub_range(ec, &preedit, render.caret, render.caret)?)?;
+            Ok(Some(preedit))
         }
     }
 }
@@ -309,6 +421,8 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
     fn Deactivate(&self) -> Result<()> {
         guarded(|| {
             let _ = self.commit_preedit(Cause::Focus);
+            let tm = self.st.borrow().thread_mgr.clone();
+            self.popup.borrow_mut().close(tm.as_ref());
             let mut st = self.st.borrow_mut();
             st.session.set_notifier(None);
             st.wake = None;
@@ -320,6 +434,9 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
                     }
                     if let Ok(src) = tm.cast::<ITfSource>() {
                         let _ = src.UnadviseSink(st.thread_sink);
+                    }
+                    if let Some(src) = st.openclose.take().and_then(|c| c.cast::<ITfSource>().ok()) {
+                        let _ = src.UnadviseSink(st.openclose_sink);
                     }
                 }
             }
@@ -350,9 +467,22 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                 let atoms = (categories.RegisterGUID(&guid(Look::Input))?, categories.RegisterGUID(&guid(Look::Focused))?);
                 (cookie, atoms)
             };
+            // The text service starts open, as its session does; the compartment
+            // follows it, and a change of the compartment (the Kanji key)
+            // switches the session.
+            let openclose_sink: ITfCompartmentEventSink = self.to_interface();
+            // SAFETY: the thread manager's compartment and our own sink.
+            let (openclose, openclose_cookie) = unsafe {
+                let c = tm.cast::<ITfCompartmentMgr>()?.GetCompartment(&GUID_COMPARTMENT_KEYBOARD_OPENCLOSE)?;
+                c.SetValue(tid, &atom_variant(1))?;
+                let cookie = c.cast::<ITfSource>()?.AdviseSink(&ITfCompartmentEventSink::IID, &openclose_sink)?;
+                (c, cookie)
+            };
             let window = wake::Window::new(self.to_object())?;
             let hwnd = window.hwnd();
             let mut st = self.st.borrow_mut();
+            st.openclose = Some(openclose);
+            st.openclose_sink = openclose_cookie;
             st.session.set_notifier(Some(Box::new(move || wake::post(hwnd))));
             st.wake = Some(window);
             st.thread_mgr = Some(tm);
@@ -389,6 +519,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 st.session.process_key(|_| input)
             };
             self.flush_to(Some(ctx), true)?;
+            if result & RESULT_MODE_CHANGED != 0 {
+                self.publish_open();
+            }
             Ok(BOOL::from(result & RESULT_CONSUMED != 0))
         })
     }
@@ -429,12 +562,25 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
     }
 }
 
+impl ITfCompartmentEventSink_Impl for TextService_Impl {
+    fn OnChange(&self, rguid: *const GUID) -> Result<()> {
+        guarded(|| {
+            // SAFETY: TSF passes a valid GUID pointer.
+            match unsafe { rguid.as_ref() } {
+                Some(g) if *g == GUID_COMPARTMENT_KEYBOARD_OPENCLOSE => self.on_openclose(),
+                _ => Ok(()),
+            }
+        })
+    }
+}
+
 impl ITfCompositionSink_Impl for TextService_Impl {
     /// The application ended the composition (a click elsewhere, for example):
     /// the preedit is committed in place of what the composition shows.
     fn OnCompositionTerminated(&self, ecwrite: u32, pcomposition: Ref<ITfComposition>) -> Result<()> {
         guarded(|| {
             let ours = self.st.borrow_mut().composition.take();
+            self.hide_candidates();
             let Some(composition) = ours else { return Ok(()) };
             let render = {
                 let mut st = self.st.borrow_mut();

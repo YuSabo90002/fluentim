@@ -3,6 +3,7 @@
 //!
 //! - [`keys`]: the virtual-key table (the same keys and actions as fcitx5's).
 //! - [`text`]: what goes into the document after a change, in UTF-16 units.
+//! - [`candidates`]: what the candidate window shows, paged as in fcitx5.
 //! - `setup` (Windows only): registration (the COM class, the profile and its
 //!   categories, enabling for a user), shared by the DLL and
 //!   `fluentim-setup.exe`, which the installer runs.
@@ -14,6 +15,7 @@
 //! engine on a background thread after activation: keys pass through to the
 //! application until the engine is open.
 
+pub mod candidates;
 pub mod keys;
 pub mod text;
 

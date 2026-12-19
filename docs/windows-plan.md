@@ -1,6 +1,6 @@
 # Windows 版の計画（開発者向け）
 
-fluentim を Windows（TSF）でも動かすための計画と、ここまでに分かったことをまとめた文書です。利用者向けの案内ではありません。**fluentim の Windows 版は作っている途中です。** M003 で、Nix で作ったインストーラーから入れて、メモ帳と Edge でローマ字を打つと暗黙確定するところまでできました。候補の窓・編集モード・学習はまだありません。試すときの手順は [windows-install.md](windows-install.md) にあります。
+fluentim を Windows（TSF）でも動かすための計画と、ここまでに分かったことをまとめた文書です。利用者向けの案内ではありません。**fluentim の Windows 版は作っている途中です。** M003 で、Nix で作ったインストーラーから入れて、メモ帳と Edge でローマ字を打つと暗黙確定するところまで、M004 で候補の窓・編集モード・config.txt までできました。学習はまだありません。試すときの手順は [windows-install.md](windows-install.md) と [windows-usage.md](windows-usage.md) にあります。
 
 この計画は 2026-12-18 に GSD Path のプログラムとして始め、最初の段階（M001）を 2026-12-19 に main へ入れました。そのあとは GSD Path のパイプラインを使わず、普通のブランチと PR で進めます。M001 の計画・調査・レビューの全文は、タグ `milestone/001-windows-build-skeleton`（マージ 8bcab19）の `.project/` に残っています。
 
@@ -75,9 +75,9 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 
 合格の目安: D-Bus ハーネスが `ALL PASSED`、Linux の walkthrough（暗黙確定・Ctrl+J・編集モード・config.txt・学習）が前と同じ、workspace のテストと秘匿検査が通る、中立の crate が Windows 向けにビルドできる。
 
-### M003 — TSF での打鍵とインストーラー
+### 済み: M003 — TSF での打鍵とインストーラー（PR #9、main の e478883）
 
-1 つの PR にまとめる（ブランチ `windows-m003-tsf`）。できたもの:
+1 つの PR にまとめた（ブランチ `windows-m003-tsf`）。できたもの:
 
 - `crates/tsf`（fluentim-tsf）: windows-rs の `cdylib` のテキスト入力プロセッサー。
   - `keys`: VK から `Input` への表（fcitx5 の keysym の表と同じキー）。
@@ -116,6 +116,21 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 
 ### M004 — 候補・編集モード・config.txt
 
+1 つの PR にまとめる（ブランチ `windows-m004-candidates`）。できたもの:
+
+- `crates/tsf` の `candidates`（Linux でテストする）: 候補の窓に出すもの（候補・選んでいる候補・その範囲の読み）と、fcitx5 と同じページ分け（9 行、選んでいる候補のページ、番号なし）。
+- `tip::candidate`: 候補の窓。
+  - `ITfCandidateListUIElement` を `ITfUIElementMgr` に渡し（`BeginUIElement`・`UpdateUIElement`・`EndUIElement`）、アプリが自分で描くと答えたとき（と `Show(FALSE)`）は窓を出さない。
+  - 窓は文書の窓に owned な、非アクティブ（`WS_EX_NOACTIVATE`、`MA_NOACTIVATE`）・最前面のツールウィンドウ。編集セッションの中で選んでいる候補の文節の `GetTextExt` を取って、その下（場所がなければ上）に出す。上の行に範囲の読み（とページ）、その下に候補、選んでいる候補を強調。
+  - クリックした候補を選ぶ（`Session::select_candidate`、確定しない）。
+  - UI Automation では List で、AutomationId が `IME_Candidate_Window`、名前は選んでいる候補（窓の文字列）。
+- オンとオフ: セッションの直接入力のスイッチと、スレッドの `GUID_COMPARTMENT_KEYBOARD_OPENCLOSE` を互いに合わせる。漢字キーは Windows が受けて compartment を切り替えるので、それに従う。有効化のときはオンにする。
+- config.txt は M002 の共通 core がそのまま `%APPDATA%\fluentim\config.txt` から読む（変更なし）。VM で読み直しを確かめた。
+- `scripts/vm/edit-check.sh`: VM のメモ帳と Edge で、候補の窓（UI Automation で見る）、クリック、編集モード、オンとオフのキー、config.txt を場面ごとに確かめる。`typing-spike-helper.ps1` の打つキーに Ctrl+J・Ctrl+K・矢印・Escape・半角/全角・漢字・無変換・変換・クリック・待ち・画面の保存を足した。
+- 利用者向けの文書: [windows-usage.md](windows-usage.md)。
+
+計画:
+
 - 候補ウィンドウ: プロセス内の owned・非アクティブ・最前面のツールウィンドウを `ITfCandidateListUIElement` と `ITfUIElementMgr` の裏に置く。UIA の AutomationId は `IME_Candidate_Window`。
 - Ctrl+J の選び直しと矢印キーの編集モードを、fcitx5 と同じキーと動きにする。
 - `%APPDATA%\fluentim\config.txt` を共通 core で読む。
@@ -150,11 +165,21 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 - **`ShiftStart`**: メモ帳と Edge で、確定の途中も Enter のあとも、読み戻した本文は Linux と同じだった。ただ、`ShiftStart` が通ったのか、終了して始め直す方に回ったのかは外からは見分けていない。
 - **bridge の公開する関数**: 固定版 mitsume-ggml の bridge は `mitsume_ggml_*` の 8 つの関数を DLL から公開する（ソースは変えないので、そのまま検査の許可に入れた）。
 
+## M004 で分かったこと
+
+- **漢字キー**: 日本語のキーボード配列では、漢字キー（`VK_KANJI`）は TIP のキーのシンクに届かず、Windows が開閉の compartment を切り替える。compartment に従うようにして、漢字キーでもオンとオフが切り替わるようになった。半角/全角キー（`VK_OEM_AUTO`）・無変換キー・変換キーはキーのシンクに届き、表のとおりに動いた。
+- **タスクバーの表示**: 開閉の compartment を合わせても、タスクバーには「あ」「A」が出ず、言語の「日本」だけだった。入力モードの表示には言語バーの項目（`GUID_LBI_INPUTMODE`）が要るとみられるが、まだ作っていない。
+- **UI Automation の木**: owned な窓は、UI Automation ではデスクトップの直下ではなく、持ち主の窓の子に並ぶ。確認の台本は両方を探す。
+- **BackSpace の編集モード**: 普段の入力では最後の文節はいつも保留（〔 〕）なので、BackSpace は 1 打鍵を消す。編集モードには候補の窓の BackSpace から入る（Linux 版と同じ機械の決まり）。
+- **読点と 〔 〕**: `comma = attach`（既定）でも、`kyouha,kinou` の 「今日は、」 は判定で確定した。config.txt の確認には、何も確定しなくなる `threshold_nats = 1000` を使っている。
+
 ## まだ分からないこと
 
 - 静的にリンクした Microsoft の CRT に、インストーラーで帰属表示が要るか（インストーラーの段階で確かめる）。
 - `ShiftStart` が通っているのか、終了して始め直す方に回っているのか（M003 では結果の本文だけを確かめた）。
-- 半角/全角・漢字・無変換キー、Ctrl+J・Ctrl+K を TSF で打ったときの振る舞い（M004 で候補の窓と一緒に確かめる）。
+- 候補の窓の左右の矢印（範囲の伸び縮み）と、ページが 2 つ以上あるときの見え方（VM では確かめていない）。
+- 候補を自分で描くアプリ（UI-less）と、画面の読み上げソフトでの候補の窓の振る舞い。
+- 高い DPI（拡大 125% 以上）での候補の窓の大きさと位置（VM は 100%）。
 - 既定の除外リストの exe の正確な名前と、Win32 の `ES_PASSWORD` の Edit が TIP からどう見えるか（M005）。
 - 通常のプロファイルでの `%LOCALAPPDATA%` の既定の ACL（M002・M005）。
 - プロセスごとのエンジンのメモリーと読み込みの時間（157 MB の辞書を map し、約 20 MB の重みをプロセスごとに写す）。アプリが落ちる、読み込めない、学習できないと分かったら、変換を別のプロセスに移すかを所有者が決める。

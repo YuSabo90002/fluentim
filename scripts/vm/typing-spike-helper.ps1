@@ -21,8 +21,15 @@
 #          textarea), make the fluentim profile the session's input method
 #          (ITfInputProcessorProfileMgr::ActivateProfile, TF_IPPMF_FORSESSION), wait
 #          -WaitMs for the engine, type the keys of ime-keys.txt next to this script
-#          (a-z, space, '-', ',', '.', "\n" for Enter, "\b" for Backspace) with SendInput, read the text back
-#          through UI Automation before each Enter and at the end, close the target without
+#          (a-z, space, '-', ',', '.', "\n" for Enter, "\b" for Backspace, "\J" Ctrl+J, "\K" Ctrl+K,
+#          "\L" "\R" "\U" "\D" the arrows, "\E" Escape, "\w" a 2-second pause, "\C" a click on the last
+#          row of the candidate window, "\S" a screenshot screen-N.png next to this script, "\Z"
+#          Hankaku/Zenkaku, "\Q" Kanji, "\M" Muhenkan, "\H" Henkan) with
+#          SendInput, read the
+#          text back through UI Automation before each Enter and at the end, record the candidate
+#          window (AutomationId IME_Candidate_Window) after each Ctrl+J, Ctrl+K, arrow, Escape
+#          and click (cand_N: its name, the selected candidate, and whether it belongs to the
+#          target's process; or none; cand_win_N: the window by its class), close the target without
 #          saving (Edge: end the processes of its own profile and delete the profile) and give
 #          the session back its previous input method.
 #
@@ -706,6 +713,54 @@ public static class ImeNative {
     return Mgr().ActivateProfile(p.dwProfileType, p.langid, ref c, ref g, p.hkl, TF_IPPMF_FORSESSION);
   }
 
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+
+  // The candidate windows (class fluentim.candidate) of process pid:
+  // "visible|hidden <w>x<h> <text>" each, or "no window".
+  public static string CandidateWindows(uint pid) {
+    var found = new System.Collections.Generic.List<string>();
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p != pid) return true;
+      var c = new System.Text.StringBuilder(64); GetClassNameW(h, c, 64);
+      if (c.ToString() != "fluentim.candidate") return true;
+      var t = new System.Text.StringBuilder(256); GetWindowTextW(h, t, 256);
+      RECT r; GetWindowRect(h, out r);
+      found.Add((IsWindowVisible(h) ? "visible " : "hidden ") + (r.R - r.L) + "x" + (r.B - r.T) + " " + t);
+      return true;
+    }, IntPtr.Zero);
+    return found.Count == 0 ? "no window" : string.Join("; ", found);
+  }
+
+  [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct MINPUT { public uint type; public MOUSEINPUT mi; }
+  [DllImport("user32.dll")] static extern uint SendInput(uint n, MINPUT[] inputs, int size);
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+
+  // Moves the mouse to (x, y) (physical pixels) and clicks the left button.
+  public static void Click(int x, int y) {
+    int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
+    var m = new MINPUT[3];
+    for (int i = 0; i < 3; i++) {
+      m[i].type = 0;
+      m[i].mi.dx = (int)(((long)(x - vx) * 65535) / Math.Max(1, vw - 1));
+      m[i].mi.dy = (int)(((long)(y - vy) * 65535) / Math.Max(1, vh - 1));
+    }
+    m[0].mi.flags = 0x0001 | 0x8000 | 0x4000; // MOVE|ABSOLUTE|VIRTUALDESK
+    m[1].mi.flags = 0x0002 | 0x8000 | 0x4000; // LEFTDOWN
+    m[2].mi.flags = 0x0004 | 0x8000 | 0x4000; // LEFTUP
+    SendInput(1, new MINPUT[] { m[0] }, Marshal.SizeOf(typeof(MINPUT)));
+    System.Threading.Thread.Sleep(150);
+    SendInput(2, new MINPUT[] { m[1], m[2] }, Marshal.SizeOf(typeof(MINPUT)));
+  }
+
   public static int ActivateFluentim() {
     var c = FluentimClsid; var g = FluentimProfile;
     return Mgr().ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, 0x0411, ref c, ref g, IntPtr.Zero, TF_IPPMF_FORSESSION);
@@ -718,6 +773,86 @@ $ImeKeyMap = @{ ' ' = @(0x20, 0x39); '-' = @(0xBD, 0x0C); ',' = @(0xBC, 0x33); '
 $scans = @{ a=0x1E; b=0x30; c=0x2E; d=0x20; e=0x12; f=0x21; g=0x22; h=0x23; i=0x17; j=0x24; k=0x25; l=0x26; m=0x32
             n=0x31; o=0x18; p=0x19; q=0x10; r=0x13; s=0x1F; t=0x14; u=0x16; v=0x2F; w=0x11; x=0x2D; y=0x15; z=0x2C }
 foreach ($c in $scans.Keys) { $ImeKeyMap[$c] = @([int][char]$c.ToUpper(), $scans[$c]) }
+
+# Escapes of ime-keys.txt: private-use characters while typing. A third element means Ctrl.
+$ImeEscapes = [ordered]@{ J = [char]0xE001; K = [char]0xE002; L = [char]0xE003; R = [char]0xE004
+                          U = [char]0xE005; D = [char]0xE006; E = [char]0xE007; w = [char]0xE008
+                          C = [char]0xE009; S = [char]0xE00A; Z = [char]0xE00B; Q = [char]0xE00C
+                          M = [char]0xE00D; H = [char]0xE00E }
+$ImeWait = $ImeEscapes['w']
+$ImeKeyMap[[string]$ImeEscapes['J']] = @(0x4A, 0x24, 'ctrl')
+$ImeKeyMap[[string]$ImeEscapes['K']] = @(0x4B, 0x25, 'ctrl')
+$ImeKeyMap[[string]$ImeEscapes['L']] = @(0x25, 0x4B)
+$ImeKeyMap[[string]$ImeEscapes['R']] = @(0x27, 0x4D)
+$ImeKeyMap[[string]$ImeEscapes['U']] = @(0x26, 0x48)
+$ImeKeyMap[[string]$ImeEscapes['D']] = @(0x28, 0x50)
+$ImeKeyMap[[string]$ImeEscapes['E']] = @(0x1B, 0x01)
+$ImeKeyMap[[string]$ImeEscapes['Z']] = @(0xF3, 0x29)  # Hankaku/Zenkaku (VK_OEM_AUTO)
+$ImeKeyMap[[string]$ImeEscapes['Q']] = @(0x19, 0x29)  # Kanji (VK_KANJI)
+$ImeKeyMap[[string]$ImeEscapes['M']] = @(0x1D, 0x7B)  # Muhenkan (VK_NONCONVERT)
+$ImeKeyMap[[string]$ImeEscapes['H']] = @(0x1C, 0x79)  # Henkan (VK_CONVERT)
+$ImeKeyMap[[string]$ImeWait] = @(0, 0)
+$ImeShot = $ImeEscapes['S']
+$ImeKeyMap[[string]$ImeShot] = @(0, 0)
+$ImeClick = $ImeEscapes['C']
+$ImeKeyMap[[string]$ImeClick] = @(0, 0)
+# After these keys the candidate window is recorded.
+$ImeWatched = @('J', 'K', 'L', 'R', 'U', 'D', 'E', 'C', 'H') | ForEach-Object { [string]$ImeEscapes[$_] }
+
+# Saves the primary screen as a PNG (for looking at the candidate window by eye).
+function Save-Screen([string]$path) {
+  Add-Type -AssemblyName System.Drawing
+  Add-Type -AssemblyName System.Windows.Forms
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  try {
+    $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    return "$($b.Width)x$($b.Height)"
+  } finally { $g.Dispose(); $bmp.Dispose() }
+}
+
+# Clicks the last row of the shown candidate window (12 pixels above its bottom edge).
+function Click-LastCandidate([IntPtr]$targetHwnd) {
+  $cond = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'IME_Candidate_Window')
+  $roots = @([System.Windows.Automation.AutomationElement]::RootElement)
+  try { $roots += [System.Windows.Automation.AutomationElement]::FromHandle($targetHwnd) } catch { }
+  foreach ($root in $roots) {
+    foreach ($el in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) {
+      $r = $el.Current.BoundingRectangle
+      if ($el.Current.IsOffscreen -or $r.Width -le 0) { continue }
+      $x = [int]($r.Left + $r.Width / 2); $y = [int]($r.Bottom - 12)
+      [ImeNative]::Click($x, $y)
+      return "clicked $x,$y"
+    }
+  }
+  return 'no candidate window'
+}
+
+# The candidate window of the text service, as UI Automation sees it: an element with the
+# AutomationId IME_Candidate_Window that is on screen, among the top-level elements and the
+# children of the target's window (UI Automation puts an owned window under its owner).
+# "<name> | pid=<same|other> | <control type> | <width>x<height>", or "none".
+function Get-CandidateWindow([uint32]$targetPid, [IntPtr]$targetHwnd) {
+  $cond = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'IME_Candidate_Window')
+  $roots = @([System.Windows.Automation.AutomationElement]::RootElement)
+  try { $roots += [System.Windows.Automation.AutomationElement]::FromHandle($targetHwnd) } catch { }
+  foreach ($root in $roots) {
+    foreach ($el in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) {
+      try {
+        $r = $el.Current.BoundingRectangle
+        if ($el.Current.IsOffscreen -or $r.Width -le 0) { continue }
+        $owner = if ($el.Current.ProcessId -eq $targetPid) { 'same' } else { 'other' }
+        $type = $el.Current.ControlType.ProgrammaticName
+        return "$($el.Current.Name) | pid=$owner | $type | $([int]$r.Width)x$([int]$r.Height)"
+      } catch { }
+    }
+  }
+  return 'none'
+}
 
 # The Edge target: a browser instance of its own (a fresh --user-data-dir) on a data: page
 # with one textarea. Returns @{ Pid; Hwnd; Profile }.
@@ -790,12 +925,14 @@ function Invoke-Ime {
   Add-Field 'target' $Target
   Add-BuildFacts
   if (-not (Test-Path -LiteralPath $ImeKeysPath)) { throw 'no ime-keys.txt' }
-  $keys = [System.IO.File]::ReadAllText($ImeKeysPath, $Utf8) -replace "`r", '' -replace '\\n', "`n" -replace '\\b', "`b"
+  $rawKeys = ([System.IO.File]::ReadAllText($ImeKeysPath, $Utf8) -replace "`r", '').TrimEnd(' ')
+  $keys = $rawKeys -creplace '\\n', "`n" -creplace '\\b', "`b"
+  foreach ($e in $ImeEscapes.Keys) { $keys = $keys.Replace('\' + $e, [string]$ImeEscapes[$e]) }
   $keys = $keys.TrimEnd(' ')
   foreach ($ch in $keys.ToCharArray()) {
     if (-not $ImeKeyMap.ContainsKey([string]$ch)) { throw "no key for '$ch'" }
   }
-  Add-Field 'keys' $keys
+  Add-Field 'keys' $rawKeys
 
   if ($Target -eq 'notepad') {
     $existing = Get-NotepadPids
@@ -843,6 +980,8 @@ function Invoke-Ime {
     }
     $stopped = ''
     $n = 0
+    $c = 0
+    $shots = 0
     foreach ($ch in $keys.ToCharArray()) {
       if ([SpikeNative]::GetForegroundWindow() -ne $w.Hwnd) { $stopped = 'foreground changed while typing'; break }
       if ($ch -eq "`n") {
@@ -850,9 +989,28 @@ function Invoke-Ime {
         $n++
         Add-Field "before_enter_$n" (& $read $w.Hwnd).Text
       }
+      if ($ch -eq $ImeWait) { Start-Sleep -Milliseconds 2000; continue }
+      if ($ch -eq $ImeShot) {
+        $shots++
+        Add-Field "screenshot_$shots" (Save-Screen (Join-Path $Dir "screen-$shots.png"))
+        continue
+      }
       $k = $ImeKeyMap[[string]$ch]
-      [void][SpikeNative]::Key([uint16]$k[0], [uint16]$k[1])
+      if ($ch -eq $ImeClick) {
+        Add-Field 'click' (Click-LastCandidate $w.Hwnd)
+        Add-Field 'foreground_after_click' $(if ([SpikeNative]::GetForegroundWindow() -eq $w.Hwnd) { 'target' } else { 'other' })
+      } elseif ($k.Count -gt 2) {
+        [void][SpikeNative]::CtrlKey([uint16]$k[0], [uint16]$k[1])
+      } else {
+        [void][SpikeNative]::Key([uint16]$k[0], [uint16]$k[1])
+      }
       Start-Sleep -Milliseconds 60
+      if ($ImeWatched.Contains([string]$ch)) {
+        Start-Sleep -Milliseconds 400
+        $c++
+        Add-Field "cand_$c" (Get-CandidateWindow $tmp $w.Hwnd)
+        Add-Field "cand_win_$c" ([ImeNative]::CandidateWindows($tmp))
+      }
     }
     Add-Field 'typed' $(if ($stopped) { "partial: $stopped" } else { 'yes' })
     Start-Sleep -Milliseconds 2000

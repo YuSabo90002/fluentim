@@ -1,6 +1,6 @@
 //! UTF-8 byte offsets of the machine -> UTF-16 units of TSF.
 
-use fluentim_input::{Preedit, SpanKind};
+use fluentim_input::{Candidates, Preedit, SpanKind};
 use fluentim_tsf::text::{Look, Render, utf16_offset};
 
 #[test]
@@ -25,17 +25,38 @@ fn render_converts_caret_and_spans() {
         spans: vec![(0, 6, SpanKind::Decided), (6, 12, SpanKind::Selected), (12, 12, SpanKind::Pending), (12, 16, SpanKind::Pending)],
         text,
     };
-    let r = Render::new("確定", &preedit);
+    let r = Render::new("確定", &preedit, None);
     assert_eq!(r.commit, "確定".encode_utf16().collect::<Vec<_>>());
     assert_eq!(r.preedit, "漢字かな𠮷".encode_utf16().collect::<Vec<_>>());
     assert_eq!(r.caret, 6);
     // The empty span is dropped.
     assert_eq!(r.spans, vec![(0, 2, Look::Input), (2, 4, Look::Focused), (4, 6, Look::Input)]);
     assert!(!r.is_empty());
+    // Without a focused span the candidate window would go under the caret.
+    assert_eq!(r.anchor(), (2, 4));
+    assert_eq!(r.candidates, None);
 }
 
 #[test]
 fn empty_render() {
-    let r = Render::new("", &Preedit { text: String::new(), caret: 0, spans: vec![] });
+    let r = Render::new("", &Preedit { text: String::new(), caret: 0, spans: vec![] }, None);
     assert!(r.is_empty());
+}
+
+#[test]
+fn render_carries_the_candidates() {
+    let preedit = Preedit { text: "今日は".into(), caret: 0, spans: vec![(0, 6, SpanKind::Selected), (6, 9, SpanKind::Pending)] };
+    let c = Candidates { items: vec!["今日".into(), "京".into()], cursor: 1, range: "きょう".into() };
+    let r = Render::new("", &preedit, Some(&c));
+    let v = r.candidates.clone().expect("shown");
+    assert_eq!(v.items, vec!["今日", "京"]);
+    assert_eq!(v.cursor, 1);
+    assert_eq!(v.range, "きょう");
+    assert_eq!(r.anchor(), (0, 2));
+    // A cursor out of range shows nothing.
+    let bad = Candidates { items: vec!["今日".into()], cursor: 1, range: "きょう".into() };
+    assert_eq!(Render::new("", &preedit, Some(&bad)).candidates, None);
+    // No focused span: the caret.
+    let plain = Preedit { text: "きょう".into(), caret: 9, spans: vec![(0, 9, SpanKind::Pending)] };
+    assert_eq!(Render::new("", &plain, None).anchor(), (3, 3));
 }

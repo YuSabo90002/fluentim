@@ -1,6 +1,7 @@
 //! The COM side of the text service and the DLL's entry points.
 
 mod bundle;
+mod candidate;
 mod display;
 mod guard;
 mod service;
