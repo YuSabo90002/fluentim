@@ -70,6 +70,19 @@
             inherit pkgs mitsume;
             windowsToolchain = windowsToolchainFor [ ];
           };
+          # The text service DLL (TSF) for Windows x86_64 (same toolchain).
+          # Run: nix build .#tsf-windows
+          tsf-windows = import ./nix/tsf-windows.nix {
+            inherit pkgs mitsume;
+            windowsToolchain = windowsToolchainFor [ ];
+          };
+          # The Windows installer (per-machine x64 MSI, wixl).
+          # Run: nix build .#msi-windows
+          #      bash scripts/vm/msi-check.sh result
+          msi-windows = import ./nix/msi-windows.nix {
+            inherit pkgs fluentim;
+            tsf = tsf-windows;
+          };
         }
       );
 

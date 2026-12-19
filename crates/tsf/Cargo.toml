@@ -1,0 +1,36 @@
+[package]
+name = "fluentim-tsf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Windows text service (TSF text input processor) of fluentim over fluentim-core"
+
+[lib]
+name = "fluentim_tsf"
+# cdylib: the text service DLL that TSF loads into every application;
+# rlib: the platform-neutral key table and render tests on Linux.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fluentim-core = { path = "../core" }
+fluentim-input = { path = "../input" }
+fluentim-log = { path = "../log" }
+
+# Windows: COM and TSF (declarations and the `implement` macro).
+[target.'cfg(windows)'.dependencies]
+fluentim-paths = { path = "../paths" }
+windows-core = "0.101"
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
+    "Win32_Security",
+    "Win32_System_Variant",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_TextServices",
+    "Win32_UI_WindowsAndMessaging",
+] }

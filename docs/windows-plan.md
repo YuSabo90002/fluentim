@@ -1,6 +1,6 @@
 # Windows 版の計画（開発者向け）
 
-fluentim を Windows（TSF）でも動かすための計画と、ここまでに分かったことをまとめた文書です。利用者向けの案内ではありません。**fluentim の Windows 版はまだありません。** 現在できているのは、Windows 向けのビルドの骨組みと、検証用 VM での確かめ方までです。
+fluentim を Windows（TSF）でも動かすための計画と、ここまでに分かったことをまとめた文書です。利用者向けの案内ではありません。**fluentim の Windows 版は作っている途中です。** M003 で、Nix で作ったインストーラーから入れて、メモ帳と Edge でローマ字を打つと暗黙確定するところまでできました。候補の窓・編集モード・学習はまだありません。試すときの手順は [windows-install.md](windows-install.md) にあります。
 
 この計画は 2026-12-18 に GSD Path のプログラムとして始め、最初の段階（M001）を 2026-12-19 に main へ入れました。そのあとは GSD Path のパイプラインを使わず、普通のブランチと PR で進めます。M001 の計画・調査・レビューの全文は、タグ `milestone/001-windows-build-skeleton`（マージ 8bcab19）の `.project/` に残っています。
 
@@ -54,7 +54,7 @@ fluentim を Windows（TSF）でも動かすための計画と、ここまでに
 - 打鍵の経路の試作: `scripts/vm/typing-spike.sh` が SSH からその場限りの対話型スケジュールタスクを起こし、VM のメモ帳に本物のキーで `fluentim 123` を打ち、UI Automation で読み戻せた。
 - Linux 版のドキュメントの修正（入力ログと学習、導入、M008 の記録への注記、walkthrough の学習の手順）。
 
-### 次: M002 — 共通の core
+### 済み: M002 — 共通の core（PR #8、main の 972111a）
 
 fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fluentim-core`）に移す。Linux の動きは変えない。
 
@@ -76,6 +76,37 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 合格の目安: D-Bus ハーネスが `ALL PASSED`、Linux の walkthrough（暗黙確定・Ctrl+J・編集モード・config.txt・学習）が前と同じ、workspace のテストと秘匿検査が通る、中立の crate が Windows 向けにビルドできる。
 
 ### M003 — TSF での打鍵とインストーラー
+
+1 つの PR にまとめる（ブランチ `windows-m003-tsf`）。できたもの:
+
+- `crates/tsf`（fluentim-tsf）: windows-rs の `cdylib` のテキスト入力プロセッサー。
+  - `keys`: VK から `Input` への表（fcitx5 の keysym の表と同じキー）。
+  - `text`: commit と preedit を UTF-16 の範囲に直す。
+  - `tip`: COM のオブジェクト。
+    - `OnTestKeyDown` は preedit が空なら文字だけを取り、preedit があれば表のキーをすべて取る。
+    - `OnKeyDown` は機械を動かして同じ編集セッション（同期）で書き、機械が使わなかったキー（Enter・移動のキー）は食べなかったと返してアプリに届ける。
+    - 判定の結果は worker から同じスレッドのメッセージ専用の窓に知らせ、非同期の編集セッションで書く。
+    - 書き方: composition の範囲を commit + preedit にし、`ShiftStart` で commit を外に出す（だめなら終了して preedit の上に始め直す）。preedit が空なら composition を終える。
+    - 表示属性: 下線、選んでいる文節は強調。
+  - `setup`: COM・プロファイル・カテゴリーの登録と、利用者ごとの有効化（`InstallLayoutOrTip`）。DLL の `DllRegisterServer` と `fluentim-setup.exe` が使う。
+- プロセス内で安全に動かすための仕組み:
+  - エンジンは、そのスレッドの文書に焦点が来たとき（有効化のときか、そのあと）に worker のスレッドで開く。TSF は入力方式を切り替えると explorer などにも DLL を読み込むので、焦点の来ないプロセスでは開かない。
+  - 開く前に、束の 4 つのファイルの大きさを、ビルドのときに記録した値と比べる。
+  - エンジンを開いたら `DllCanUnloadNow` は `S_FALSE` を返し続ける。
+  - すべての COM の入口で panic を止め、MXCSR を戻す。
+  - 学習は `fluentim_core::forbid_learning` で切っている。
+- `nix build .#tsf-windows`: DLL（`fluentim-tsf-<版>.dll`）、`fluentim-setup.exe`、束を、入れるときと同じ並びで出す。DLL と EXE には VERSIONINFO（llvm-rc）を付ける。
+- `nix build .#msi-windows`: wixl で作る per-machine の x64 MSI。
+  - COM のキーは MSI のレジストリ行。
+  - プロファイルとカテゴリーは `fluentim-setup.exe register`（deferred・no-impersonate）、入れた人の有効化は `enable`（deferred・impersonate）。外すときは逆をたどる（`disable` と `unregister`）。
+  - ライセンスと帰属表示を `licenses\` に入れる。
+- 検査:
+  - `scripts/check-windows-tsf.sh`: 出力のファイル、読み込む DLL（システムの DLL だけ、通信の DLL なし）、公開する関数、VERSIONINFO、MSI の File・Registry・CustomAction の表。
+  - `scripts/check-privacy.sh`: `crates/tsf` を範囲外のパスから外し、通信の API とファイルを書く API の検査に入れる。依存のソースは 2 つの対象で見つかった箇所の和で許可リストと比べる。
+  - `scripts/vm/tsf-check.sh` と `scripts/vm/msi-check.sh`: VM で入れて、メモ帳と Edge に打って読み戻す。MSI は入れて、打って、外すまで（[windows-vm.md](windows-vm.md)）。
+- 利用者向けの導入の文書: [windows-install.md](windows-install.md)（SmartScreen の警告を含む）。
+
+計画:
 
 - Rust（windows-rs）の `cdylib` で TSF のテキスト入力プロセッサーを作り、`fluentim-core` を動かす。VK を `fluentim_input::Key` に写す表（fcitx5 と同じキー）、入力の区切りごとに 1 つの composition、`ShiftStart` での部分確定（だめなら終了して始め直す）、表示属性プロバイダーでの下線、英字混じり、UTF-8 と UTF-16 の範囲の対応。
 - プロセス内で安全に動かす: エンジンは有効化のあとに worker スレッドで遅れて開く、ggml を呼ぶ前に束を確かめる、`DllCanUnloadNow` で worker が動く間は DLL を残す、すべての COM の入口で unwind と MXCSR を守る。
@@ -106,11 +137,24 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 - **VM の操作の注意**: podman はホストのシェルから動かす。subuid の見えない環境（エージェントのシェルなど）から podman を動かすと、rootless の pause プロセスが uid 1 つで作られ、WinBoat のコンテナが nginx の Permission denied で起動と停止を繰り返す。直すには `podman system migrate`。詳しくは [windows-vm.md](windows-vm.md)。
 - **秘匿検査**: コミット前の変更を持ったまま `scripts/check-privacy.sh` を走らせるときは `CHECK_PRIVACY_SCOPE=generated` を付ける。コミット済みの状態では厳しい形のまま走らせる。
 
+## M003 で分かったこと
+
+- **打鍵の結果は Linux と同じ**: `kinouwindowsnoapudeto-towositanode`、Enter、`saikidousimasu`、Backspace 3 回、Enter を打つと、VM のメモ帳の結果は、同じキーを同じ間合いで Linux の `Session` に渡した結果と同じだった（英語の判定と、最後の Enter のあとに 〔ま〕 が残る振る舞いも同じ）。
+- **TSF の読み込み先**: `TF_IPPMF_FORSESSION` で入力方式を切り替えると、メモ帳のほかに explorer・SearchHost・mmc にも DLL が読み込まれた。読み込まれた DLL と、エンジンが開いた辞書は、そのプロセスが終わるまで消せも上書きもできない。このため、エンジンは焦点の来たスレッドでだけ開くようにし、開発中の配置はビルドごとのフォルダーにし、MSI の DLL の名前には版を入れた。
+- **登録の後始末**: `ITfInputProcessorProfileMgr::UnregisterProfile` と `ITfCategoryMgr::UnregisterCategory` のあとも、`HKLM\SOFTWARE\Microsoft\CTF\TIP\{CLSID}` の下に空のキーが残った。`unregister` はそのキーを丸ごと消す。
+- **wixl 0.106**:
+  - deferred・no-impersonate の EXE の custom action と perMachine は使える。
+  - `Impersonate` を書かない deferred の custom action は no-impersonate になる。
+  - `MajorUpgrade` の `RemoveExistingProducts` は新しい版の登録のあとに並ぶので、`Sequence="1450"`（InstallValidate の後）で前に出している。
+  - 固定版 nixpkgs の msitools は binary cache になく、ソースからのビルドでは msibuild のテストが落ちるので、テストを外して wixl だけを使う。
+- **`ShiftStart`**: メモ帳と Edge で、確定の途中も Enter のあとも、読み戻した本文は Linux と同じだった。ただ、`ShiftStart` が通ったのか、終了して始め直す方に回ったのかは外からは見分けていない。
+- **bridge の公開する関数**: 固定版 mitsume-ggml の bridge は `mitsume_ggml_*` の 8 つの関数を DLL から公開する（ソースは変えないので、そのまま検査の許可に入れた）。
+
 ## まだ分からないこと
 
 - 静的にリンクした Microsoft の CRT に、インストーラーで帰属表示が要るか（インストーラーの段階で確かめる）。
-- `ShiftStart` と、終了して始め直す方式の、メモ帳とブラウザーでの振る舞い（M003）。
+- `ShiftStart` が通っているのか、終了して始め直す方に回っているのか（M003 では結果の本文だけを確かめた）。
+- 半角/全角・漢字・無変換キー、Ctrl+J・Ctrl+K を TSF で打ったときの振る舞い（M004 で候補の窓と一緒に確かめる）。
 - 既定の除外リストの exe の正確な名前と、Win32 の `ES_PASSWORD` の Edit が TIP からどう見えるか（M005）。
 - 通常のプロファイルでの `%LOCALAPPDATA%` の既定の ACL（M002・M005）。
 - プロセスごとのエンジンのメモリーと読み込みの時間（157 MB の辞書を map し、約 20 MB の重みをプロセスごとに写す）。アプリが落ちる、読み込めない、学習できないと分かったら、変換を別のプロセスに移すかを所有者が決める。
-- wixl 0.106 で必要な機能（deferred・no-impersonate の EXE、perMachine）が揃っているか。だめなら wine の上の WiX を使う。

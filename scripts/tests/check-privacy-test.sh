@@ -130,6 +130,13 @@ add_log_open_options() { printf '\nfn _save() { let _ = std::fs::OpenOptions::ne
 add_log_env_tmpdir() { printf '\nfn _tmp() -> Option<String> { std::env::var("TMPDIR").ok() }\n' >> crates/log/src/writer.rs; }
 add_core_fs_write() { printf '\nfn _save(t: &str) { let _ = std::fs::write("typed.txt", t); }\n' >> crates/core/src/session.rs; }
 add_core_parse_line() { printf '\nfn _replay(l: &str) { let _ = fluentim_log::parse_line(l); }\n' >> crates/core/src/logging.rs; }
+# Windows の文字入力サービス（crates/tsf）: ファイルを書かない、通信しない、ログを読み戻さない、
+# ビルドの Command::new は許可の 1 箇所だけ。
+add_tsf_create_file() { printf '\nfn _save() { let _ = unsafe { CreateFileW(None, 0, None, None, 0, 0, None) }; }\n' >> crates/tsf/src/text.rs; }
+add_tsf_winhttp() { printf '\nfn _get() { let _ = unsafe { WinHttpOpen(None, 0, None, None, 0) }; }\n' >> crates/tsf/src/keys.rs; }
+add_tsf_networking_feature() { sed -i 's/    "Win32_Foundation",/    "Win32_Foundation",\n    "Win32_Networking_WinSock",/' crates/tsf/Cargo.toml; }
+add_tsf_parse_line() { printf '\nfn _replay(l: &str) { let _ = fluentim_log::parse_line(l); }\n' >> crates/tsf/src/text.rs; }
+add_tsf_build_command() { printf '\nfn _again() { let _ = Command::new("llvm-rc"); }\n' >> crates/tsf/build.rs; }
 add_fcitx5_parse_line() { printf '\nfn _replay(l: &str) { let _ = fluentim_log::parse_line(l); }\n' >> crates/fcitx5/src/lib.rs; }
 add_input_writer_at() { printf '\nfn _elsewhere() { let _ = fluentim_log::Writer::at(std::path::PathBuf::from("/tmp")); }\n' >> crates/input/src/lib.rs; }
 add_input_log_dep() {
@@ -221,8 +228,8 @@ run_case 'コメントの行にだけ simeji を足す' pass '' add_comment_sime
 run_case 'コメントの行にだけ入力ログの語を足す' pass '' add_comment_log_words
 run_case 'crates/log/src/lib.rs に OpenOptions の行を足す' fail 'NG code: crates/log/src の crates/log/src/writer.rs の外に' add_log_open_options
 run_case 'crates/log/src/writer.rs で env::var("TMPDIR") を読む' fail 'NG code: crates/log/src で環境変数を読む所' add_log_env_tmpdir
-run_case 'crates/fcitx5/src に fluentim_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートにログの読み戻し' add_fcitx5_parse_line
-run_case 'crates/input/src に Writer::at( の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートにログの読み戻し' add_input_writer_at
+run_case 'crates/fcitx5/src に fluentim_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートにログの読み戻し' add_fcitx5_parse_line
+run_case 'crates/input/src に Writer::at( の行を足す' fail 'NG code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートにログの読み戻し' add_input_writer_at
 run_case 'crates/input/Cargo.toml に fluentim-log の依存を足す' fail 'NG code: crates/input・crates/rule が fluentim-log に依存' add_input_log_dep
 run_case '*.dict のファイルを追跡に足す' fail 'NG index:' add_dict
 run_case '名指しにない *.tsv を足す' fail 'NG index:' add_unnamed_tsv
@@ -232,11 +239,16 @@ run_case 'crates/engine/src/simeji.rs を戻す' fail 'NG index:' restore_simeji
 run_case 'crates/engine/Cargo.toml を戻す' fail 'NG index: 範囲外のクレート' restore_engine
 run_case 'crates/paths/src に fs::write の行を足す' fail 'NG code: crates/paths/src にファイルやディレクトリを作る' add_paths_fs_write
 run_case 'crates/paths/src で env::var_os("TMPDIR") を読む' fail 'NG code: crates/paths/src で環境変数を読む所' add_paths_env_other
-run_case 'crates/input/src に correct_with_gain の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートに禁止の部分' add_correct_with_gain
-run_case 'crates/input/src に note_typed_word の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートに禁止の部分' add_note_typed_word
+run_case 'crates/input/src に correct_with_gain の行を足す' fail 'NG code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートに禁止の部分' add_correct_with_gain
+run_case 'crates/input/src に note_typed_word の行を足す' fail 'NG code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートに禁止の部分' add_note_typed_word
 run_case 'crates/fcitx5/src に fs::write の行を足す' fail 'NG code:' add_fs_write
-run_case 'crates/core/src に fs::write の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートに禁止の部分' add_core_fs_write
-run_case 'crates/core/src に fluentim_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・共通の core・状態機械・規則のクレートにログの読み戻し' add_core_parse_line
+run_case 'crates/core/src に fs::write の行を足す' fail 'NG code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートに禁止の部分' add_core_fs_write
+run_case 'crates/tsf/src に CreateFileW の行を足す' fail 'NG code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートに禁止の部分' add_tsf_create_file
+run_case 'crates/tsf/src に WinHttpOpen の行を足す' fail 'NG code: crates/ のソースか Cargo.toml に Windows の通信' add_tsf_winhttp
+run_case 'crates/tsf/Cargo.toml に Win32_Networking_WinSock を足す' fail 'NG code: crates/ のソースか Cargo.toml に Windows の通信' add_tsf_networking_feature
+run_case 'crates/tsf/src に fluentim_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートにログの読み戻し' add_tsf_parse_line
+run_case 'crates/tsf/build.rs に 2 つ目の Command::new を足す' fail 'NG code: crates/ のソースの Command::new が許可と一致しません' add_tsf_build_command
+run_case 'crates/core/src に fluentim_log::parse_line の行を足す' fail 'NG code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートにログの読み戻し' add_core_parse_line
 run_case 'crates/input/src に File::create の行を足す' fail 'NG code:' add_file_create
 run_case 'crates/rule/src に OpenOptions の行を足す' fail 'NG code:' add_open_options
 run_case 'crates/fcitx5/cpp に fopen の行を足す' fail 'NG code:' add_fopen_cpp

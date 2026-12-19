@@ -10,3 +10,5 @@ build	serde	1.0.229	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --ver
 build	serde_core	1.0.229	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --version を起動するだけで、実行時のバイナリには入らない
 build	zmij	1.0.23	build.rs	exec_cmd	1	ビルド時に build.rs が rustc --version を起動するだけで、実行時のバイナリには入らない
 build	mitsume-ggml	0.1.0	build.rs	exec_cmd	3	ビルド時に build.rs が cmake（構成とビルドの 2 回）と ninja --version を起動して同梱の ggml と橋渡しの C++ を静的ライブラリにするだけ。この 3 か所はビルド時だけで、実行時には動かない。mitsume-ggml は 2026-12-16 の憲章の訂正で fcitx5 addon（.#fluentim）に静的に組み込まれる（固定版のほかに推論ライブラリがないことは scripts/check-inference-libs.sh が確かめる）
+lib	windows-core	0.101.0	src/imp/weak_ref_count.rs	exec_cmd	1	windows-core 自身のテスト（#[cfg(test)] mod tests の count_overflow_aborts）が自分の実行ファイルを子プロセスで起こすだけで、依存として組み込まれるライブラリ（Windows の文字入力サービス）には入らない
+proc-macro	windows-interface	0.101.0	src/tests.rs	exec_cmd	1	windows-interface 自身のテスト（lib.rs の #[cfg(test)] mod tests）が rustfmt を起動するだけで、ビルドで使う手続きマクロにも実行時のバイナリにも入らない

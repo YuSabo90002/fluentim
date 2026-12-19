@@ -16,6 +16,15 @@
 #   read   read the UI Automation text of the Notepad window of -NotepadPid.
 #   close  close -NotepadPid (only if it is a Notepad process) without saving and delete
 #          -TempFile (both default to what -Mode open recorded in notepad.pid / notepad.file).
+#   ime    (scripts/vm/tsf-check.sh) like spike, but with the fluentim text service: open its
+#          own -Target (Notepad, or Edge with a fresh profile on a data: page with one
+#          textarea), make the fluentim profile the session's input method
+#          (ITfInputProcessorProfileMgr::ActivateProfile, TF_IPPMF_FORSESSION), wait
+#          -WaitMs for the engine, type the keys of ime-keys.txt next to this script
+#          (a-z, space, '-', ',', '.', "\n" for Enter, "\b" for Backspace) with SendInput, read the text back
+#          through UI Automation before each Enter and at the end, close the target without
+#          saving (Edge: end the processes of its own profile and delete the profile) and give
+#          the session back its previous input method.
 #
 # Output: UTF-8 (no BOM, LF) "field: value" lines in result.txt next to this
 # script, written to result.tmp first and then renamed, so the runner never
@@ -25,8 +34,11 @@
 # This file is ASCII only on purpose (PowerShell 5.1 reads BOM-less scripts in
 # the ANSI code page).
 param(
-  [ValidateSet('spike', 'open', 'read', 'close')]
+  [ValidateSet('spike', 'open', 'read', 'close', 'ime')]
   [string]$Mode = 'spike',
+  [int]$WaitMs = 8000,
+  [ValidateSet('notepad', 'edge')]
+  [string]$Target = 'notepad',
   [int]$NotepadPid = 0,
   [string]$TempFile = ''
 )
@@ -635,8 +647,241 @@ function Invoke-Spike {
   }
 }
 
+# --- ime mode -----------------------------------------------------------------
+
+$ImeKeysPath = Join-Path $Dir 'ime-keys.txt'
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class ImeNative {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct TF_INPUTPROCESSORPROFILE {
+    public uint dwProfileType; public ushort langid; public Guid clsid; public Guid guidProfile;
+    public Guid catid; public IntPtr hklSubstitute; public uint dwCaps; public IntPtr hkl; public uint dwFlags;
+  }
+
+  // Only ActivateProfile and GetActiveProfile are called; the other slots keep the vtable order.
+  [ComImport, Guid("71C6E74C-0F28-11D8-A82A-00065B84435C"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface ITfInputProcessorProfileMgr {
+    [PreserveSig] int ActivateProfile(uint dwProfileType, ushort langid, ref Guid clsid, ref Guid guidProfile, IntPtr hkl, uint dwFlags);
+    void DeactivateProfile();
+    void GetProfile();
+    void EnumProfiles();
+    void ReleaseInputProcessor();
+    void RegisterProfile();
+    void UnregisterProfile();
+    [PreserveSig] int GetActiveProfile(ref Guid catid, out TF_INPUTPROCESSORPROFILE profile);
+  }
+
+  public static readonly Guid CLSID_TF_InputProcessorProfiles = new Guid("33C53A50-F456-4884-B049-85FD643ECFED");
+  public static readonly Guid GUID_TFCAT_TIP_KEYBOARD = new Guid("34745C63-B2F0-4784-8B67-5E12C8701A31");
+  public static readonly Guid FluentimClsid = new Guid("8E94B71F-B0A3-4403-9E50-304EA1E45BC4");
+  public static readonly Guid FluentimProfile = new Guid("7F5D71C5-964B-4342-9DD1-84D25E62765A");
+  public const uint TF_PROFILETYPE_INPUTPROCESSOR = 1;
+  public const uint TF_PROFILETYPE_KEYBOARDLAYOUT = 2;
+  public const uint TF_IPPMF_FORSESSION = 0x20000000;
+
+  static ITfInputProcessorProfileMgr Mgr() {
+    return (ITfInputProcessorProfileMgr)Activator.CreateInstance(Type.GetTypeFromCLSID(CLSID_TF_InputProcessorProfiles));
+  }
+
+  public static TF_INPUTPROCESSORPROFILE Active() {
+    var cat = GUID_TFCAT_TIP_KEYBOARD;
+    TF_INPUTPROCESSORPROFILE p;
+    int hr = Mgr().GetActiveProfile(ref cat, out p);
+    if (hr != 0) throw new Exception("GetActiveProfile 0x" + hr.ToString("X8"));
+    return p;
+  }
+
+  public static string Describe(TF_INPUTPROCESSORPROFILE p) {
+    return p.dwProfileType == TF_PROFILETYPE_INPUTPROCESSOR
+      ? "tip " + p.langid.ToString("X4") + " " + p.clsid.ToString("B") + " " + p.guidProfile.ToString("B")
+      : "layout " + p.hkl.ToInt64().ToString("X8");
+  }
+
+  public static int Activate(TF_INPUTPROCESSORPROFILE p) {
+    var c = p.clsid; var g = p.guidProfile;
+    return Mgr().ActivateProfile(p.dwProfileType, p.langid, ref c, ref g, p.hkl, TF_IPPMF_FORSESSION);
+  }
+
+  public static int ActivateFluentim() {
+    var c = FluentimClsid; var g = FluentimProfile;
+    return Mgr().ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, 0x0411, ref c, ref g, IntPtr.Zero, TF_IPPMF_FORSESSION);
+  }
+}
+'@
+
+# Virtual-key and scan codes (US positions; the letters are the same on a JIS keyboard).
+$ImeKeyMap = @{ ' ' = @(0x20, 0x39); '-' = @(0xBD, 0x0C); ',' = @(0xBC, 0x33); '.' = @(0xBE, 0x34); "`n" = @(0x0D, 0x1C); "`b" = @(0x08, 0x0E) }
+$scans = @{ a=0x1E; b=0x30; c=0x2E; d=0x20; e=0x12; f=0x21; g=0x22; h=0x23; i=0x17; j=0x24; k=0x25; l=0x26; m=0x32
+            n=0x31; o=0x18; p=0x19; q=0x10; r=0x13; s=0x1F; t=0x14; u=0x16; v=0x2F; w=0x11; x=0x2D; y=0x15; z=0x2C }
+foreach ($c in $scans.Keys) { $ImeKeyMap[$c] = @([int][char]$c.ToUpper(), $scans[$c]) }
+
+# The Edge target: a browser instance of its own (a fresh --user-data-dir) on a data: page
+# with one textarea. Returns @{ Pid; Hwnd; Profile }.
+$EdgeMarker = 'fluentim-ime-check'
+function Open-OwnEdge {
+  $exe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
+    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if (-not $exe) { throw 'msedge.exe not found' }
+  $profile = Join-Path $env:TEMP ('fluentim-edge-' + [guid]::NewGuid().ToString('N'))
+  $page = "data:text/html,<title>$EdgeMarker</title><textarea%20autofocus%20style=width:90%25;height:60%25></textarea>"
+  $p = Start-Process -FilePath $exe -PassThru -ArgumentList @(
+    "--user-data-dir=$profile", '--no-first-run', '--no-default-browser-check', '--disable-sync',
+    '--disable-background-networking', '--disable-features=msImplicitSignin', '--new-window', $page)
+  [System.IO.File]::WriteAllText($PidPath, "$($p.Id)", $Utf8)
+  [System.IO.File]::WriteAllText($FilePath, $profile, $Utf8)
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Milliseconds 500
+    foreach ($h in [SpikeNative]::WindowsWithClass('Chrome_WidgetWin_1')) {
+      if ([SpikeNative]::IsWindowVisible($h) -and [SpikeNative]::Title($h).Contains($EdgeMarker)) {
+        return @{ Pid = $p.Id; Hwnd = $h; Profile = $profile }
+      }
+    }
+  }
+  throw 'no Edge window with the check page'
+}
+
+function Get-EdgeTextArea([IntPtr]$hwnd) {
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+  $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+  foreach ($el in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)) {
+    # The address bar is an Edit too; the textarea is inside the document.
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $parent = $walker.GetParent($el)
+    while ($parent -and $parent.Current.ControlType -ne [System.Windows.Automation.ControlType]::Document) { $parent = $walker.GetParent($parent) }
+    if ($parent) { return $el }
+  }
+  return $null
+}
+
+function Read-EdgeText([IntPtr]$hwnd) {
+  $el = Get-EdgeTextArea $hwnd
+  if (-not $el) { throw 'no textarea in the Edge window' }
+  $vp = $null
+  if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) {
+    return @{ Text = $vp.Current.Value; Via = 'ValuePattern textarea' }
+  }
+  throw 'textarea has no ValuePattern'
+}
+
+# Ends the processes of the Edge instance on $profile (only those) and deletes the profile.
+function Close-OwnEdge([string]$profile) {
+  $ended = 0
+  if ($profile) {
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'")) {
+      if ($p.CommandLine -and $p.CommandLine.Contains($profile)) {
+        Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+        $ended++
+      }
+    }
+    Start-Sleep -Milliseconds 1500
+    Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  Remove-Item -LiteralPath $PidPath, $FilePath -Force -ErrorAction SilentlyContinue
+  return @{ Ended = $ended; ProfileLeft = $(if ($profile -and (Test-Path -LiteralPath $profile)) { 'yes' } else { 'no' }) }
+}
+
+function Invoke-Ime {
+  Add-Field 'mode' 'ime'
+  Add-Field 'target' $Target
+  Add-BuildFacts
+  if (-not (Test-Path -LiteralPath $ImeKeysPath)) { throw 'no ime-keys.txt' }
+  $keys = [System.IO.File]::ReadAllText($ImeKeysPath, $Utf8) -replace "`r", '' -replace '\\n', "`n" -replace '\\b', "`b"
+  $keys = $keys.TrimEnd(' ')
+  foreach ($ch in $keys.ToCharArray()) {
+    if (-not $ImeKeyMap.ContainsKey([string]$ch)) { throw "no key for '$ch'" }
+  }
+  Add-Field 'keys' $keys
+
+  if ($Target -eq 'notepad') {
+    $existing = Get-NotepadPids
+    if ($existing.Count -gt 0 -or (Get-NotepadWindowCount) -gt 0) {
+      Add-Field 'status' 'refused: notepad already running'
+      return
+    }
+  }
+  $previous = [ImeNative]::Active()
+  Add-Field 'profile_before' ([ImeNative]::Describe($previous))
+  $edgeProfile = ''
+  if ($Target -eq 'notepad') {
+    $w = Open-OwnNotepad
+  } else {
+    $w = Open-OwnEdge
+    $edgeProfile = $w.Profile
+  }
+  $read = { param($h) if ($Target -eq 'notepad') { Read-DocumentText $h } else { Read-EdgeText $h } }
+  Add-Field 'target_pid' "$($w.Pid)"
+  try {
+    if ($Target -eq 'notepad') {
+      $method = Set-OwnForeground $w.Hwnd
+      $el = Get-DocumentElement $w.Hwnd
+    } else {
+      $method = [SpikeNative]::Focus($w.Hwnd)
+      $el = Get-EdgeTextArea $w.Hwnd
+    }
+    Add-Field 'foreground_method' $(if ($method) { $method } else { 'none worked' })
+    if ($el -and $method) { try { $el.SetFocus() } catch { } }
+    Start-Sleep -Milliseconds 300
+    $hr = [ImeNative]::ActivateFluentim()
+    Add-Field 'activate_hr' ('0x{0:X8}' -f $hr)
+    Start-Sleep -Milliseconds 500
+    Add-Field 'profile_active' ([ImeNative]::Describe([ImeNative]::Active()))
+    $tmp = [uint32]0
+    $thread = [SpikeNative]::GetWindowThreadProcessId($w.Hwnd, [ref]$tmp)
+    Add-Field 'keyboard_layout' ('{0:X8}' -f ([SpikeNative]::GetKeyboardLayout($thread).ToInt64() -band 0xFFFFFFFF))
+    $dll = @(Get-Process -Id $tmp -Module -ErrorAction SilentlyContinue | Where-Object { $_.ModuleName -like 'fluentim-tsf-*' })
+    Add-Field 'dll_loaded' $(if ($dll.Count) { $dll[0].ModuleName } else { 'no' })
+    Start-Sleep -Milliseconds $WaitMs
+
+    if ([SpikeNative]::GetForegroundWindow() -ne $w.Hwnd) {
+      Add-Field 'status' 'not typed: own window is not the foreground window'
+      return
+    }
+    $stopped = ''
+    $n = 0
+    foreach ($ch in $keys.ToCharArray()) {
+      if ([SpikeNative]::GetForegroundWindow() -ne $w.Hwnd) { $stopped = 'foreground changed while typing'; break }
+      if ($ch -eq "`n") {
+        Start-Sleep -Milliseconds 2000
+        $n++
+        Add-Field "before_enter_$n" (& $read $w.Hwnd).Text
+      }
+      $k = $ImeKeyMap[[string]$ch]
+      [void][SpikeNative]::Key([uint16]$k[0], [uint16]$k[1])
+      Start-Sleep -Milliseconds 60
+    }
+    Add-Field 'typed' $(if ($stopped) { "partial: $stopped" } else { 'yes' })
+    Start-Sleep -Milliseconds 2000
+    $rb = & $read $w.Hwnd
+    Add-Field 'readback_via' $rb.Via
+    Add-Field 'readback' $rb.Text
+    $dll = @(Get-Process -Id $tmp -Module -ErrorAction SilentlyContinue | Where-Object { $_.ModuleName -like 'fluentim-tsf-*' })
+    Add-Field 'dll_loaded_after' $(if ($dll.Count) { $dll[0].ModuleName } else { 'no' })
+    Add-Field 'status' $(if ($stopped) { 'partial' } else { 'typed' })
+  } finally {
+    if ($Target -eq 'notepad') {
+      $c = Close-OwnNotepad $w.Pid $w.File
+      Add-Field 'target_closed' $(if ($c.Alive -eq 'no') { 'yes' } else { 'no' })
+      Add-Field 'notepad_saved' $c.Saved
+    } else {
+      $c = Close-OwnEdge $edgeProfile
+      Add-Field 'target_closed' "ended $($c.Ended) processes"
+      Add-Field 'edge_profile_left' $c.ProfileLeft
+    }
+    try {
+      Add-Field 'restore_hr' ('0x{0:X8}' -f [ImeNative]::Activate($previous))
+      Add-Field 'profile_after' ([ImeNative]::Describe([ImeNative]::Active()))
+    } catch { Add-Field 'restore' ('error: ' + $_.Exception.Message) }
+  }
+}
+
 try {
   switch ($Mode) {
+    'ime' { Invoke-Ime }
     'spike' { Invoke-Spike }
     'open' {
       Add-Field 'mode' 'open'
