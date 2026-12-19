@@ -41,6 +41,18 @@ fn toggle_keys() {
 }
 
 #[test]
+fn toggle_keys_with_alt_but_not_ctrl() {
+    // Alt+Hankaku/Zenkaku (and Alt+` of a US keyboard on a Japanese layout)
+    // arrives as the Kanji key with Alt down.
+    for vk in [VK_KANJI, VK_OEM_AUTO, VK_OEM_ENLW] {
+        assert_eq!(translate(vk, None, MOD_ALT, false), Input::Toggle(None), "vk {vk:#x}");
+        assert_eq!(translate(vk, None, MOD_ALT | MOD_SHIFT, true), Input::Toggle(None), "vk {vk:#x}");
+        assert_eq!(translate(vk, None, MOD_CTRL, false), Input::Pass, "vk {vk:#x}");
+    }
+    assert_eq!(translate(VK_NONCONVERT, None, MOD_ALT, false), Input::Pass);
+}
+
+#[test]
 fn ctrl_j_and_k_only_with_ctrl_alone() {
     assert_eq!(translate(0x4A, None, MOD_CTRL, false), Input::Key(Key::Convert));
     assert_eq!(translate(0x4B, None, MOD_CTRL, true), Input::Key(Key::Approve));

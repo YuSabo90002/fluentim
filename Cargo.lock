@@ -19,7 +19,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "fluentim-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fluentim-input",
  "fluentim-log",
@@ -30,7 +30,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-eval"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "fluentim-fcitx5",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-fcitx5"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "fluentim-core",
@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-input"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "fluentim-rule",
@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-log"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fluentim-paths",
  "libc",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-mitsume"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "fluentim-input",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-parity"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "fluentim-mitsume",
@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-paths"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fluentim-log",
  "windows-sys",
@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-rule"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "serde",
@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-tsf"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fluentim-core",
  "fluentim-input",

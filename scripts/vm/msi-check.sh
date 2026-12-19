@@ -11,7 +11,8 @@
 #     4. msiexec /i /qn で入れる（記録は VM の %USERPROFILE%\fluentim-dev\msi\install.log）
 #     5. 入ったことを確かめる: ファイル、COM のキー（InprocServer32 が入れた DLL）、
 #        TSF のプロファイル、利用者の入力方式の一覧
-#     6. tsf-check.sh の tsf_type で Notepad と Edge に打つ（読み戻しが日本語になること）
+#     6. tsf-check.sh の tsf_type で Notepad と Edge に打つ（読み戻しが日本語になること）。
+#        tsf_start で、fluentim で起動したメモ帳がオンで始まり、Alt+` で切り替わることを確かめる
 #     7. msiexec /x /qn で外し（uninstall.log）、COM のキー・プロファイル・利用者の一覧から
 #        消えたことを確かめる。フォルダーが残ればそのファイルを出す（使用中の DLL は再起動で消える）
 #
@@ -105,6 +106,7 @@ msi_main() {
   for target in $TARGETS; do
     tsf_type "$tmp" "$dll" "$target"
   done
+  tsf_start "$tmp" "$dll"
 
   # 7. 外す
   code="$(spike_ssh "start \"\" /wait msiexec /x %USERPROFILE%\\$MSTAGE\\$msi_name /qn /norestart /l*v %USERPROFILE%\\$MSTAGE\\uninstall.log & call echo %^ERRORLEVEL%" | tr -dc '0-9')"

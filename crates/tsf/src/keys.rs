@@ -41,6 +41,12 @@ pub const VK_OEM_ENLW: u16 = 0xF4;
 /// with an empty preedit the machine returns false and the application gets
 /// the key.
 pub fn translate(vk: u16, ch: Option<char>, mods: u32, active: bool) -> Input {
+    // Kanji and the Hankaku/Zenkaku key, also with Alt: a Japanese layout
+    // makes Alt+Hankaku/Zenkaku (where the ` key of a US keyboard is) the
+    // Kanji key with Alt still down.
+    if mods & MOD_CTRL == 0 && matches!(vk, VK_KANJI | VK_OEM_AUTO | VK_OEM_ENLW) {
+        return Input::Toggle(None);
+    }
     if mods & (MOD_CTRL | MOD_ALT) != 0 {
         // Ctrl alone (no Shift, no Alt): Ctrl+J converts, Ctrl+K approves.
         if mods & (MOD_CTRL | MOD_ALT | MOD_SHIFT) == MOD_CTRL {
@@ -53,8 +59,6 @@ pub fn translate(vk: u16, ch: Option<char>, mods: u32, active: bool) -> Input {
         return Input::Pass;
     }
     match vk {
-        // Kanji and the Hankaku/Zenkaku key.
-        VK_KANJI | VK_OEM_AUTO | VK_OEM_ENLW => return Input::Toggle(None),
         VK_NONCONVERT => return Input::Toggle(Some(false)),
         // The conversion key does what Ctrl+J does.
         VK_CONVERT => return Input::Key(Key::Convert),
