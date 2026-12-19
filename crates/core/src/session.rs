@@ -27,7 +27,10 @@
 //! place of `log`) allows it goes to the worker ([`JudgeWorker::learn`]), which
 //! keeps it in the engine's confirmed history and input history. The histories
 //! are read once when the judge is built and saved by
-//! `fluentim_log::LearnStore` on the worker thread after a quiet moment.
+//! `fluentim_log::LearnStore` on the worker thread after a quiet moment, under
+//! the store's lock, merged with what other processes saved meanwhile
+//! (`fluentim_mitsume::merge`). A frontend whose processes share the files
+//! (Windows) also calls [`sync_learning`] when it gains or loses the focus.
 //! Everything stays on this machine.
 //!
 //! Settings come from `config.txt` ([`crate::config`]). Each session compares
@@ -66,6 +69,7 @@ use crate::config::{LogSettings, Settings, parse_config};
 use crate::learning;
 use crate::logging::{self, FieldInfo, Recorder, Sink};
 use crate::worker::JudgeWorker;
+use fluentim_rule::LearnedFiles;
 
 /// The key was taken by the IME.
 pub const RESULT_CONSUMED: u32 = 1;
@@ -179,14 +183,34 @@ fn load_learned(judge: &mut fluentim_mitsume::ImeJudge) {
     eprintln!("fluentim: 学習: 確定の履歴 {h} 件、入力履歴 {i} 件");
 }
 
-/// Saves what the judge learned (on the worker thread).
-fn learned_saver() -> impl FnMut(fluentim_rule::Learned) + Send + 'static {
-    let mut store = LearnStore::at_default();
-    move |files| {
-        for (name, text) in files {
-            // A failure is dropped (the store warns once); input goes on.
-            let _ = store.save(name, &text);
+/// The learned histories' files (on the worker thread): read at any time,
+/// written under the store's lock. Several processes may share them
+/// (Windows).
+struct SharedFiles {
+    store: LearnStore,
+    held: Option<fluentim_log::LearnLock>,
+}
+
+impl LearnedFiles for SharedFiles {
+    fn read(&mut self, name: &str) -> Option<String> {
+        self.store.read(name)
+    }
+    fn lock(&mut self) -> bool {
+        // A failure warns once (the store) and leaves what was learned in
+        // memory for the next try.
+        if self.held.is_none() {
+            self.held = self.store.lock().ok();
         }
+        self.held.is_some()
+    }
+    fn write(&mut self, name: &'static str, text: &str) -> bool {
+        self.held.is_some() && self.store.save(name, text).is_ok()
+    }
+}
+
+impl crate::worker::LearnStore for SharedFiles {
+    fn release(&mut self) {
+        self.held = None;
     }
 }
 
@@ -197,13 +221,24 @@ static LEARNING_ALLOWED: AtomicBool = AtomicBool::new(true);
 /// Turns local learning off for the whole process, whatever `config.txt`
 /// says: the saved histories are neither read nor written and nothing is
 /// learned. Call it before the first [`worker`] call. The Windows text
-/// service does so until its sensitive-field gate exists.
+/// service does so in an AppContainer process.
 pub fn forbid_learning() {
     LEARNING_ALLOWED.store(false, Ordering::SeqCst);
 }
 
 fn learning_allowed() -> bool {
     LEARNING_ALLOWED.load(Ordering::SeqCst)
+}
+
+/// Asks the worker (when open) to read what other processes saved and save
+/// what was learned here, now, on its thread. Never blocks; nothing happens
+/// while learning is forbidden ([`forbid_learning`]).
+pub fn sync_learning() {
+    if learning_allowed()
+        && let Some(Some(w)) = worker_state()
+    {
+        w.sync();
+    }
 }
 
 static WORKER: OnceLock<Option<JudgeWorker>> = OnceLock::new();
@@ -217,7 +252,7 @@ pub fn worker() -> Option<&'static JudgeWorker> {
             load_mitsume().map(|j| {
                 let w = JudgeWorker::with_key(MITSUME_KEY, j);
                 if learning_allowed() {
-                    w.set_saver(learned_saver());
+                    w.set_store(SharedFiles { store: LearnStore::at_default(), held: None });
                 } else {
                     w.set_learning(false);
                 }

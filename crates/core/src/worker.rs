@@ -23,10 +23,13 @@
 //! Local learning (issue #4): [`JudgeWorker::learn`] and
 //! [`JudgeWorker::set_learning`] queue their work in order (none is dropped,
 //! unlike judgment requests); the worker thread applies it between two jobs,
-//! before the next judgment. What was learned is handed to the saver
-//! ([`JudgeWorker::set_saver`]) on the worker thread once the queue has been
-//! quiet for [`SAVE_IDLE`], and at least every [`SAVE_EVERY`] while typing
-//! goes on, so a save never waits on a keystroke and never blocks one.
+//! before the next judgment. What was learned goes to the files
+//! ([`JudgeWorker::set_store`], [`Judge::sync_learned`]) on the worker thread
+//! once the queue has been quiet for [`SAVE_IDLE`], and at least every
+//! [`SAVE_EVERY`] while typing goes on, so a save never waits on a keystroke
+//! and never blocks one. [`JudgeWorker::sync`] asks for the same at once,
+//! also with nothing learned: a frontend whose files other processes share
+//! (Windows) reads what they wrote.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,20 +37,55 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use fluentim_input::JudgeTicket;
-use fluentim_rule::{Commit, Judge, Learned, Response};
+use fluentim_rule::{Commit, Judge, Learned, LearnedFiles, Response};
 
 /// How long the learn queue stays quiet before what was learned is saved.
 pub const SAVE_IDLE: Duration = Duration::from_secs(3);
 /// The longest time learned data waits to be saved while learning goes on.
 pub const SAVE_EVERY: Duration = Duration::from_secs(60);
 
-/// Called on the worker thread with what was learned, to save it.
-pub type Saver = Box<dyn FnMut(Learned) + Send>;
+/// Where learned data is kept, used on the worker thread: the files
+/// ([`LearnedFiles`]) and the end of each sync.
+pub trait LearnStore: LearnedFiles + Send {
+    /// The sync is over: let go of the lock, if held.
+    fn release(&mut self);
+}
+
+/// A [`LearnStore`] with no files that hands what is written to a saver
+/// ([`JudgeWorker::set_saver`]).
+struct Saver<F> {
+    saver: F,
+    files: Learned,
+}
+
+impl<F: FnMut(Learned) + Send> LearnedFiles for Saver<F> {
+    fn read(&mut self, _name: &str) -> Option<String> {
+        None
+    }
+    fn lock(&mut self) -> bool {
+        true
+    }
+    fn write(&mut self, name: &'static str, text: &str) -> bool {
+        self.files.push((name, text.to_string()));
+        true
+    }
+}
+
+impl<F: FnMut(Learned) + Send> LearnStore for Saver<F> {
+    fn release(&mut self) {
+        let files = std::mem::take(&mut self.files);
+        if !files.is_empty() {
+            (self.saver)(files);
+        }
+    }
+}
 
 /// Learning work, applied in order.
 enum LearnJob {
     Commit(Commit),
     Enable(bool),
+    /// Read and write the files now.
+    Sync,
 }
 
 /// Called on the worker thread with the ticket and its judgment.
@@ -84,7 +122,7 @@ struct Queue {
     /// Number of swaps done by the worker thread.
     epoch: AtomicU64,
     /// Where learned data goes (none: it stays in memory).
-    saver: Mutex<Option<Saver>>,
+    store: Mutex<Option<Box<dyn LearnStore>>>,
 }
 
 impl Queue {
@@ -195,9 +233,23 @@ impl JudgeWorker {
         self.queue.ready.notify_one();
     }
 
-    /// Sets where learned data is saved (on the worker thread).
+    /// Queues bringing the files and what was learned together now
+    /// ([`Judge::sync_learned`]): what other processes saved is read, and
+    /// what was learned here is saved.
+    pub fn sync(&self) {
+        self.queue.lock().learn.push(LearnJob::Sync);
+        self.queue.ready.notify_one();
+    }
+
+    /// Sets where learned data is kept (used on the worker thread).
+    pub fn set_store(&self, store: impl LearnStore + 'static) {
+        *self.queue.store.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(store));
+    }
+
+    /// Sets a store that reads nothing and hands what is saved to `saver`
+    /// (tests).
     pub fn set_saver(&self, saver: impl FnMut(Learned) + Send + 'static) {
-        *self.queue.saver.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(saver));
+        self.set_store(Saver { saver, files: Vec::new() });
     }
 
     /// Number of judge swaps so far. Inside a completion (on the worker
@@ -225,13 +277,14 @@ impl Drop for JudgeWorker {
     }
 }
 
-/// Hands what `judge` learned to the saver; a panic in either is dropped.
+/// Brings the store and what `judge` learned together; a panic in either is
+/// dropped.
 fn save(judge: &mut BoxedJudge, q: &Queue) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        if let Some(learned) = judge.take_learned()
-            && let Some(saver) = q.saver.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
-        {
-            saver(learned);
+        if let Some(store) = q.store.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            let store: &mut dyn LearnStore = &mut **store;
+            let _ = catch_unwind(AssertUnwindSafe(|| judge.sync_learned(store)));
+            store.release();
         }
     }));
 }
@@ -267,6 +320,7 @@ fn run(mut judge: BoxedJudge, q: &Queue) {
             }
         };
         // Learning first: the next judgment sees what was just committed.
+        let mut now = false;
         for work in learn {
             let _ = catch_unwind(AssertUnwindSafe(|| match &work {
                 LearnJob::Commit(c) => {
@@ -274,9 +328,10 @@ fn run(mut judge: BoxedJudge, q: &Queue) {
                     unsaved = true;
                 }
                 LearnJob::Enable(on) => judge.set_learning(*on),
+                LearnJob::Sync => now = true,
             }));
         }
-        if unsaved && (idle || last_save.elapsed() >= SAVE_EVERY) {
+        if now || (unsaved && (idle || last_save.elapsed() >= SAVE_EVERY)) {
             save(&mut judge, q);
             unsaved = false;
             last_save = Instant::now();

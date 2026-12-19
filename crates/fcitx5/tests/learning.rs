@@ -202,3 +202,20 @@ fn the_worker_learns_in_order_and_saves_after_a_quiet_moment() {
     w.learn(vec![commit("え")]);
     assert!(rx.recv_timeout(SAVE_IDLE + Duration::from_secs(2)).is_err(), "nothing to save while off");
 }
+
+/// `sync` saves at once, without waiting for the quiet moment, after the
+/// learning queued before it.
+#[test]
+fn sync_saves_at_once() {
+    let w = JudgeWorker::new(LearnMock::default());
+    let (tx, rx) = channel();
+    w.set_saver(move |files: Learned| tx.send(files).unwrap());
+    w.set_learning(true);
+    w.learn(vec![commit("か")]);
+    w.sync();
+    let saved = rx.recv_timeout(SAVE_IDLE / 2).expect("saved before the quiet moment");
+    assert_eq!(saved, vec![("history.tsv", "か\n".to_string())]);
+    // Nothing new: a sync saves nothing.
+    w.sync();
+    assert!(rx.recv_timeout(SAVE_IDLE + Duration::from_secs(1)).is_err());
+}

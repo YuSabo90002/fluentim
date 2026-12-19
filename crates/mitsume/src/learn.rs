@@ -11,12 +11,14 @@
 //!
 //! Nothing here touches files: [`Learner::snapshot`] gives each history as the
 //! engine's own TSV text and [`Learner::load`] takes it back; the caller reads and
-//! writes the files. Nothing goes over the network. While learning is off the
+//! writes the files. [`Learner::sync`] merges the files as another process left
+//! them with what was learned here ([`crate::merge`]), for callers that share
+//! the files between processes. Nothing goes over the network. While learning is off the
 //! engine runs with empty histories and the learned ones wait in memory.
 
 use std::path::Path;
 
-use fluentim_rule::{Commit, CommitPiece, Learned};
+use fluentim_rule::{Commit, CommitPiece, Learned, LearnedFiles};
 use mitsume_core::history::{Committed, History};
 use mitsume_core::input_history::InputHistory;
 
@@ -34,6 +36,9 @@ pub struct Learner {
     stash: Option<(History, InputHistory)>,
     /// Something was learned since the last snapshot.
     dirty: bool,
+    /// The files' texts as last loaded or synced (`None`: no file), which
+    /// [`Learner::sync`] merges against.
+    base: [Option<String>; 2],
 }
 
 /// The trailing characters both texts share that are not kana: the punctuation
@@ -136,6 +141,14 @@ impl Learner {
             }
             None => InputHistory::new(),
         };
+        self.base = [history.map(str::to_string), input.map(str::to_string)];
+        self.put(m, h, i);
+        self.dirty = false;
+        warnings
+    }
+
+    /// Puts the histories in use (or in the stash while off).
+    fn put(&mut self, m: &mut Mitsume, h: History, i: InputHistory) {
         match &mut self.stash {
             Some(stash) => *stash = (h, i),
             None => {
@@ -143,8 +156,66 @@ impl Learner {
                 m.rt.engine.set_input_history(i);
             }
         }
+    }
+
+    /// The histories' texts, in use or stashed.
+    fn texts(&self, m: &Mitsume) -> [String; 2] {
+        match &self.stash {
+            Some((h, i)) => [h.to_tsv(), i.to_tsv()],
+            None => [m.rt.engine.history().to_tsv(), m.rt.engine.input_history().to_tsv()],
+        }
+    }
+
+    /// Brings the files and the histories together. The files are read;
+    /// when another process wrote since the last load or sync, or something
+    /// was learned here, they are locked, read again, merged
+    /// ([`crate::merge`]), used from now on and written where they differ
+    /// from disk. A file that could not be written is merged again next time
+    /// (what was learned here stays). While off nothing is read or written:
+    /// the stash is merged once learning is on again.
+    pub fn sync(&mut self, m: &mut Mitsume, files: &mut dyn LearnedFiles) {
+        const NAMES: [&str; 2] = [HISTORY_FILE, INPUT_HISTORY_FILE];
+        if !self.on() {
+            return;
+        }
+        if NAMES.map(|n| files.read(n)) == self.base && !self.dirty {
+            return;
+        }
+        if !files.lock() {
+            return;
+        }
+        let now = NAMES.map(|n| files.read(n));
+        let ours = self.texts(m);
+        let merged = [
+            crate::merge::merge_history(self.base[0].as_deref(), &ours[0], now[0].as_deref()),
+            crate::merge::merge_input_history(self.base[1].as_deref(), &ours[1], now[1].as_deref()),
+        ];
+        let texts = if merged == ours {
+            ours
+        } else {
+            // The engine applies its limits; on a parse failure (not expected
+            // from the merge) ours stay in use.
+            let h = History::parse(&merged[0], Path::new(HISTORY_FILE));
+            let i = InputHistory::parse(&merged[1], Path::new(INPUT_HISTORY_FILE));
+            match (h, i) {
+                (Ok(h), Ok(i)) => {
+                    self.put(m, h, i);
+                    self.texts(m)
+                }
+                _ => ours,
+            }
+        };
         self.dirty = false;
-        warnings
+        for (k, text) in texts.into_iter().enumerate() {
+            if now[k].as_deref() == Some(text.as_str()) || files.write(NAMES[k], &text) {
+                self.base[k] = Some(text);
+            } else {
+                // In use: disk plus what was learned here; next time that
+                // difference is added to the file again.
+                self.base[k] = now[k].clone();
+                self.dirty = true;
+            }
+        }
     }
 
     /// Both histories as their files, when something was learned since the last

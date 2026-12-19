@@ -15,6 +15,15 @@
 //!   changes it). Activation opens both.
 //! - Focus moving to another document, deactivation and a composition the
 //!   application ends all commit the preedit.
+//! - The sensitive-field gate ([`crate::field`]): the first key in a context
+//!   reads its facts (compartments, input scopes, window) and hands the
+//!   session the field; a sensitive one is never learned, and in a
+//!   keyboard-disabled or empty context every key passes through. A focus
+//!   change reads them again at the next key.
+//! - Learning: the files other processes share are read and written
+//!   ([`fluentim_core::sync_learning`]) at activation, when a document of
+//!   this thread gains or loses the focus, and at deactivation. An app in an
+//!   AppContainer never learns.
 //! - Candidate mode: after writing a change the edit session places the
 //!   candidate window ([`candidate::Popup`]) under the target's text extent,
 //!   or hides it; a click on a candidate selects it as cycling does.
@@ -48,7 +57,7 @@ use super::display::{AttributeEnum, AttributeInfo, guid};
 use super::guard::guarded;
 use super::sta::Sta;
 use super::candidate::{self, Placement};
-use super::{bundle, wake};
+use super::{bundle, field, wake};
 use crate::keys::{self, MOD_ALT, MOD_CTRL, MOD_SHIFT};
 use crate::text::{Look, Render};
 
@@ -67,6 +76,15 @@ struct State {
     wake: Option<wake::Window>,
     /// Atoms of the display attributes (input, focused).
     atoms: (u32, u32),
+    /// The `TF_TMF_*` flags of activation.
+    thread_flags: u32,
+    /// The context whose field the session has (`None`: read again at the
+    /// next key).
+    field_context: Option<ITfContext>,
+    /// The process's executable.
+    program: String,
+    /// The field takes no input method ([`crate::field::Facts::no_input`]).
+    no_input: bool,
 }
 
 #[implement(
@@ -97,6 +115,10 @@ impl TextService {
                 context: None,
                 wake: None,
                 atoms: (0, 0),
+                thread_flags: 0,
+                field_context: None,
+                program: String::new(),
+                no_input: false,
             })),
             popup: Sta::new(RefCell::new(candidate::Popup::new())),
         }
@@ -162,6 +184,9 @@ impl TextService_Impl {
         }
         let vk = wparam.0 as u16;
         let st = self.st.borrow();
+        if st.no_input {
+            return None;
+        }
         let active = st.session.machine().is_active();
         let input = keys::translate(vk, character(vk, lparam), modifiers(), active);
         Some((input, keys::would_take(input, st.session.is_open(), active)))
@@ -196,6 +221,22 @@ impl TextService_Impl {
             Some(c) => self.request(&c, render, sync),
             None => Ok(()),
         }
+    }
+
+    /// Hands the session the field of `ctx` when it is not the one it has.
+    fn read_field(&self, ctx: &ITfContext) {
+        let (client, flags, program) = {
+            let st = self.st.borrow();
+            if st.field_context.as_ref().is_some_and(|c| c.as_raw() == ctx.as_raw()) {
+                return;
+            }
+            (st.client, st.thread_flags, st.program.clone())
+        };
+        let facts = field::facts(client, Some(ctx), flags);
+        let mut st = self.st.borrow_mut();
+        st.session.set_field(facts.info(&program));
+        st.no_input = facts.no_input();
+        st.field_context = Some(ctx.clone());
     }
 
     /// Commits the preedit (focus moved away, deactivation).
@@ -421,6 +462,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
     fn Deactivate(&self) -> Result<()> {
         guarded(|| {
             let _ = self.commit_preedit(Cause::Focus);
+            fluentim_core::sync_learning();
             let tm = self.st.borrow().thread_mgr.clone();
             self.popup.borrow_mut().close(tm.as_ref());
             let mut st = self.st.borrow_mut();
@@ -442,17 +484,22 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
             }
             st.composition = None;
             st.context = None;
+            st.field_context = None;
             Ok(())
         })
     }
 }
 
 impl ITfTextInputProcessorEx_Impl for TextService_Impl {
-    fn ActivateEx(&self, ptim: Ref<ITfThreadMgr>, tid: u32, _dwflags: u32) -> Result<()> {
+    fn ActivateEx(&self, ptim: Ref<ITfThreadMgr>, tid: u32, dwflags: u32) -> Result<()> {
         guarded(|| {
             let tm = ptim.ok()?.clone();
-            // No learning until the sensitive-field gate exists (M005).
-            fluentim_core::forbid_learning();
+            // An app in an AppContainer never reads or writes the learned
+            // files (before the engine opens; the whole process).
+            if field::in_app_container() {
+                fluentim_core::forbid_learning();
+            }
+            fluentim_core::sync_learning();
             // SAFETY: the thread manager of this thread.
             if unsafe { tm.GetFocus() }.is_ok() {
                 start_engine();
@@ -489,18 +536,33 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
             st.client = tid;
             st.thread_sink = cookie;
             st.atoms = atoms;
+            st.thread_flags = dwflags;
+            st.field_context = None;
+            st.program = field::program();
             Ok(())
         })
     }
 }
 
 impl ITfKeyEventSink_Impl for TextService_Impl {
+    /// The text service gained or lost the keyboard foreground (another app
+    /// took it, or this one got it back): the shared files are read and
+    /// written, and the field is read again at the next key.
     fn OnSetFocus(&self, _fforeground: BOOL) -> Result<()> {
-        Ok(())
+        guarded(|| {
+            self.st.borrow_mut().field_context = None;
+            fluentim_core::sync_learning();
+            Ok(())
+        })
     }
 
-    fn OnTestKeyDown(&self, _pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guarded(|| Ok(BOOL::from(self.input(wparam, lparam).is_some_and(|(_, take)| take))))
+    fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guarded(|| {
+            if let Some(ctx) = pic.as_ref() {
+                self.read_field(ctx);
+            }
+            Ok(BOOL::from(self.input(wparam, lparam).is_some_and(|(_, take)| take)))
+        })
     }
 
     fn OnTestKeyUp(&self, _pic: Ref<ITfContext>, _wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
@@ -513,6 +575,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(BOOL(0));
             };
             let ctx = pic.ok()?.clone();
+            self.read_field(&ctx);
             let result = {
                 let mut st = self.st.borrow_mut();
                 st.context = Some(ctx.clone());
@@ -549,7 +612,10 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
             if !pdimfocus.is_null() {
                 start_engine();
             }
-            self.commit_preedit(Cause::Focus)
+            let r = self.commit_preedit(Cause::Focus);
+            self.st.borrow_mut().field_context = None;
+            fluentim_core::sync_learning();
+            r
         })
     }
 

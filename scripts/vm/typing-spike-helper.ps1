@@ -18,7 +18,8 @@
 #          -TempFile (both default to what -Mode open recorded in notepad.pid / notepad.file).
 #   ime    (scripts/vm/tsf-check.sh) like spike, but with the fluentim text service: open its
 #          own -Target (Notepad, or Edge with a fresh profile on a data: page with one
-#          textarea), make the fluentim profile the session's input method
+#          textarea, or with edgepw one password input, whose value reads back empty),
+#          make the fluentim profile the session's input method
 #          (ITfInputProcessorProfileMgr::ActivateProfile, TF_IPPMF_FORSESSION), wait
 #          -WaitMs for the engine, type the keys of ime-keys.txt next to this script
 #          (a-z, space, '-', ',', '.', "\n" for Enter, "\b" for Backspace, "\J" Ctrl+J, "\K" Ctrl+K,
@@ -44,7 +45,7 @@ param(
   [ValidateSet('spike', 'open', 'read', 'close', 'ime')]
   [string]$Mode = 'spike',
   [int]$WaitMs = 8000,
-  [ValidateSet('notepad', 'edge')]
+  [ValidateSet('notepad', 'edge', 'edgepw')]
   [string]$Target = 'notepad',
   [int]$NotepadPid = 0,
   [string]$TempFile = ''
@@ -855,14 +856,15 @@ function Get-CandidateWindow([uint32]$targetPid, [IntPtr]$targetHwnd) {
 }
 
 # The Edge target: a browser instance of its own (a fresh --user-data-dir) on a data: page
-# with one textarea. Returns @{ Pid; Hwnd; Profile }.
+# with one textarea (edgepw: one password input). Returns @{ Pid; Hwnd; Profile }.
 $EdgeMarker = 'fluentim-ime-check'
 function Open-OwnEdge {
   $exe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
     Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
   if (-not $exe) { throw 'msedge.exe not found' }
   $profile = Join-Path $env:TEMP ('fluentim-edge-' + [guid]::NewGuid().ToString('N'))
-  $page = "data:text/html,<title>$EdgeMarker</title><textarea%20autofocus%20style=width:90%25;height:60%25></textarea>"
+  $field = if ($Target -eq 'edgepw') { '<input%20type=password%20autofocus%20style=width:90%25>' } else { '<textarea%20autofocus%20style=width:90%25;height:60%25></textarea>' }
+  $page = "data:text/html,<title>$EdgeMarker</title>$field"
   $p = Start-Process -FilePath $exe -PassThru -ArgumentList @(
     "--user-data-dir=$profile", '--no-first-run', '--no-default-browser-check', '--disable-sync',
     '--disable-background-networking', '--disable-features=msImplicitSignin', '--new-window', $page)
@@ -894,6 +896,8 @@ function Get-EdgeTextArea([IntPtr]$hwnd) {
 }
 
 function Read-EdgeText([IntPtr]$hwnd) {
+  # A password's value is not exposed.
+  if ($Target -eq 'edgepw') { return @{ Text = ''; Via = 'password (not read)' } }
   $el = Get-EdgeTextArea $hwnd
   if (-not $el) { throw 'no textarea in the Edge window' }
   $vp = $null

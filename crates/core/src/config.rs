@@ -141,9 +141,11 @@ pub const KEYS: &[&str] = &[
 /// for it).
 pub const REMOVED_KEYS: &[&str] = &["converter", concat!("zenz", "_model")];
 
-/// Applications never logged: terminals and password managers.
-/// Compared case-insensitively with the part of `InputContext::program()` after
-/// its last `/`. `log_exclude` adds to these; it cannot remove them.
+/// Applications never logged (nor learned): terminals and password managers,
+/// of Linux and of Windows (executable names without `.exe`). Compared
+/// case-insensitively with the part of the program after its last `/` or `\`
+/// (fcitx5's `InputContext::program()`, the text service's executable), a
+/// trailing `.exe` dropped. `log_exclude` adds to these; it cannot remove them.
 pub const DEFAULT_LOG_EXCLUDE: &[&str] = &[
     // Terminals.
     "foot",
@@ -189,6 +191,32 @@ pub const DEFAULT_LOG_EXCLUDE: &[&str] = &[
     "kwalletmanager",
     "enpass",
     "proton-pass",
+    // Windows terminals and consoles.
+    "windowsterminal",
+    "wt",
+    "openconsole",
+    "conhost",
+    "cmd",
+    "powershell",
+    "powershell_ise",
+    "pwsh",
+    "mintty",
+    "putty",
+    "conemu",
+    "conemu64",
+    "cmder",
+    "tabby",
+    "mobaxterm",
+    "ttermpro",
+    "securecrt",
+    // Windows password managers and credential prompts.
+    "dashlane",
+    "nordpass",
+    "roboform",
+    "lastpass",
+    "keeperpasswordmanager",
+    "pwsafe",
+    "credentialuibroker",
 ];
 
 /// The input log settings of `config.txt`.

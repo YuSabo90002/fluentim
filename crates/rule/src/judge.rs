@@ -89,6 +89,20 @@ pub struct Commit {
 /// The files of what a judge has learned: `(file name, contents)`.
 pub type Learned = Vec<(&'static str, String)>;
 
+/// The saved files of what a judge learned, as [`Judge::sync_learned`] uses
+/// them.
+pub trait LearnedFiles {
+    /// The text of the file `name` now (`None`: no such file).
+    fn read(&mut self, name: &str) -> Option<String>;
+    /// Holds the files for this process alone until the sync ends (a lock
+    /// other processes respect); returns whether it does. Read again after
+    /// it: another process may have written meanwhile.
+    fn lock(&mut self) -> bool;
+    /// Replaces the file `name` with `text` (under the lock); returns
+    /// whether it did.
+    fn write(&mut self, name: &'static str, text: &str) -> bool;
+}
+
 pub trait Judge {
     fn judge(&mut self, req: &Request<'_>) -> anyhow::Result<Response>;
     fn draft(&mut self, reading: &str) -> anyhow::Result<Vec<SpanCandidate>>;
@@ -111,6 +125,20 @@ pub trait Judge {
     /// otherwise, and always while learning is off). The default has nothing.
     fn take_learned(&mut self) -> Option<Learned> {
         None
+    }
+
+    /// Brings the saved files and what was learned together. A judge whose
+    /// files several processes share merges what the others wrote. The
+    /// default saves [`Judge::take_learned`] under the lock and reads
+    /// nothing.
+    fn sync_learned(&mut self, files: &mut dyn LearnedFiles) {
+        if let Some(learned) = self.take_learned()
+            && files.lock()
+        {
+            for (name, text) in learned {
+                files.write(name, &text);
+            }
+        }
     }
 
     /// [`Judge::judge`] with English spellings as candidates of their spans of

@@ -238,3 +238,28 @@ fn names_with_a_directory_part_are_refused() {
         assert_eq!(store.read(name), None, "{name}");
     }
 }
+
+#[test]
+fn the_lock_holds_the_files_for_one_holder_at_a_time() {
+    let t = Tmp::new();
+    let dir = t.0.join("fluentim").join("learn");
+    let mut store = LearnStore::at(dir.clone());
+    let held = store.lock().unwrap();
+    // The directory the lock created has the store's DACL.
+    let (protected, sids) = dacl_of(&dir);
+    assert!(protected && sids.len() == 2, "{sids:?}");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let d = dir.clone();
+    let other = std::thread::spawn(move || {
+        let mut s = LearnStore::at(d);
+        tx.send(s.lock().is_ok()).unwrap();
+    });
+    assert!(rx.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "waits while held");
+    drop(held);
+    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(3)), Ok(true), "gets it once let go");
+    other.join().unwrap();
+    // A directory open to a broad group is not locked.
+    let open = t.0.join("open");
+    dir_with(&open, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;OW)(A;OICI;FR;;;WD)");
+    assert_eq!(LearnStore::at(open).lock().map(|_| ()), Err(WriteError::Permissions));
+}

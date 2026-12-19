@@ -1427,8 +1427,10 @@ saved = learn_state()
 check("learn: the directory is under the temporary XDG_STATE_HOME",
       os.path.realpath(LEARNDIR).startswith(os.path.realpath(STATE) + os.sep), True)
 check("learn: the directory is 0700", os.path.isdir(LEARNDIR) and stat.S_IMODE(os.stat(LEARNDIR).st_mode), 0o700)
-check("learn: both histories saved, 0600",
-      [(n, m) for n, _, _, m in saved], [("history.tsv", 0o600), ("input-history.tsv", 0o600)])
+# `.lock` is the store's lock file (taken while saving; several processes
+# share the files on Windows).
+check("learn: both histories saved, 0600, beside the lock file",
+      [(n, m) for n, _, _, m in saved], [(".lock", 0o600), ("history.tsv", 0o600), ("input-history.tsv", 0o600)])
 check("learn: the confirmed history has entries",
       os.path.isfile(os.path.join(LEARNDIR, "history.tsv")) and len(learned_lines("history.tsv")) > 0, True)
 print(f"     finding: learn: {len(learned_lines('history.tsv')) if saved else 0} confirmed item(s) after two sentences")
