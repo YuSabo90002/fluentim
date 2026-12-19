@@ -8,9 +8,19 @@ fluentim の Windows 版は作っている途中です（[windows-plan.md](windo
 - 確かめたのは Windows 11（25H2）の検証用 VM の、メモ帳と Microsoft Edge の入力欄です。Windows 10 は確かめていません。
 - ARM64 版の Windows には入りません。
 
-## インストーラーを作る
+## インストーラーを手に入れる
 
-配布しているインストーラーはまだありません。Linux の Nix で作ります（Microsoft の Visual Studio のライセンスへの同意を含むビルドです。[windows-plan.md](windows-plan.md) の「決めたこと」）。
+[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) から `fluentim-<版>-x64.msi` をダウンロードします。
+
+Release には、ファイルの SHA256 も書いてあります。PowerShell で次を実行すると、ダウンロードしたファイルの値が出ます。Release に書いてある値と同じなら、壊れたり差し替えられたりしていません。
+
+```powershell
+Get-FileHash .\fluentim-0.1.0-x64.msi -Algorithm SHA256
+```
+
+### 自分で作る
+
+インストーラーは Linux の Nix で作れます（Microsoft の Visual Studio のライセンスへの同意を含むビルドです。[windows-plan.md](windows-plan.md) の「決めたこと」）。
 
 ```sh
 nix build .#msi-windows
@@ -21,7 +31,7 @@ nix build .#msi-windows
 ## 入れる
 
 1. `fluentim-0.1.0-x64.msi` を開きます。
-2. インストーラーには署名がないので、ダウンロードしたファイルでは SmartScreen が「Windows によって PC が保護されました」と出します。自分で作ったファイルだと確かめたうえで、「詳細情報」→「実行」を選びます。
+2. インストーラーには署名がないので、ダウンロードしたファイルでは SmartScreen が「Windows によって PC が保護されました」と出します。Release の SHA256 と同じファイル（または自分で作ったファイル）だと確かめたうえで、「詳細情報」→「実行」を選びます。
 3. コンピューター全体に入れるので、ユーザー アカウント制御（管理者の確認）が出ます。「はい」を選びます。
 
 入れたファイルは `C:\Program Files\fluentim` の下に置かれます。

@@ -1,6 +1,6 @@
 # fluentim
 
-fluentim は、変換キーも確定キーも押さずに日本語を入力するための、暗黙確定型の日本語入力メソッドです。Linux の fcitx5 の addon として動きます。
+fluentim は、変換キーも確定キーも押さずに日本語を入力するための、暗黙確定型の日本語入力メソッドです。Linux の fcitx5 の addon として動きます。Windows 版（TSF の文字入力サービス）は試用の段階です。
 
 ローマ字で打ち続けると、打っている途中の文のうち、もう変わらないと判断できた左側の文節から自動で本文に流れていきます（確定します）。迷っている文節は「〔 〕」で囲んで preedit に残し、続きの文脈を見てから決めます。選び直したいときだけ `Ctrl+J` で候補を出します。
 
@@ -17,7 +17,9 @@ fluentim は以前 sekkai という名前でした。
 
 ## 動作環境
 
-- Linux の fcitx5（Wayland の text-input-v3・text-input-v1、X11 の IM モジュール・XIM）。IBus・macOS・Windows・Android には対応しません。
+- Linux の fcitx5（Wayland の text-input-v3・text-input-v1、X11 の IM モジュール・XIM）。
+- Windows 11・10 の x86_64（TSF、試用。[Windows 版の導入](docs/windows-install.md)）。
+- IBus・macOS・Android と、ARM64 の Windows には対応しません。
 - AVX2・FMA・F16C のある x86_64 の CPU。
 - Nix（flake）でビルドします。
 
@@ -35,11 +37,14 @@ i18n.inputMethod = {
 
 その後、fcitx5 の入力メソッドの一覧に `fluentim` を足します。`nix profile` で入れる方法を含め、詳しくは[導入](docs/install.md)を見てください。
 
+Windows では、[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) からインストーラー（`fluentim-<版>-x64.msi`）をダウンロードして入れます。署名がないので SmartScreen の警告が出ます。詳しくは [Windows 版の導入](docs/windows-install.md) を見てください。
+
 ## ドキュメント
 
 | 文書 | 内容 |
 |------|------|
 | [導入](docs/install.md) | 動作環境・ビルド・NixOS と `nix profile` での入れ方・有効にする手順 |
+| [Windows 版の導入](docs/windows-install.md)・[使い方と設定](docs/windows-usage.md) | インストーラーの入手と入れ方・外し方・学習・知られている制限 |
 | [操作マニュアル](docs/manual.md) | 打ち方・preedit の見方・確定・候補の選び直し・直し方・英単語・キーの一覧・困ったとき |
 | [設定（config.txt）](docs/configuration.md) | key と値・既定値・読み直しの時機・書き間違えたとき |
 | [学習](docs/learning.md) | 覚えること・置き場・覚えない場面・止め方と消し方 |
