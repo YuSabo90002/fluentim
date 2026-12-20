@@ -37,7 +37,7 @@ ls -R "$out"
 
 `ls -R` の出力で次を見ます。
 
-- 名前がすべて `fluentim` であること。対象は `lib/fcitx5/fluentim.so`、`share/fcitx5/addon/fluentim.conf`、`share/fcitx5/inputmethod/fluentim.conf`、`share/fluentim/` です。
+- 名前がすべて `fluentim` であること。対象は `lib/fcitx5/fluentim.so`、`share/fcitx5/addon/fluentim.conf`、`share/fcitx5/inputmethod/fluentim.conf`、`share/icons/hicolor/*/apps/fluentim.svg`、`share/fluentim/` です。
 - `share/fluentim/mitsume-v1-nano/` に `config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors`・`english.dat` があること。`system.dict` と `zenz-v3.1-*` がないこと（M008 で消しました）。
 - `bin/` がないこと。
 

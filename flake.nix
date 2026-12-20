@@ -75,13 +75,18 @@
           tsf-windows = import ./nix/tsf-windows.nix {
             inherit pkgs mitsume;
             windowsToolchain = windowsToolchainFor [ ];
+            icon = icon-windows;
           };
+          # The Windows icon (fluentim.ico) made from docs/logo.
+          # Run: nix build .#icon-windows
+          icon-windows = import ./nix/icon-windows.nix { inherit pkgs; };
           # The Windows installer (per-machine x64 MSI, wixl).
           # Run: nix build .#msi-windows
           #      bash scripts/vm/msi-check.sh result
           msi-windows = import ./nix/msi-windows.nix {
             inherit pkgs fluentim;
             tsf = tsf-windows;
+            icon = icon-windows;
           };
         }
       );

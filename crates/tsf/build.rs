@@ -1,7 +1,10 @@
 //! Windows: the version resource (VERSIONINFO) of the DLL and of
 //! fluentim-setup.exe, compiled with llvm-rc (`FLUENTIM_RC`, else `llvm-rc`
 //! on PATH, without the C preprocessor: the script has no includes) and handed
-//! to the linker. Nothing on other targets.
+//! to the linker. With `FLUENTIM_ICON` (the path of fluentim.ico, which
+//! nix/icon-windows.nix makes from the logo), both also carry it as their
+//! first icon resource: the input processor profile's icon is the DLL's icon 0.
+//! Nothing on other targets.
 
 use std::path::Path;
 use std::process::Command;
@@ -9,12 +12,21 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=FLUENTIM_RC");
+    println!("cargo:rerun-if-env-changed=FLUENTIM_ICON");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
     let out = std::env::var("OUT_DIR").expect("OUT_DIR");
     let version = std::env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
     let rc = std::env::var("FLUENTIM_RC").unwrap_or_else(|_| "llvm-rc".into());
+    // The icon first: Windows takes a module's icon 0 from its first icon group.
+    let icon = match std::env::var("FLUENTIM_ICON") {
+        Ok(path) => {
+            println!("cargo:rerun-if-changed={path}");
+            format!("1 ICON \"{}\"\n", path.replace('\\', "/"))
+        }
+        Err(_) => String::new(),
+    };
     // (file type: 1 an application, 2 a DLL), the file name, the description.
     for (kind, ty, file, description) in [
         ("cdylib", 2, format!("fluentim-tsf-{version}.dll"), "fluentim Japanese input (text service)"),
@@ -22,7 +34,7 @@ fn main() {
     ] {
         let script = Path::new(&out).join(format!("version-{kind}.rc"));
         let res = Path::new(&out).join(format!("version-{kind}.res"));
-        std::fs::write(&script, resource(&version, ty, &file, description)).expect("write the resource script");
+        std::fs::write(&script, icon.clone() + &resource(&version, ty, &file, description)).expect("write the resource script");
         let status = Command::new(&rc)
             .args(["/nologo", "/no-preprocess", "/c", "65001", "/fo"])
             .arg(&res)

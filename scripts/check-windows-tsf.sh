@@ -16,7 +16,7 @@
 #   4. DLL の公開する関数はちょうど COM と登録の 8 つ（DllMain・DllGetClassObject・DllCanUnloadNow・
 #      DllRegisterServer・DllUnregisterServer・FluentimEnable・FluentimDisable・FluentimSetDefault）と、
 #      固定版 mitsume-ggml の bridge が自分で公開する mitsume_ggml_* の 8 つ。
-#   5. DLL と EXE に版の情報（VERSIONINFO）がある。
+#   5. DLL と EXE に版の情報（VERSIONINFO）とアイコン（ICON・GROUP_ICON、ロゴ）がある。
 #   6. MSI の File の表がちょうど DLL・EXE・束の 4 ファイル・ライセンスの 9 ファイルで、
 #      取り出した DLL・EXE・束は TSF_OUT と同じバイト列。ライセンスは english-words・sudachidict・
 #      dictionary-oss・mitsume-engine・mitsume-single-kanji・mitsume-signs・ggml・mitsume-v1-nano・
@@ -24,6 +24,7 @@
 #   7. MSI の Registry の表はちょうど COM の 3 行（既定値 fluentim、InprocServer32 = [#TsfDll]、
 #      ThreadingModel = Apartment）、CustomAction の表はちょうど登録の 4 行（register と unregister は
 #      deferred・no-impersonate、enable と disable は deferred・impersonate）。
+#   8. MSI の ARPPRODUCTICON が fluentim.ico で、Icon の表がその 1 行（ロゴ）。
 #
 # 出力: check-windows-tsf: ok で 0、だめなら check-windows-tsf: NG <理由> を 1 行ずつ出して 1。
 # llvm-readobj は PATH か固定版 nixpkgs から、msiinfo・msiextract は .#msi-windows.msitools から取る。
@@ -106,8 +107,10 @@ for f in "$DLL" "$EXE"; do
       [ "${d,,}" = "$n" ] && ng "$(basename "$f"): imports the network DLL $d"
     done
   done
-  # 5. 版の情報
-  readobj --coff-resources "$f" | grep -q 'VERSIONINFO' || ng "$(basename "$f"): no VERSIONINFO resource"
+  # 5. 版の情報とアイコン（出力を読み切ってから探す: grep -q が先に終わると pipefail で落ちる）
+  res="$(readobj --coff-resources "$f")"
+  grep -q 'VERSIONINFO' <<<"$res" || ng "$(basename "$f"): no VERSIONINFO resource"
+  grep -q 'GROUP_ICON' <<<"$res" || ng "$(basename "$f"): no icon resource"
 done
 
 # 4. DLL の公開する関数
@@ -120,9 +123,11 @@ fi
 # 6. MSI のファイル
 msi="$(find "$MSI_OUT" -maxdepth 1 -name 'fluentim-*-x64.msi' | head -n 1)"
 [ -n "$msi" ] || { ng "MSI_OUT: no fluentim-<version>-x64.msi"; finish; }
+msi="$(cd "$(dirname "$msi")" && pwd)/$(basename "$msi")" # 作業 dir から読むので絶対パスに
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-table() { "$MSITOOLS/bin/msiinfo" export "$msi" "$1" | tr -d '\r' | tail -n +4; }
+# 作業 dir で読む: 中身のある表（Icon など）は、msiinfo がその場に <表>/ として書き出す。
+table() { (cd "$work" && "$MSITOOLS/bin/msiinfo" export "$msi" "$1") | tr -d '\r' | tail -n +4; }
 files="$(table File | cut -f3 | sed 's/.*|//' | sort)"
 want="$( { basename "$DLL"; echo fluentim-setup.exe; printf '%s\n' "${BUNDLE[@]}" "${LICENSES[@]}"; } | sort)"
 [ "$files" = "$want" ] || ng "MSI File table differs: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$files") | grep '^[<>]' | tr '\n' ' ')"
@@ -157,5 +162,9 @@ want="$(printf '%s\n' \
   "RegisterProfile	3090	SetupExe	register	" \
   "UnregisterProfile	3154	SetupExe	unregister	" | sort)"
 [ "$ca" = "$want" ] || ng "MSI CustomAction table differs: $(printf '%s' "$ca" | tr '\t\n' ' |')"
+
+# 8. 「インストールされているアプリ」のアイコン
+table Property | grep -qx "ARPPRODUCTICON	fluentim.ico" || ng "MSI ARPPRODUCTICON is not fluentim.ico"
+[ "$(table Icon | cut -f1)" = fluentim.ico ] || ng "MSI Icon table is not exactly fluentim.ico"
 
 finish

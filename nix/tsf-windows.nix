@@ -6,13 +6,14 @@
 # version is in the filename so that a new build can be registered while an
 # application still has the old one loaded), bin/fluentim-setup.exe (what the
 # installer runs to register the profile and enable it for the user; both
-# carry a VERSIONINFO resource) and bin/mitsume-v1-nano/ (the four
+# carry a VERSIONINFO resource and the logo's icon, nix/icon-windows.nix) and bin/mitsume-v1-nano/ (the four
 # bundle files, found next to the DLL). The DLL checks the bundle's file sizes,
 # recorded here at build time, before the engine reads it.
 {
   pkgs,
   mitsume,
   windowsToolchain,
+  icon,
 }:
 
 let
@@ -60,6 +61,8 @@ pkgs.stdenv.mkDerivation {
     CARGO_NET_OFFLINE = "true";
     # crates/tsf/build.rs compiles the VERSIONINFO resources with it.
     FLUENTIM_RC = "${windowsToolchain.tools}/bin/llvm-rc";
+    # ...and their icon (the logo).
+    FLUENTIM_ICON = "${icon}/fluentim.ico";
   };
 
   postPatch = windowsToolchain.patchMitsumeGgml;

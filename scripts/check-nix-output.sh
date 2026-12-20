@@ -44,6 +44,10 @@ required=(
   lib/fcitx5/fluentim.so
   share/fcitx5/addon/fluentim.conf
   share/fcitx5/inputmethod/fluentim.conf
+  share/icons/hicolor/scalable/apps/fluentim.svg
+  share/icons/hicolor/16x16/apps/fluentim.svg
+  share/icons/hicolor/22x22/apps/fluentim.svg
+  share/icons/hicolor/24x24/apps/fluentim.svg
   share/fluentim/licenses/english-words.txt
   share/fluentim/licenses/dictionary-oss.txt
   share/fluentim/licenses/sudachidict.txt
@@ -116,6 +120,7 @@ expect "$addon" Addon Category InputMethod
 expect "$im" InputMethod Name fluentim
 expect "$im" InputMethod Addon fluentim
 expect "$im" InputMethod LangCode ja
+expect "$im" InputMethod Icon fluentim
 
 for name in "${!MITSUME_SHA256[@]}"; do
   f="$out/share/fluentim/mitsume-v1-nano/$name"
