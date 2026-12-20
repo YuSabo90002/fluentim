@@ -5,6 +5,7 @@
 //! - [`text`]: what goes into the document after a change, in UTF-16 units.
 //! - [`candidates`]: what the candidate window shows, paged as in fcitx5.
 //! - [`field`]: the sensitive-field gate (what is never learned).
+//! - [`mode`]: what the input mode indicator in the taskbar shows.
 //! - `setup` (Windows only): registration (the COM class, the profile and its
 //!   categories, enabling for a user), shared by the DLL and
 //!   `fluentim-setup.exe`, which the installer runs.
@@ -20,6 +21,7 @@
 pub mod candidates;
 pub mod field;
 pub mod keys;
+pub mod mode;
 pub mod text;
 
 #[cfg(windows)]

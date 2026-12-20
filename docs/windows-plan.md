@@ -194,7 +194,7 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 ## M004 で分かったこと
 
 - **漢字キー**: 日本語のキーボード配列では、漢字キー（`VK_KANJI`）は TIP のキーのシンクに届かず、Windows が開閉の compartment を切り替える。compartment に従うようにして、漢字キーでもオンとオフが切り替わるようになった。半角/全角キー（`VK_OEM_AUTO`）・無変換キー・変換キーはキーのシンクに届き、表のとおりに動いた。
-- **タスクバーの表示**: 開閉の compartment を合わせても、タスクバーには「あ」「A」が出ず、言語の「日本」だけだった。入力モードの表示には言語バーの項目（`GUID_LBI_INPUTMODE`）が要るとみられるが、まだ作っていない。
+- **タスクバーの表示**: 開閉の compartment を合わせても、タスクバーには「あ」「A」が出ず、言語の「日本」だけだった。入力モードの表示には言語バーの項目（`GUID_LBI_INPUTMODE`、`TF_LBI_STYLE_SHOWNINTRAY`）が要った。2026-12-20 に、スレッドごとにその項目を足し、アイコンを GDI で描いて（「あ」「A」、タスクバーのテーマの色）出すようにした（`crates/tsf/src/tip/indicator.rs`）。
 - **UI Automation の木**: owned な窓は、UI Automation ではデスクトップの直下ではなく、持ち主の窓の子に並ぶ。確認の台本は両方を探す。
 - **BackSpace の編集モード**: 普段の入力では最後の文節はいつも保留（〔 〕）なので、BackSpace は 1 打鍵を消す。編集モードには候補の窓の BackSpace から入る（Linux 版と同じ機械の決まり）。
 - **読点と 〔 〕**: `comma = attach`（既定）でも、`kyouha,kinou` の 「今日は、」 は判定で確定した。config.txt の確認には、何も確定しなくなる `threshold_nats = 1000` を使っている。
