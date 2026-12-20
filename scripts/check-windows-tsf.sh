@@ -123,9 +123,11 @@ fi
 # 6. MSI のファイル
 msi="$(find "$MSI_OUT" -maxdepth 1 -name 'fluentim-*-x64.msi' | head -n 1)"
 [ -n "$msi" ] || { ng "MSI_OUT: no fluentim-<version>-x64.msi"; finish; }
+msi="$(cd "$(dirname "$msi")" && pwd)/$(basename "$msi")" # 作業 dir から読むので絶対パスに
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-table() { "$MSITOOLS/bin/msiinfo" export "$msi" "$1" | tr -d '\r' | tail -n +4; }
+# 作業 dir で読む: 中身のある表（Icon など）は、msiinfo がその場に <表>/ として書き出す。
+table() { (cd "$work" && "$MSITOOLS/bin/msiinfo" export "$msi" "$1") | tr -d '\r' | tail -n +4; }
 files="$(table File | cut -f3 | sed 's/.*|//' | sort)"
 want="$( { basename "$DLL"; echo fluentim-setup.exe; printf '%s\n' "${BUNDLE[@]}" "${LICENSES[@]}"; } | sort)"
 [ "$files" = "$want" ] || ng "MSI File table differs: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$files") | grep '^[<>]' | tr '\n' ' ')"
