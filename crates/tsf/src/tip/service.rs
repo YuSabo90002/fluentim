@@ -48,7 +48,7 @@ use windows::Win32::UI::TextServices::{
     ITfCompartment, ITfCompartmentEventSink, ITfCompartmentEventSink_Impl, ITfCompartmentMgr, ITfCompositionSink,
     ITfCompositionSink_Impl, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, ITfContext, ITfContextComposition, ITfDisplayAttributeInfo,
     ITfDisplayAttributeProvider, ITfDisplayAttributeProvider_Impl, ITfDocumentMgr, ITfEditSession, ITfEditSession_Impl,
-    ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr, ITfRange, ITfSource,
+    ITfInsertAtSelection, ITfKeyEventSink, ITfLangBarItemButton, ITfLangBarItemMgr, ITfKeyEventSink_Impl, ITfKeystrokeMgr, ITfRange, ITfSource,
     ITfTextInputProcessor_Impl, ITfTextInputProcessorEx, ITfTextInputProcessorEx_Impl, ITfThreadMgr,
     ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl, TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START,
     TF_ES_ASYNCDONTCARE, TF_ES_READWRITE, TF_ES_SYNC, TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE,
@@ -59,6 +59,7 @@ use super::display::{AttributeEnum, AttributeInfo, guid};
 use super::guard::guarded;
 use super::sta::Sta;
 use super::candidate::{self, Placement};
+use super::indicator::Indicator;
 use super::{bundle, field, wake};
 use crate::keys::{self, MOD_ALT, MOD_CTRL, MOD_SHIFT};
 use crate::text::{Look, Render};
@@ -93,6 +94,8 @@ struct State {
     /// the activation), never by a person: such a close is undone, so that
     /// fluentim starts open in every app.
     focused: bool,
+    /// The input mode indicator in the taskbar ("あ" or "A").
+    indicator: Option<ComObject<Indicator>>,
 }
 
 #[implement(
@@ -128,6 +131,7 @@ impl TextService {
                 program: String::new(),
                 no_input: false,
                 focused: false,
+                indicator: None,
             })),
             popup: Sta::new(RefCell::new(candidate::Popup::new())),
         }
@@ -280,6 +284,18 @@ impl TextService_Impl {
             // SAFETY: the compartment of this thread's manager.
             let _ = unsafe { c.SetValue(client, &atom_variant(open as u32)) };
         }
+        self.show_mode();
+    }
+
+    /// The indicator shows whether the session is open.
+    fn show_mode(&self) {
+        let (indicator, open) = {
+            let st = self.st.borrow();
+            (st.indicator.clone(), st.session.is_open())
+        };
+        if let Some(i) = indicator {
+            i.set_open(open);
+        }
     }
 
     /// The open/close compartment changed: the session follows it (closing
@@ -304,6 +320,7 @@ impl TextService_Impl {
             st.session.set_open(open);
             st.context.clone()
         };
+        self.show_mode();
         if ctx.is_none() {
             self.hide_candidates();
         }
@@ -434,7 +451,7 @@ impl TextService_Impl {
     }
 }
 
-fn atom_variant(atom: u32) -> VARIANT {
+pub(super) fn atom_variant(atom: u32) -> VARIANT {
     let mut v = VARIANT::default();
     // SAFETY: a VT_I4 variant holds its value in lVal.
     unsafe {
@@ -490,6 +507,9 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
                     if let Ok(src) = tm.cast::<ITfSource>() {
                         let _ = src.UnadviseSink(st.thread_sink);
                     }
+                    if let (Some(i), Ok(lb)) = (st.indicator.take(), tm.cast::<ITfLangBarItemMgr>()) {
+                        let _ = lb.RemoveItem(&i.to_interface::<ITfLangBarItemButton>());
+                    }
                     if let Some(src) = st.openclose.take().and_then(|c| c.cast::<ITfSource>().ok()) {
                         let _ = src.UnadviseSink(st.openclose_sink);
                     }
@@ -539,6 +559,14 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                 let cookie = c.cast::<ITfSource>()?.AdviseSink(&ITfCompartmentEventSink::IID, &openclose_sink)?;
                 (c, cookie)
             };
+            // The indicator in the taskbar; the text service works without it.
+            let open = self.st.borrow().session.is_open();
+            let indicator = Indicator::new(openclose.clone(), tid, open);
+            // SAFETY: the thread manager's language bar and our own item.
+            let added = unsafe {
+                tm.cast::<ITfLangBarItemMgr>().and_then(|lb| lb.AddItem(&indicator.to_interface::<ITfLangBarItemButton>()))
+            }
+            .is_ok();
             let window = wake::Window::new(self.to_object())?;
             let hwnd = window.hwnd();
             let mut st = self.st.borrow_mut();
@@ -554,6 +582,7 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
             st.field_context = None;
             st.program = field::program();
             st.focused = focused;
+            st.indicator = added.then_some(indicator);
             Ok(())
         })
     }

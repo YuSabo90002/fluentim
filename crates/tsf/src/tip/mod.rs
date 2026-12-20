@@ -5,6 +5,7 @@ mod candidate;
 mod display;
 mod field;
 mod guard;
+mod indicator;
 mod service;
 mod sta;
 mod wake;
