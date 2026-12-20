@@ -1,4 +1,4 @@
-# fluentim
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo/fluentim-mark-dark.svg"><img src="docs/logo/fluentim-mark.svg" alt="" width="48" height="48" align="top"></picture> fluentim
 
 fluentim は、変換キーも確定キーも押さずに日本語を入力するための、暗黙確定型の日本語入力メソッドです。Linux の fcitx5 の addon として動きます。Windows 版（TSF の文字入力サービス）は試用の段階です。
 
