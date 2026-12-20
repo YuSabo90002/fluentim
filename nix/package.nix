@@ -92,6 +92,8 @@ stdenv.mkDerivation (finalAttrs: {
       ../Cargo.lock
       ../crates
       ../assets/licenses
+      # The icon of the input method (crates/fcitx5/CMakeLists.txt).
+      ../docs/logo
     ];
   };
 

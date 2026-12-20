@@ -18,6 +18,7 @@
   pkgs,
   tsf,
   fluentim,
+  icon,
 }:
 
 let
@@ -93,6 +94,9 @@ let
              there would be missing afterwards (fluentim-setup.exe: error
              2753, 1603). The files are fluentim's own. -->
         <Property Id="REINSTALLMODE" Value="amus"/>
+        <!-- The icon of fluentim in "Installed apps" (the logo). -->
+        <Icon Id="fluentim.ico" SourceFile="fluentim.ico"/>
+        <Property Id="ARPPRODUCTICON" Value="fluentim.ico"/>
 
         <Directory Id="TARGETDIR" Name="SourceDir">
           <Directory Id="ProgramFiles64Folder">
@@ -165,6 +169,7 @@ pkgs.runCommand "fluentim-msi-${version}"
     ${lib.concatMapStrings (f: "cp ${fluentim}/share/fluentim/licenses/${f} licenses/\n") licenseFiles}
     cp ${modelNotice} licenses/mitsume-v1-nano.txt
     cp ${../LICENSE} licenses/fluentim.txt
+    cp ${icon}/fluentim.ico fluentim.ico
     wixl --arch x64 -o fluentim.msi ${wxs}
     install -Dm644 fluentim.msi "$out/fluentim-${version}-x64.msi"
   ''

@@ -10,4 +10,10 @@
 | `fluentim-icon-small.svg` | 16・24px のアイコン。線を太くし、波の山を 1 つにした形 |
 | `fluentim-mono.svg` | 単色版。`currentColor` で描くので、使う側の文字色になる |
 
+## 使っている場所
+
+- README の見出し: `fluentim-mark.svg`・`fluentim-mark-dark.svg`。
+- fcitx5 の入力メソッドのアイコン（`Icon=fluentim`）: `fluentim-icon.svg` を `share/icons/hicolor/scalable/apps/fluentim.svg` に、`fluentim-icon-small.svg` を 16・22・24px の場所に入れます（`crates/fcitx5/CMakeLists.txt`）。
+- Windows: `nix/icon-windows.nix` が `fluentim-icon-small.svg`（16〜24px）と `fluentim-icon.svg`（32〜256px）から `fluentim.ico` を作ります。文字入力サービスの DLL と `fluentim-setup.exe` のアイコン（入力方式の一覧に出るもの）と、MSI の「インストールされているアプリ」のアイコンになります。
+
 どれもこのリポジトリのほかのファイルと同じ MIT ライセンスです。

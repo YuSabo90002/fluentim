@@ -19,6 +19,7 @@ nix build .#default        # = .#fluentim
 出力には次が入ります。
 
 - `lib/fcitx5/fluentim.so`、`share/fcitx5/addon/fluentim.conf`、`share/fcitx5/inputmethod/fluentim.conf`
+- `share/icons/hicolor/*/apps/fluentim.svg`（入力メソッドのアイコン。ロゴ）
 - `share/fluentim/mitsume-v1-nano/`（Mitsume のモデルと辞書。`config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors` を変更せずに入れ、`english.dat` は Nix のビルドで作ります）
 - `share/fluentim/licenses/`（使用許諾の表示）
 

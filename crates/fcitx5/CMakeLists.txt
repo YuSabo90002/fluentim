@@ -45,3 +45,12 @@ install(TARGETS fluentim DESTINATION "${CMAKE_INSTALL_LIBDIR}/fcitx5")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/fluentim-addon.conf"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/fcitx5/addon" RENAME fluentim.conf)
 install(FILES data/fluentim.conf DESTINATION "${CMAKE_INSTALL_DATADIR}/fcitx5/inputmethod")
+# The icon of the input method (Icon=fluentim): the logo (docs/logo), the
+# small one with thicker lines at 16 to 24 px.
+set(FLUENTIM_LOGO "${CMAKE_CURRENT_SOURCE_DIR}/../../docs/logo")
+install(FILES "${FLUENTIM_LOGO}/fluentim-icon.svg"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps" RENAME fluentim.svg)
+foreach(size 16x16 22x22 24x24)
+    install(FILES "${FLUENTIM_LOGO}/fluentim-icon-small.svg"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}/apps" RENAME fluentim.svg)
+endforeach()
