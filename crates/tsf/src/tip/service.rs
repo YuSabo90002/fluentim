@@ -78,7 +78,7 @@ struct State {
     context: Option<ITfContext>,
     wake: Option<wake::Window>,
     /// Atoms of the display attributes (input, focused).
-    atoms: (u32, u32),
+    atoms: [u32; 3],
     /// The `TF_TMF_*` flags of activation.
     thread_flags: u32,
     /// The context whose field the session has (`None`: read again at the
@@ -125,7 +125,7 @@ impl TextService {
                 composition: None,
                 context: None,
                 wake: None,
-                atoms: (0, 0),
+                atoms: [0; 3],
                 thread_flags: 0,
                 field_context: None,
                 program: String::new(),
@@ -211,10 +211,11 @@ impl TextService_Impl {
         if !st.session.take_dirty() {
             return None;
         }
+        let pending = st.session.pending();
         let m = st.session.machine_mut();
         let commit = m.take_commit();
         let candidates = m.candidates();
-        Some(Render::new(&commit, &m.preedit(), candidates.as_ref()))
+        Some(Render::new(&commit, &m.preedit(), candidates.as_ref(), pending))
     }
 
     /// Writes `render` into `ctx` through an edit session.
@@ -442,7 +443,7 @@ impl TextService_Impl {
             let atoms = self.st.borrow().atoms;
             for &(a, b, look) in &render.spans {
                 let r = sub_range(ec, &preedit, a, b)?;
-                let atom = if look == Look::Focused { atoms.1 } else { atoms.0 };
+                let atom = atoms[look.index()];
                 property.SetValue(ec, &r, &atom_variant(atom))?;
             }
             select(ec, ctx, sub_range(ec, &preedit, render.caret, render.caret)?)?;
@@ -545,7 +546,10 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                 tm.cast::<ITfKeystrokeMgr>()?.AdviseKeyEventSink(tid, &key_sink, true)?;
                 let cookie = tm.cast::<ITfSource>()?.AdviseSink(&ITfThreadMgrEventSink::IID, &thread_sink)?;
                 let categories: ITfCategoryMgr = CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)?;
-                let atoms = (categories.RegisterGUID(&guid(Look::Input))?, categories.RegisterGUID(&guid(Look::Focused))?);
+                let mut atoms = [0u32; 3];
+                for look in Look::ALL {
+                    atoms[look.index()] = categories.RegisterGUID(&guid(look))?;
+                }
                 (cookie, atoms)
             };
             // The text service starts open, as its session does; the compartment

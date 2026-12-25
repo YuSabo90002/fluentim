@@ -1,5 +1,8 @@
 //! The display attributes of the preedit: every span underlined; the target of
-//! candidate mode also highlighted (the system's selection colours).
+//! candidate mode also highlighted (the system's selection colours); the
+//! pending parts (`pending = color`) blue with a dotted underline. Apps draw
+//! what they support: Notepad draws the colour and the dotted line, Edge only
+//! the dotted line.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -7,25 +10,32 @@ use windows::Win32::Foundation::{E_INVALIDARG, E_NOTIMPL, S_FALSE};
 use windows::Win32::UI::TextServices::{
     IEnumTfDisplayAttributeInfo, IEnumTfDisplayAttributeInfo_Impl, ITfDisplayAttributeInfo, ITfDisplayAttributeInfo_Impl,
     TF_ATTR_INPUT, TF_ATTR_TARGET_CONVERTED, TF_CT_NONE, TF_CT_SYSCOLOR, TF_DA_COLOR, TF_DA_COLOR_0, TF_DISPLAYATTRIBUTE,
-    TF_LS_SOLID,
+    TF_CT_COLORREF, TF_LS_DOT, TF_LS_SOLID,
 };
 use windows_core::{BOOL, BSTR, GUID, Result, implement};
 
 use super::guard::guarded;
-use crate::guids::{ATTR_FOCUSED, ATTR_INPUT};
+use crate::guids::{ATTR_FOCUSED, ATTR_INPUT, ATTR_PENDING};
 use crate::text::Look;
 
 /// `COLOR_HIGHLIGHT` and `COLOR_HIGHLIGHTTEXT`.
 const COLOR_HIGHLIGHT: i32 = 13;
 const COLOR_HIGHLIGHTTEXT: i32 = 14;
 
-const LOOKS: [Look; 2] = [Look::Input, Look::Focused];
+const LOOKS: [Look; 3] = Look::ALL;
 
 pub fn guid(look: Look) -> GUID {
     match look {
         Look::Input => ATTR_INPUT,
         Look::Focused => ATTR_FOCUSED,
+        Look::Pending => ATTR_PENDING,
     }
+}
+
+/// A COLORREF (0x00BBGGRR) from 0xRRGGBB.
+fn rgb(c: u32) -> TF_DA_COLOR {
+    let bgr = ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff);
+    TF_DA_COLOR { r#type: TF_CT_COLORREF, Anonymous: TF_DA_COLOR_0 { cr: windows::Win32::Foundation::COLORREF(bgr) } }
 }
 
 fn none() -> TF_DA_COLOR {
@@ -54,6 +64,15 @@ fn attribute(look: Look) -> TF_DISPLAYATTRIBUTE {
             crLine: none(),
             bAttr: TF_ATTR_TARGET_CONVERTED,
         },
+        // The logo's blue (docs/logo).
+        Look::Pending => TF_DISPLAYATTRIBUTE {
+            crText: rgb(0x2F7DE1),
+            crBk: none(),
+            lsStyle: TF_LS_DOT,
+            fBoldLine: BOOL(0),
+            crLine: none(),
+            bAttr: TF_ATTR_INPUT,
+        },
     }
 }
 
@@ -80,6 +99,7 @@ impl ITfDisplayAttributeInfo_Impl for AttributeInfo_Impl {
         Ok(BSTR::from(match self.look {
             Look::Input => "fluentim preedit",
             Look::Focused => "fluentim candidate target",
+            Look::Pending => "fluentim pending",
         }))
     }
 

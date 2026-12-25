@@ -132,6 +132,7 @@ pub const KEYS: &[&str] = &[
     "log_unknown_apps",
     "log_english",
     "log_exclude",
+    "pending",
 ];
 
 /// Keys of earlier versions that are no longer read (M008 T012): `converter`
@@ -255,6 +256,18 @@ impl LogSettings {
     }
 }
 
+/// How the Windows version shows the held and not yet judged parts of the
+/// preedit (`pending`). fcitx5 can only show text, so the Linux version always
+/// wraps them in 〔…〕 whatever this says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pending {
+    /// Blue text with a dotted underline, without the brackets.
+    #[default]
+    Color,
+    /// In 〔…〕 like the Linux version.
+    Bracket,
+}
+
 /// What `config.txt` sets: the state machine's configuration and the input
 /// log settings. `converter` is always [`Converter::Mitsume`] (not a key).
 #[derive(Clone, Debug, PartialEq)]
@@ -266,6 +279,8 @@ pub struct Settings {
     /// `learn` in place of `log`).
     pub learn: bool,
     pub log: LogSettings,
+    /// `pending`: the look of pending parts on Windows (not used on Linux).
+    pub pending: Pending,
 }
 
 impl Default for Settings {
@@ -294,6 +309,7 @@ impl Default for Settings {
             converter: Converter::Mitsume,
             learn: true,
             log: LogSettings::default(),
+            pending: Pending::Color,
         }
     }
 }
@@ -337,6 +353,11 @@ impl Settings {
             // The whole list; its items are joined without a space so the list
             // stays apart from the summary's `, ` separators.
             "log_exclude" => self.log.exclusion_list().join(","),
+            "pending" => match self.pending {
+                Pending::Color => "color",
+                Pending::Bracket => "bracket",
+            }
+            .to_string(),
             _ => return None,
         })
     }
@@ -389,6 +410,13 @@ impl Settings {
                 self.log.exclude =
                     value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
             }
+            "pending" => {
+                self.pending = match value {
+                    "color" => Pending::Color,
+                    "bracket" => Pending::Bracket,
+                    _ => return Err(format!("color か bracket でなければなりません（{value:?}）")),
+                }
+            }
             _ => return Ok(false),
         }
         Ok(true)
@@ -416,6 +444,7 @@ impl Settings {
             "log_unknown_apps" => self.log.unknown_apps = d.log.unknown_apps,
             "log_english" => self.log.english = d.log.english,
             "log_exclude" => self.log.exclude = d.log.exclude,
+            "pending" => self.pending = d.pending,
             _ => {}
         }
     }

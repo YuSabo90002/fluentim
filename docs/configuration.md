@@ -39,6 +39,7 @@ comma = period    # 「、」「，」までを句点と同じに次の打鍵で
 | `punct` | `attach`・`count` | `attach` | 句読点（「、」「。」「，」「．」「？」「！」）の扱い。`attach` は前の文節に付けて一緒に流し、文節として数えない。`count` は 1 つの文節として数える |
 | `comma` | `attach`・`period` | `attach` | 読点（「、」「，」）の扱い。`attach` は `punct` のとおり。`period` は句点と同じに扱い、読点までを決めて次の打鍵で流す（`punct = count` より優先する） |
 | `stable_k` | 1 以上の整数 | `1` | 区切りの安定 K。流す文節の右の文節のうち、区切りが K 回の判定を生き延びたものだけを数える |
+| `pending` | `color`・`bracket` | `color` | Windows 版での保留中の文節の見え方。`color` は「〔 〕」なしの青い文字と点線の下線、`bracket` は「〔 〕」で囲む。Linux 版は fcitx5 が文字しか出せないので、値によらず「〔 〕」で囲む（[Windows 版の使い方](windows-usage.md)） |
 
 既定値は測定で決めた値です（`threshold_nats`・`strong_nats` は `eval/baseline/m008-mitsume-dev-sweep.txt` の格子探索、`judgment` は [M010 の記録](m010-marginal.md)）。変換は組み込みの Mitsume と mitsume-v1-nano だけで、変換器を選ぶ key はありません。
 
@@ -67,7 +68,7 @@ comma = period    # 「、」「，」までを句点と同じに次の打鍵で
 読み直すたびに、fcitx5 のログ（`fcitx5 -rd` の端末）に、効いている値が 1 行出ます。打った文字はログに出ません。
 
 ```text
-fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,…
+fluentim: config: judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1, learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = foot,footclient,…, pending = color
 ```
 
 `log_exclude` には、既定と足した分を合わせた除外リスト全体が出ます。
