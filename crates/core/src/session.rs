@@ -65,7 +65,7 @@ use fluentim_log::{Cause, LearnStore, Record, Writer};
 use fluentim_paths as paths;
 use fluentim_rule::Response;
 
-use crate::config::{LogSettings, Settings, parse_config};
+use crate::config::{LogSettings, Pending, Settings, parse_config};
 use crate::learning;
 use crate::logging::{self, FieldInfo, Recorder, Sink};
 use crate::worker::JudgeWorker;
@@ -383,6 +383,8 @@ pub struct Session {
     learner: Recorder,
     /// Which commits of this session are learned.
     tracker: learning::Tracker,
+    /// `pending` of the last read of `config.txt`.
+    pending: Pending,
 }
 
 impl Default for Session {
@@ -404,7 +406,13 @@ impl Session {
             recorder: Recorder::new(logging::next_ctx()),
             learner: Recorder::new(0),
             tracker: learning::Tracker::default(),
+            pending: Pending::default(),
         }
+    }
+
+    /// How the Windows version shows pending parts (`pending` of `config.txt`).
+    pub fn pending(&self) -> Pending {
+        self.pending
     }
 
     /// The input machine (what to show).
@@ -518,6 +526,7 @@ impl Session {
         eprintln!("fluentim: config: {}", settings.summary());
         // Nothing flushes; the next judgment uses the values.
         self.machine.set_config(settings.input);
+        self.pending = settings.pending;
         // From this key on, the new log keys decide (every session).
         {
             let mut g = log_shared();

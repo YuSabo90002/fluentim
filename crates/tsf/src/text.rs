@@ -3,16 +3,28 @@
 //! code units (TSF's unit) instead of the machine's UTF-8 byte offsets, and
 //! the candidate window of candidate mode.
 
-use fluentim_input::{Candidates, Preedit, SpanKind};
+use fluentim_core::Pending;
+use fluentim_input::{Candidates, PENDING_CLOSE, PENDING_OPEN, Preedit, SpanKind};
 
 use crate::candidates::CandidateView;
 
 /// The look of a preedit span: every span is underlined; the target of
-/// candidate mode is also highlighted.
+/// candidate mode is also highlighted; with `pending = color` the held and not
+/// yet judged parts are blue with a dotted underline instead of in 〔…〕.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
     Input,
     Focused,
+    Pending,
+}
+
+impl Look {
+    pub const ALL: [Look; 3] = [Look::Input, Look::Focused, Look::Pending];
+
+    /// The position of `self` in [`Look::ALL`].
+    pub fn index(self) -> usize {
+        Look::ALL.iter().position(|&l| l == self).expect("listed")
+    }
 }
 
 /// One change to show: `commit` goes into the document for good, then the
@@ -30,21 +42,51 @@ pub struct Render {
 }
 
 impl Render {
-    /// From the machine's commit text, preedit and candidate list.
-    pub fn new(commit: &str, preedit: &Preedit, candidates: Option<&Candidates>) -> Render {
-        let to16 = |byte: usize| utf16_offset(&preedit.text, byte);
+    /// From the machine's commit text, preedit and candidate list. With
+    /// [`Pending::Color`] the 〔〕 around the pending runs are dropped and the
+    /// pending spans get [`Look::Pending`]; with [`Pending::Bracket`] the
+    /// preedit is shown as the machine wrote it.
+    pub fn new(commit: &str, preedit: &Preedit, candidates: Option<&Candidates>, pending: Pending) -> Render {
+        let color = pending == Pending::Color;
+        // Byte offsets of the dropped brackets (each one UTF-16 unit).
+        let mut dropped: Vec<usize> = Vec::new();
+        if color {
+            for &(a, b, kind) in &preedit.spans {
+                if kind != SpanKind::Pending {
+                    continue;
+                }
+                for (i, c) in preedit.text[a.min(b)..b].char_indices() {
+                    if c == PENDING_OPEN || c == PENDING_CLOSE {
+                        dropped.push(a + i);
+                    }
+                }
+            }
+        }
+        let to16 = |byte: usize| {
+            utf16_offset(&preedit.text, byte) - dropped.iter().filter(|&&p| p < byte).count() as u32
+        };
+        let text: String = preedit
+            .text
+            .char_indices()
+            .filter(|(i, _)| !dropped.contains(i))
+            .map(|(_, c)| c)
+            .collect();
         Render {
             commit: commit.encode_utf16().collect(),
-            preedit: preedit.text.encode_utf16().collect(),
+            preedit: text.encode_utf16().collect(),
             caret: to16(preedit.caret),
             spans: preedit
                 .spans
                 .iter()
-                .filter(|(a, b, _)| a < b)
                 .map(|&(a, b, kind)| {
-                    let look = if kind == SpanKind::Selected { Look::Focused } else { Look::Input };
+                    let look = match kind {
+                        SpanKind::Selected => Look::Focused,
+                        SpanKind::Pending if color => Look::Pending,
+                        _ => Look::Input,
+                    };
                     (to16(a), to16(b), look)
                 })
+                .filter(|(a, b, _)| a < b)
                 .collect(),
             candidates: candidates.and_then(CandidateView::new),
         }

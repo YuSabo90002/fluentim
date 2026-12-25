@@ -229,10 +229,11 @@ fn summary_names_every_key_and_value() {
 const DEFAULT_SUMMARY: &str = "judgment = margin, threshold_nats = 1.0, strong_nats = 3.0, hold = 3, homophones = true, \
 reselected = true, disagreement = true, unknown_word = true, punct = attach, comma = attach, stable_k = 1";
 
-/// The learning and input log keys of the default summary, after [`DEFAULT_SUMMARY`].
+/// The learning and input log keys of the default summary, after [`DEFAULT_SUMMARY`],
+/// then `pending` (the Windows version's look, last).
 fn default_log_summary() -> String {
     format!(
-        "learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}",
+        "learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}, pending = color",
         DEFAULT_LOG_EXCLUDE.join(",")
     )
 }
@@ -347,12 +348,30 @@ fn log_flag(s: &LogSettings, key: &str) -> bool {
 #[test]
 fn m008_log_keys_follow_stable_k_in_order() {
     let keys = fluentim_fcitx5::config::KEYS;
-    assert_eq!(keys.len(), 17);
+    assert_eq!(keys.len(), 18);
     assert_eq!(&keys[..11], &[
         "judgment", "threshold_nats", "strong_nats", "hold", "homophones", "reselected", "disagreement", "unknown_word",
         "punct", "comma", "stable_k",
     ]);
-    assert_eq!(&keys[11..], &["learn", "log", "log_xim", "log_unknown_apps", "log_english", "log_exclude"]);
+    assert_eq!(&keys[11..], &["learn", "log", "log_xim", "log_unknown_apps", "log_english", "log_exclude", "pending"]);
+}
+
+/// `pending` (the Windows version's look of pending parts): `color` by default,
+/// `bracket` like the Linux version; another value warns and keeps the default.
+#[test]
+fn pending_reads_color_and_bracket() {
+    use fluentim_core::Pending;
+    assert_eq!(Settings::default().pending, Pending::Color);
+    for (text, want) in [("pending = bracket\n", Pending::Bracket), ("pending = color\n", Pending::Color), ("pending=bracket # Linux の見た目\n", Pending::Bracket)] {
+        let (s, w) = parse_config(text);
+        assert!(w.is_empty(), "{text}: {w:?}");
+        assert_eq!(s.pending, want, "{text}");
+        assert!(s.summary().ends_with(&format!(", pending = {}", s.value("pending").unwrap())), "{}", s.summary());
+    }
+    let (s, w) = parse_config("pending = blue\n");
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].contains("pending") && w[0].contains("既定値 color"), "{w:?}");
+    assert_eq!(s.pending, Pending::Color);
 }
 
 #[test]
@@ -427,7 +446,7 @@ fn m008_summary_has_the_five_keys_and_the_whole_list() {
     assert!(!line.contains('\n'));
     assert!(
         line.ends_with(&format!(
-            "stable_k = 1, learn = on, log = off, log_xim = on, log_unknown_apps = on, log_english = on, log_exclude = {},slack",
+            "stable_k = 1, learn = on, log = off, log_xim = on, log_unknown_apps = on, log_english = on, log_exclude = {},slack, pending = color",
             DEFAULT_LOG_EXCLUDE.join(",")
         )),
         "{line}"

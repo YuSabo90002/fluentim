@@ -23,7 +23,7 @@ pub mod session;
 pub mod worker;
 
 pub use config::{
-    Converter, DEFAULT_JUDGMENT, LogSettings, MARGINAL_RHO, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Settings,
+    Converter, DEFAULT_JUDGMENT, LogSettings, MARGINAL_RHO, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Pending, Settings,
     converter_thresholds, parse_config,
 };
 pub use session::{Input, Notifier, RESULT_CONSUMED, RESULT_MODE_CHANGED, Session, forbid_learning, mitsume_dirs, preload, sync_learning, worker, worker_state};
