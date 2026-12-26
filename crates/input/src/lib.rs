@@ -2092,20 +2092,32 @@ impl InputMachine {
         else {
             return Vec::new();
         };
-        // Segments decided by a reflected judgment (not those forced by a period), except
-        // a boundary the judgment put there for the spelling being typed (INTENT C11).
-        let ends: Vec<usize> = self.segs.iter().filter(|s| s.decided && !s.spelled_cut).map(|s| s.end).collect();
-        if !ends.is_empty()
-            && let Some(p) = (start + 1..ke).rev().find(|&p| self.clean_cut(p).is_some_and(|r| ends.contains(&r)))
-        {
-            start = p;
+        // The finder reads the whole letter run: a judgment that came back while a word
+        // was still being typed (`goog` decided as ごお) does not cut the word it finds.
+        let whole = keys[start..].find(|c: char| c.is_ascii_alphabetic()).map(|f| start + f);
+        let mut answer = whole.and_then(|w| Some((w, self.finder.as_ref()?.find(&keys[w..])?)));
+        if answer.is_none() {
+            // Segments decided by a reflected judgment (not those forced by a period), except
+            // a boundary the judgment put there for the spelling being typed (INTENT C11).
+            let ends: Vec<usize> = self.segs.iter().filter(|s| s.decided && !s.spelled_cut).map(|s| s.end).collect();
+            if !ends.is_empty()
+                && let Some(p) = (start + 1..ke).rev().find(|&p| self.clean_cut(p).is_some_and(|r| ends.contains(&r)))
+            {
+                start = p;
+            }
         }
         let Some(first) = keys[start..].find(|c: char| c.is_ascii_alphabetic()) else { return Vec::new() };
         start += first;
+        if answer.is_none() && Some(start) != whole {
+            answer = self.finder.as_ref().and_then(|f| f.find(&keys[start..])).map(|found| (start, found));
+        }
+        if let Some((w, _)) = answer {
+            start = w;
+        }
         let run = &keys[start..];
         let rule = english_word(run);
         let typed = |a: usize, b: usize| self.keys[a..b].to_string();
-        if let Some(found) = self.finder.as_ref().and_then(|f| f.find(run)) {
+        if let Some((_, found)) = answer {
             let mut out: Vec<Eng> = Vec::new();
             for sp in found {
                 let (ks, e) = (start + sp.start, start + sp.end);
