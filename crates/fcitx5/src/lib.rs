@@ -135,7 +135,7 @@ impl FluentimContext {
             .spans
             .iter()
             .map(|&(a, b, kind)| {
-                let attr = if kind == SpanKind::Selected { SPAN_FOCUSED } else { SPAN_INPUT };
+                let attr = if matches!(kind, SpanKind::Selected | SpanKind::Editing) { SPAN_FOCUSED } else { SPAN_INPUT };
                 (a as u32, b as u32, attr)
             })
             .collect();

@@ -229,7 +229,7 @@ fn edit_mode_brackets_each_side() {
     assert!(m.handle(Key::Convert));
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.mode(), Mode::Edit);
-    assert_eq!(parts(&m.preedit())[0], ("neko".to_string(), SpanKind::Romaji));
+    assert_eq!(parts(&m.preedit())[0], ("neko".to_string(), SpanKind::Editing));
     assert_eq!(parts(&m.preedit())[2], ("〔居る〕".to_string(), SpanKind::Pending));
     assert_pairs(&m);
     assert!(m.handle(Key::Right));
@@ -238,7 +238,7 @@ fn edit_mode_brackets_each_side() {
     let p = m.preedit();
     assert_eq!(
         parts(&p),
-        owned(&[("〔猫〕", SpanKind::Pending), ("ga", SpanKind::Romaji), ("〔居る〕", SpanKind::Pending)])
+        owned(&[("〔猫〕", SpanKind::Pending), ("ga", SpanKind::Editing), ("〔居る〕", SpanKind::Pending)])
     );
     assert_eq!(p.caret, "〔猫〕".len());
     assert_pairs(&m);

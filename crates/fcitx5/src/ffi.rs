@@ -231,7 +231,8 @@ pub unsafe extern "C" fn fluentim_preedit_span_count(p: *mut FluentimContext) ->
 }
 
 /// Span `i`: byte range and attribute (`FLUENTIM_SPAN_FOCUSED` for the target of
-/// candidate mode, `FLUENTIM_SPAN_INPUT` otherwise).
+/// candidate mode and the segment being edited in edit mode, `FLUENTIM_SPAN_INPUT`
+/// otherwise).
 ///
 /// # Safety
 /// `p` is a live context; the out pointers are valid.
