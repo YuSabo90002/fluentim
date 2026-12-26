@@ -15,7 +15,7 @@ fluentim の Windows 版は作っている途中です（[windows-plan.md](windo
 Release には、ファイルの SHA256 も書いてあります。PowerShell で次を実行すると、ダウンロードしたファイルの値が出ます。Release に書いてある値と同じなら、壊れたり差し替えられたりしていません。
 
 ```powershell
-Get-FileHash .\fluentim-0.1.4-x64.msi -Algorithm SHA256
+Get-FileHash .\fluentim-0.1.5-x64.msi -Algorithm SHA256
 ```
 
 ### 自分で作る
@@ -26,17 +26,17 @@ Get-FileHash .\fluentim-0.1.4-x64.msi -Algorithm SHA256
 nix build .#msi-windows
 ```
 
-`result/fluentim-0.1.4-x64.msi` ができます。これを Windows に写します。
+`result/fluentim-0.1.5-x64.msi` ができます。これを Windows に写します。
 
 ## 入れる
 
-1. `fluentim-0.1.4-x64.msi` を開きます。
+1. `fluentim-0.1.5-x64.msi` を開きます。
 2. インストーラーには署名がないので、ダウンロードしたファイルでは SmartScreen が「Windows によって PC が保護されました」と出します。Release の SHA256 と同じファイル（または自分で作ったファイル）だと確かめたうえで、「詳細情報」→「実行」を選びます。
 3. コンピューター全体に入れるので、ユーザー アカウント制御（管理者の確認）が出ます。「はい」を選びます。
 
 入れたファイルは `C:\Program Files\fluentim` の下に置かれます。
 
-- `fluentim-tsf-0.1.4.dll`: 文字入力サービス（TSF）。
+- `fluentim-tsf-0.1.5.dll`: 文字入力サービス（TSF）。
 - `fluentim-setup.exe`: インストーラーが登録に使う補助のプログラム。
 - `mitsume-v1-nano\`: 変換の辞書とモデル（Mitsume）。
 - `licenses\`: fluentim と、Mitsume のエンジンとモデル・ggml・SCOWL・Mozc の辞書・SudachiDict・Unicode のデータのライセンスと帰属表示。
@@ -67,5 +67,5 @@ nix build .#msi-windows
 
 ## 知られている制限
 
-- 入力方式を fluentim にしたまま使うアプリのそれぞれが、辞書（157 MB、読むだけで共有）とモデル（約 20 MB）を読み込みます。
+- 入力方式を fluentim にしたまま使うアプリのそれぞれが、辞書（157 MB、読むだけで共有）とモデル（約 20 MB）を読み込みます。0.1.5 からは、英単語を探すための英単語の一覧（english.dat、5.6 MB）と、モデルのうち英単語の判定に使う部分も、もう 1 組読み込みます。
 - 署名がないので、SmartScreen と、会社などで署名のないソフトを止める設定のある PC では入れられないことがあります。
