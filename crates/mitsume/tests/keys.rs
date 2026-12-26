@@ -125,3 +125,47 @@ fn without_a_finder_the_built_in_rule_stays() {
     assert!(m.handle(Key::Space));
     assert_eq!(m.take_commit(), "きょうはtest ");
 }
+
+/// Types `keys` one at a time with the finder, and after each key judges the
+/// reading with the bundle's judge and applies the result (judgments come back
+/// while the word is still being typed, as when typing by hand), then Enter.
+fn typed_judged(keys: &str) -> String {
+    use fluentim_rule::Judge;
+    static J: OnceLock<std::sync::Mutex<fluentim_mitsume::ImeJudge>> = OnceLock::new();
+    let j = J.get_or_init(|| {
+        let dir = std::env::var_os("FLUENTIM_TEST_MITSUME_IME").expect("FLUENTIM_TEST_MITSUME_IME is not set");
+        let judge = fluentim_mitsume::ImeJudge::open(std::path::Path::new(&dir), fluentim_mitsume::ime_threads())
+            .expect("the bundle opens");
+        std::sync::Mutex::new(judge)
+    });
+    let mut j = j.lock().unwrap_or_else(|e| e.into_inner());
+    let mut m = InputMachine::new(RuleConfig::default());
+    let f: Arc<dyn EnglishFinder> = finder();
+    m.set_english_finder(Some(f));
+    let mut out = String::new();
+    for c in keys.chars() {
+        assert!(m.handle(Key::Char(c)), "{keys:?}: {c:?} not eaten");
+        while let Some(t) = m.judge_ticket() {
+            let resp = j.judge_spelled(&t.request(), &t.spellings).expect("judges");
+            if !m.apply_judgment(&t, &resp) {
+                break;
+            }
+        }
+        out.push_str(&m.take_commit());
+    }
+    // Enter flushes and then goes on to the application (false).
+    assert!(!m.handle(Key::Enter));
+    out.push_str(&m.take_commit());
+    out
+}
+
+/// A judgment that came back while the word was still being typed (`git` -> ぎt,
+/// decided) does not keep the finished word from being English (found on the
+/// Windows version, 2026-12-26: `githubnipushsuru` had become ギテゅbにプshする and
+/// `googletokeiyakusuru` 郷ｇェと契約する).
+#[test]
+fn judgments_while_typing_do_not_cut_the_english_word() {
+    let got: Vec<String> =
+        ["googletokeiyakusuru", "githubnipushsuru", "kyouhatest"].iter().map(|k| typed_judged(k)).collect();
+    assert_eq!(got, ["Googleと契約する", "GitHubにpushする", "今日はtest"]);
+}
