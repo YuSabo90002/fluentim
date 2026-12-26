@@ -32,7 +32,7 @@ fn check(m: &InputMachine) {
     assert_mode_well_formed(m);
     let p = m.preedit();
     for (s, k) in parts(&p) {
-        if k != SpanKind::Romaji {
+        if !matches!(k, SpanKind::Editing | SpanKind::Romaji) {
             assert!(!s.chars().any(|c| c.is_ascii_alphabetic()), "romaji outside the edited segment: {p:?}");
         }
     }
@@ -40,7 +40,7 @@ fn check(m: &InputMachine) {
 
 fn caret_in_segment(m: &InputMachine) -> usize {
     let p = m.preedit();
-    let (s, _, _) = *p.spans.iter().find(|s| s.2 == SpanKind::Romaji).expect("edited segment");
+    let (s, _, _) = *p.spans.iter().find(|s| s.2 == SpanKind::Editing).expect("edited segment");
     p.caret - s
 }
 
@@ -53,7 +53,7 @@ fn backspace_on_a_decided_end_opens_edit_mode() {
     assert_eq!(m.mode(), Mode::Edit);
     assert_eq!(m.take_commit(), "");
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("が", SpanKind::Decided), ("iru", SpanKind::Romaji)]));
+    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("が", SpanKind::Decided), ("iru", SpanKind::Editing)]));
     assert_eq!(p.caret, p.text.len());
     assert_eq!(m.candidates(), None);
     check(&m);
@@ -101,7 +101,7 @@ fn backspace_in_candidate_mode_edits_the_range() {
     assert_eq!(m.candidates(), None);
     assert_eq!(m.take_commit(), "");
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("neko", SpanKind::Romaji), ("が", SpanKind::Decided), ("居る", SpanKind::Decided)]));
+    assert_eq!(parts(&p), owned(&[("neko", SpanKind::Editing), ("が", SpanKind::Decided), ("居る", SpanKind::Decided)]));
     assert_eq!(p.caret, 4);
     check(&m);
 
@@ -113,7 +113,7 @@ fn backspace_in_candidate_mode_edits_the_range() {
     assert_eq!(m.candidates().unwrap().range, "ねこが");
     assert!(m.handle(Key::Backspace));
     let p = m.preedit();
-    assert_eq!(parts(&p)[0], ("nekoga".to_string(), SpanKind::Romaji));
+    assert_eq!(parts(&p)[0], ("nekoga".to_string(), SpanKind::Editing));
     assert_eq!(p.caret, 6);
     check(&m);
 }
@@ -168,7 +168,7 @@ fn backspace_at_the_segment_start() {
     assert_eq!(caret_in_segment(&m), 0);
     assert!(m.handle(Key::Backspace));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("giru", SpanKind::Romaji)]));
+    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("giru", SpanKind::Editing)]));
     assert_eq!(caret_in_segment(&m), 1, "the caret stays where it was, after 「g」");
     assert_eq!(m.take_commit(), "");
     check(&m);
@@ -206,7 +206,7 @@ fn moving_across_segments() {
     settle(&mut m, &mut j);
     assert!(m.handle(Key::Left));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("ga", SpanKind::Romaji), ("〔いる〕", SpanKind::Pending)]));
+    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("ga", SpanKind::Editing), ("〔いる〕", SpanKind::Pending)]));
     assert_eq!(caret_in_segment(&m), 2);
     check(&m);
     let t = m.judge_ticket().expect("the segment left is judged again");
@@ -219,17 +219,17 @@ fn moving_across_segments() {
         ]
     );
     settle(&mut m, &mut j);
-    assert_eq!(parts(&m.preedit()), owned(&[("猫", SpanKind::Decided), ("ga", SpanKind::Romaji), ("居る", SpanKind::Decided)]));
+    assert_eq!(parts(&m.preedit()), owned(&[("猫", SpanKind::Decided), ("ga", SpanKind::Editing), ("居る", SpanKind::Decided)]));
     assert_eq!(m.take_commit(), "");
 
     // Right: inside, then across to いる (caret at its start), then out at the end.
     assert!(m.handle(Key::Right));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("〔が〕", SpanKind::Pending), ("iru", SpanKind::Romaji)]));
+    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("〔が〕", SpanKind::Pending), ("iru", SpanKind::Editing)]));
     assert_eq!(caret_in_segment(&m), 0);
     assert!(m.judge_ticket().is_some(), "が is judged again");
     settle(&mut m, &mut j);
-    assert_eq!(parts(&m.preedit()), owned(&[("猫", SpanKind::Decided), ("が", SpanKind::Decided), ("iru", SpanKind::Romaji)]));
+    assert_eq!(parts(&m.preedit()), owned(&[("猫", SpanKind::Decided), ("が", SpanKind::Decided), ("iru", SpanKind::Editing)]));
     for _ in 0..3 {
         assert!(m.handle(Key::Right));
     }
@@ -352,7 +352,7 @@ fn a_row_across_the_boundary_keeps_every_keystroke() {
     // nearest clean cut (「ki|tte」), and 切っ, cut in two, shows its rest as hiragana.
     assert!(m.handle(Key::Backspace));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("〔き〕", SpanKind::Pending), ("tte", SpanKind::Romaji)]));
+    assert_eq!(parts(&p), owned(&[("〔き〕", SpanKind::Pending), ("tte", SpanKind::Editing)]));
     check(&m);
     assert!(m.handle(Key::Enter));
     settle(&mut m, &mut j);
@@ -394,7 +394,7 @@ fn e14_every_scene_is_well_formed() {
         settle(&mut m, &mut j);
         check(&m);
         if m.mode() == Mode::Edit {
-            assert_eq!(parts(&m.preedit()).iter().filter(|(_, k)| *k == SpanKind::Romaji).count(), 1);
+            assert_eq!(parts(&m.preedit()).iter().filter(|(_, k)| *k == SpanKind::Editing).count(), 1);
         }
     }
 }

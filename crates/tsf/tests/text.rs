@@ -38,6 +38,16 @@ fn render_converts_caret_and_spans() {
     assert_eq!(r.candidates, None);
 }
 
+/// The segment being edited in edit mode is emphasized like the target of
+/// candidate mode; unresolved romaji at the end stays plain input.
+#[test]
+fn the_edited_segment_is_focused_and_trailing_romaji_is_not() {
+    let text = "猫iruk".to_string();
+    let preedit = Preedit { caret: 4, spans: vec![(0, 3, SpanKind::Decided), (3, 6, SpanKind::Editing), (6, 7, SpanKind::Romaji)], text };
+    let r = Render::new("", &preedit, None, Pending::Color);
+    assert_eq!(r.spans, vec![(0, 1, Look::Input), (1, 4, Look::Focused), (4, 5, Look::Input)]);
+}
+
 #[test]
 fn empty_render() {
     let r = Render::new("", &Preedit { text: String::new(), caret: 0, spans: vec![] }, None, Pending::Bracket);

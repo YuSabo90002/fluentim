@@ -17,7 +17,8 @@ The candidate window is observed through the
 without classicui and the context asks for a client side input panel, so the
 candidates, the selected one and the aux line come to the harness. Every
 preedit update is checked for its visible format (underline, plus a highlight
-on the target of candidate mode only) and for marks; the result is one check
+on the target of candidate mode or on the romaji being edited in edit mode only)
+and for marks; the result is one check
 at the end. What the candidates are depends on the model and is printed as a
 finding (counts only).
 
@@ -152,11 +153,13 @@ state = {"commit": "", "commits": [], "preedit": "", "formats": [], "cursor": 0,
          "candidates": [], "candidate_index": -1, "aux_down": "", "updated": time.time()}
 
 # Every preedit update whose visible format is not underline (plus the
-# highlight of candidate mode on one span), or that shows a mark.
+# highlight of candidate mode, or of the romaji being edited in edit mode, on
+# one span), or that shows a mark.
 format_violations = []
-# The last preedit update had a highlight; whether candidates were shown is
-# known from the UpdateClientSideUI that follows it (fcitx5 sends the preedit
-# first and the input panel after it).
+# The last preedit update had a highlight that is not the romaji of edit mode
+# (ASCII only); whether candidates were shown is known from the
+# UpdateClientSideUI that follows it (fcitx5 sends the preedit first and the
+# input panel after it).
 highlight_pending = [False]
 client_side_ui_count = [0]
 # Every preedit update in order: (empty, caret, highlighted span indexes). The
@@ -187,7 +190,8 @@ def on_preedit(spans, cursor):
         format_violations.append(f"{highlights} highlighted spans")
     if marks_in(text):
         format_violations.append(f"marks in the preedit: {marks_in(text)}")
-    highlight_pending[0] = highlights > 0
+    lit = [t for t, f in pairs if f & HIGHLIGHT]
+    highlight_pending[0] = any(not re.fullmatch(r"[\x21-\x7e]+", t) for t in lit)
     preedit_log.append((text == "", int(cursor), [i for i, v in enumerate(visible) if v & HIGHLIGHT]))
 
 
@@ -628,22 +632,23 @@ def edit_commit():
 def edit_scenes():
     """The edit-mode scenes (19)-(22)."""
     # (19) BackSpace after a sentence ending with a period opens edit mode: the
-    # key is eaten, only the last span is the typed ASCII romaji, the caret is at
-    # the end; Left moves the caret one keystroke; Escape goes back to the preedit
+    # key is eaten, only the last span is the typed ASCII romaji, highlighted
+    # (so edit mode does not look like normal input), the caret is at the end; Left moves the caret one keystroke; Escape goes back to the preedit
     # before BackSpace.
     before, eaten = open_edit()
     check("edit: the sentence ends with 。 before BackSpace", before.endswith("。"), True)
     check("edit: BackSpace eaten", eaten, True)
     spans = state["spans"]
-    # fcitx5 sends neighbouring spans of the same format as one, so the romaji is
-    # found as the ASCII run at the end of the text, not as a span of its own.
+    # The romaji is found as the ASCII run at the end of the text; its own span
+    # (the highlighted one) is checked below.
     m = ASCII_TAIL.search(state["preedit"])
     tail = m.group(0) if m else ""
     rest = state["preedit"][:m.start()] if m else state["preedit"]
     check("edit: the end of the preedit is ASCII romaji", tail != "" and rest != "", True)
     check("edit: no letters before the romaji", re.search(r"[\x21-\x7e]", rest) is None, True)
     check("edit: the caret at the end", state["cursor"], nbytes(state["preedit"]))
-    check("edit: no highlight, no candidates", (highlighted(spans), state["candidates"]), ([], []))
+    check("edit: the romaji is the one highlighted span, no candidates",
+          ([spans[i][0] for i in highlighted(spans)], state["candidates"]), ([tail], []))
     check("edit: nothing committed", edit_commit(), "")
     at_end = state["cursor"]
     check("edit: Left eaten", key("Left"), True)
@@ -1474,7 +1479,7 @@ check("former-name config folder holds only config.txt",
 check("no former-name state folder", os.path.exists(os.path.join(STATE, FORMER)), False)
 
 # Every preedit update of every scene above.
-check("every preedit update: only underline and the leading highlight, no marks", format_violations, [])
+check("every preedit update: only underline and one highlight (candidate target or edited romaji), no marks", format_violations, [])
 
 print("ALL PASSED" if failures == 0 else f"{failures} FAILED")
 sys.exit(1 if failures else 0)

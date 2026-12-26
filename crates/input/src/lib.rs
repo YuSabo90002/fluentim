@@ -272,6 +272,10 @@ pub enum SpanKind {
     /// The target of candidate mode (the selected candidate's range at the head),
     /// shown as the selected candidate.
     Selected,
+    /// The segment being edited in edit mode, shown as its keystrokes with the caret
+    /// inside; the frontends emphasize it as they do [`SpanKind::Selected`], so edit
+    /// mode does not look like unresolved romaji at the end of normal input.
+    Editing,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -950,7 +954,7 @@ impl InputMachine {
             Some(e) => {
                 self.render(&mut text, &mut spans, from, e.rs);
                 caret = Some(text.len() + (e.caret - e.ks));
-                push_span(&mut text, &mut spans, &self.keys[e.ks..e.ke], SpanKind::Romaji);
+                push_span(&mut text, &mut spans, &self.keys[e.ks..e.ke], SpanKind::Editing);
                 self.render(&mut text, &mut spans, e.re, self.reading.len());
                 if e.ke < self.keys.len() {
                     push_span(&mut text, &mut spans, pending.pending(), SpanKind::Romaji);

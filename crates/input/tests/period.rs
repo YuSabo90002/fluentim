@@ -86,7 +86,7 @@ fn backspace_after_period_edits_the_last_segment() {
     let p = m.preedit();
     assert_eq!(
         parts(&p),
-        [("猫".to_string(), SpanKind::Decided), ("が".to_string(), SpanKind::Decided), ("iru.".to_string(), SpanKind::Romaji)]
+        [("猫".to_string(), SpanKind::Decided), ("が".to_string(), SpanKind::Decided), ("iru.".to_string(), SpanKind::Editing)]
     );
     assert_eq!(p.caret, p.text.len());
     assert_mode_well_formed(&m);

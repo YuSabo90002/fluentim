@@ -9,7 +9,8 @@ use fluentim_input::{Candidates, PENDING_CLOSE, PENDING_OPEN, Preedit, SpanKind}
 use crate::candidates::CandidateView;
 
 /// The look of a preedit span: every span is underlined; the target of
-/// candidate mode is also highlighted; with `pending = color` the held and not
+/// candidate mode and the segment being edited in edit mode are also
+/// highlighted; with `pending = color` the held and not
 /// yet judged parts are blue with a dotted underline instead of in 〔…〕.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
@@ -80,7 +81,7 @@ impl Render {
                 .iter()
                 .map(|&(a, b, kind)| {
                     let look = match kind {
-                        SpanKind::Selected => Look::Focused,
+                        SpanKind::Selected | SpanKind::Editing => Look::Focused,
                         SpanKind::Pending if color => Look::Pending,
                         _ => Look::Input,
                     };

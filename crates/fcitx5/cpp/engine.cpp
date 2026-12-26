@@ -277,7 +277,8 @@ void FluentimEngine::updateUI(fcitx::InputContext *ic, FluentimContext *ctx) {
         }
         // Every span is underlined; the state is shown by the characters
         // (decided: kanji and kana, held: hiragana), never by marks. The
-        // target of candidate mode is also highlighted.
+        // target of candidate mode and the segment being edited in edit mode
+        // are also highlighted.
         // DontCommit: on focus out fcitx5 must not commit the shown preedit
         // itself; deactivate() flushes it through the machine (unresolved
         // romaji resolves by the last rule, nothing twice).
