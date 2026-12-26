@@ -83,3 +83,25 @@ pub fn english_word(run: &str) -> Option<(usize, WordClass)> {
     let at = known.or_else(split).or_else(|| cuts.last().copied()).unwrap_or(0);
     Some((at, WordClass::English))
 }
+
+/// One English segment of a letter run that an [`EnglishFinder`] found: the byte range
+/// `[start, end)` of its keystrokes in the run, and how the word is written
+/// (`Google` for `google`) when the finder knows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnglishSpan {
+    pub start: usize,
+    pub end: usize,
+    pub surface: Option<String>,
+}
+
+/// Finds the English segments of a letter run (keystrokes: ASCII letters, with digits
+/// and `-` between them, starting with a letter; the last ones may be unresolved
+/// romaji), anywhere in the run, not only at its end (`googletokeiyakusuru` ->
+/// `google`). The spans are ascending and do not overlap. `None` leaves the run to the
+/// built-in rule ([`english_word`]).
+///
+/// The input machine asks it for every letter run it looks at, several times per
+/// keystroke with the same run, so an implementation should keep its recent answers.
+pub trait EnglishFinder: Send + Sync {
+    fn find(&self, run: &str) -> Option<Vec<EnglishSpan>>;
+}

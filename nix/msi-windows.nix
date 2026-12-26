@@ -34,6 +34,7 @@ let
     "vocab.json"
     "lexicon.dict"
     "model.safetensors"
+    "english.dat"
   ];
   # The licence notices of the Linux package, without its model notice
   # (which names the Linux paths and english.dat), plus fluentim's own.
@@ -61,8 +62,12 @@ let
     http://www.apache.org/licenses/LICENSE-2.0
     The full licence text is in mitsume-engine.txt beside this file.
 
-    config.json, vocab.json, lexicon.dict and model.safetensors are installed
-    unmodified in the mitsume-v1-nano folder next to the text service DLL.
+    config.json, vocab.json, lexicon.dict, model.safetensors and english.dat
+    are installed unmodified in the mitsume-v1-nano folder next to the text
+    service DLL. english.dat is the bundle's romaji-typed English word list,
+    which the text service reads to find where English words are; its words
+    and counts were taken by the authors of mitsume-v1-nano from the text the
+    model was trained on (sizumita/mitsume-v1-dataset).
 
     The engine that runs the bundle is mitsume-engine, Apache-2.0
     (mitsume-engine.txt), with its ggml (MIT, ggml.txt), its single-kanji

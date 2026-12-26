@@ -8,7 +8,8 @@
 # installed) or the former product name, there is no $out/bin, curl is not in
 # the closure, the fcitx5 addon and input method are named `fluentim`, the
 # Mitsume bundle (share/fluentim/mitsume-v1-nano) holds the four pinned files with the SHA-256
-# values of nix/mitsume.nix's `modelHashes` plus english.dat, the eight notices
+# values of nix/mitsume.nix's `modelHashes` plus english.dat with the SHA-256 of its
+# `englishDatFile` fetch, the eight notices
 # are installed (the Mitsume, ggml, Mozc and SudachiDict ones carrying their
 # licence texts, the Mozc and SudachiDict ones describing Mitsume's lexicon),
 # and neither system.dict nor a zenz-v3.1-* model is anywhere in the output
@@ -37,6 +38,11 @@ fi
 for name in config.json vocab.json lexicon.dict model.safetensors; do
   [ -n "${MITSUME_SHA256[$name]:-}" ] || bad "nix/mitsume.nix modelHashes lacks $name"
 done
+# english.dat: the sha256 of `englishDatFile` (the bundle's own, unmodified).
+if [ -f "$MITSUME_NIX" ]; then
+  sha="$(awk '/englishDatFile = fetchurl/ { inside = 1 } inside && match($0, /[0-9a-f]{64}/) { print substr($0, RSTART, RLENGTH); exit }' "$MITSUME_NIX")"
+  if [ -n "$sha" ]; then MITSUME_SHA256[english.dat]=$sha; else bad "nix/mitsume.nix englishDatFile lacks its sha256"; fi
+fi
 
 [ -d "$out" ] || { echo "check-nix-output: $out is not a directory" >&2; exit 1; }
 
@@ -142,7 +148,7 @@ notice() {
   done
 }
 notice mitsume-engine.txt "Apache License" "Version 2.0, January 2004"
-notice mitsume-v1-nano.txt "mitsume-v1-nano" "Apache-2.0" "unmodified" "english.dat" "SCOWL" "does not use it"
+notice mitsume-v1-nano.txt "mitsume-v1-nano" "Apache-2.0" "unmodified" "english.dat" "sizumita/mitsume-v1-dataset"
 notice mitsume-single-kanji.txt "Mozc" "Redistribution and use in source and binary forms" "Neither the name of Google Inc."
 notice mitsume-signs.txt "Unicode" "UNICODE LICENSE V3"
 notice ggml.txt "MIT License" "The ggml authors"

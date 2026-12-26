@@ -46,9 +46,8 @@
           # .#fluentim installs the same four files with english.dat under
           # share/fluentim/mitsume-v1-nano, FLUENTIM_TEST_MITSUME_IME).
           mitsume-v1-nano = mitsume.bundle;
-          # english.dat from the SCOWL list with the one fixed count
-          # `englishCount` (nix/mitsume.nix); not used by the IME (C9).
-          # Rebuild check: nix build .#mitsume-english-dat --rebuild
+          # The bundle's english.dat at the pinned revision (fixed-output
+          # fetch); the IME's English finder reads it.
           mitsume-english-dat = mitsume.englishDat;
           eval = pkgs.callPackage ./nix/eval.nix {
             evalData = eval-data;

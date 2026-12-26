@@ -18,6 +18,7 @@
 
 pub mod ime;
 pub mod judge;
+pub mod keys;
 pub mod learn;
 pub mod merge;
 

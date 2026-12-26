@@ -8,15 +8,15 @@
 #
 # Upstream: https://github.com/sizumita/mitsume-engine (Apache-2.0; ggml MIT),
 # https://huggingface.co/sizumita/mitsume-v1-nano (Apache-2.0). english.dat is
-# not fetched: `englishDat` builds it from fluentim's SCOWL list with the
-# pinned engine's `mitsume-english` (INTENT E7, C9; not used by the IME).
+# the bundle's own, fetched unmodified (`englishDat`); the IME reads it to find
+# English words (docs/english-mixing-plan.md).
 {
   lib,
   fetchgit,
   fetchurl,
   runCommand,
-  # Only `englishTool`/`englishDat` need it; callers that do not use them may
-  # omit it (lazy).
+  # No longer used (english.dat is fetched, not built); kept so that callers
+  # need not change.
   rustPlatform ? null,
   # Only `ggmlBuild.nativeBuildInputs` needs it (lazy, like rustPlatform).
   cmake ? null,
@@ -94,47 +94,22 @@ let
     cflags = "-mavx -mavx2 -mfma -mf16c";
   };
 
-  # The one fixed uniform count every SCOWL word gets in english.dat (C9: no
-  # evaluation-based selection). It is >= mitsume-core's MIN_COUNT 5, so no
-  # word is dropped. Its value has no effect on the IME: the IME never reads
-  # english.dat (English is decided by fluentim's SCOWL classification, E5).
-  englishCount = 50;
-
-  # `mitsume-english` alone, from the pinned source with its own Cargo.lock
-  # (all registry crates, vendored by fixed-output fetches; pure Rust, no
-  # ggml or CMake needed).
-  englishTool = rustPlatform.buildRustPackage {
-    pname = "mitsume-english";
-    version = "0.1.0-${builtins.substring 0 7 engineRev}";
-    src = engineSrc;
-    cargoLock.lockFile = "${engineSrc}/Cargo.lock";
-    cargoBuildFlags = [
-      "-p"
-      "mitsume-tools"
-      "--bin"
-      "mitsume-english"
-    ];
-    doCheck = false;
-    meta.license = lib.licenses.asl20;
+  # english.dat of the bundle at modelRev, unmodified, from a fixed-output
+  # fetch like the other four files but kept out of `bundle` (the M006/M008
+  # evaluation bundle stays the four files). The IME reads it for where the
+  # English words of a letter run are (crates/mitsume/src/keys.rs; owner
+  # rulings of 2026-12-26 in docs/english-mixing-plan.md, replacing INTENT
+  # C9's "english.dat は IME では使わない"). The output holds exactly
+  # english.dat.
+  englishDatFile = fetchurl {
+    name = "english.dat";
+    url = "https://huggingface.co/${modelRepo}/resolve/${modelRev}/english.dat";
+    sha256 = "53247a324f0baeb0da71999aabc991f364fc407209b1587fc9ab28263114e7e3";
   };
-
-  # fluentim's SCOWL list (crates/input/src/english_words.txt).
-  englishWords = builtins.path {
-    path = ../crates/input/src/english_words.txt;
-    name = "english_words.txt";
-  };
-
-  # english.dat: every non-empty, non-`#` line of the SCOWL list as
-  # word<TAB>englishCount, in file order, built against the bundle's pinned
-  # lexicon.dict. The output holds exactly english.dat.
-  englishDat =
-    runCommand "mitsume-english-dat-${builtins.substring 0 7 engineRev}"
-      { nativeBuildInputs = [ englishTool ]; }
-      ''
-        grep -v -e '^#' -e '^$' ${englishWords} | sed 's/$/\t${toString englishCount}/' > words.tsv
-        mkdir -p "$out"
-        mitsume-english --dictionary ${modelFiles."lexicon.dict"} --words words.tsv --out "$out/english.dat"
-      '';
+  englishDat = runCommand "mitsume-english-dat-${builtins.substring 0 7 modelRev}" { } ''
+    mkdir -p "$out"
+    ln -s ${englishDatFile} "$out/english.dat"
+  '';
 in
 {
   inherit
@@ -149,8 +124,6 @@ in
     ggmlSrc
     ggmlBuild
     bundle
-    englishCount
-    englishTool
     englishDat
     ;
   # importCargoLock's outputHashes for the git dependency (one per git commit).
