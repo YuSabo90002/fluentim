@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.def text eol=crlf
+# GitHub の言語の集計から、GSD の道具（JavaScript）を外す。
+.claude/** linguist-vendored
