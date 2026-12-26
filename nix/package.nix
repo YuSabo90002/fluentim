@@ -20,7 +20,7 @@ let
   # The pinned Mitsume engine with its ggml (charter correction 2026-12-16,
   # INTENT C1 "そのまま組み込む"): mitsume-ggml is built by the addon's cargo
   # build and linked statically into fluentim.so (ggml, ggml-base, ggml-cpu
-  # and the bridge), and the mitsume-v1-nano bundle with english.dat is
+  # and the bridge), and the mitsume-v1-nano bundle (with its english.dat) is
   # installed under share/fluentim/mitsume-v1-nano. No other inference
   # library is built in (scripts/check-inference-libs.sh).
   mitsume = import ./mitsume.nix { inherit lib fetchgit fetchurl runCommand rustPlatform cmake; };
@@ -35,11 +35,11 @@ let
     config.json, vocab.json, lexicon.dict and model.safetensors are installed
     unmodified in share/fluentim/mitsume-v1-nano.
 
-    english.dat in the same directory is not part of the upstream bundle: it is
-    built by fluentim from its SCOWL word list (english-words.txt) with the
-    pinned mitsume-engine's mitsume-english, every word with the one fixed
-    count ${toString mitsume.englishCount}. The IME does not use it: English
-    words are decided by fluentim's own SCOWL classification.
+    english.dat (the bundle's romaji-typed English word list) is installed
+    unmodified in the same directory. The IME reads it to find where the
+    English words of a run of letters are; the words and their counts were
+    taken by the authors of mitsume-v1-nano from the text the model was
+    trained on (sizumita/mitsume-v1-dataset).
 
     The engine that runs the bundle is mitsume-engine
     (${mitsume.engineUrl}), revision ${mitsume.engineRev}, Apache-2.0

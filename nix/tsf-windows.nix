@@ -72,7 +72,7 @@ pkgs.stdenv.mkDerivation {
     ${mitsume.ggmlBuild.linkGgml}
     FLUENTIM_BUNDLE_SIZES="$(for f in ${lib.concatStringsSep " " bundleFiles}; do
       printf '%s=%s,' "$f" "$(stat -L -c %s ${mitsume.bundle}/$f)"
-    done)"
+    done)english.dat=$(stat -L -c %s ${mitsume.englishDat}/english.dat)"
     export FLUENTIM_BUNDLE_SIZES
     echo "bundle sizes: $FLUENTIM_BUNDLE_SIZES"
     cargo build --release --locked --offline -p fluentim-tsf
@@ -87,6 +87,8 @@ pkgs.stdenv.mkDerivation {
     for f in ${lib.concatStringsSep " " bundleFiles}; do
       install -Dm644 ${mitsume.bundle}/$f "$out/bin/mitsume-v1-nano/$f"
     done
+    # The bundle's own english.dat (unmodified), for the English finder.
+    install -Dm644 ${mitsume.englishDat}/english.dat "$out/bin/mitsume-v1-nano/english.dat"
     runHook postInstall
   '';
 

@@ -143,7 +143,32 @@ fn mitsume_judge(dir: &Path) -> Option<(fluentim_mitsume::ImeJudge, usize, bool)
     Some((judge, threads, english))
 }
 
-/// Opens Mitsume from the first bundle directory that exists and opens.
+/// The English finder over the bundle's `english.dat`
+/// ([`fluentim_mitsume::keys::KeysFinder`]), opened with the judge from the
+/// same bundle; `None` when it does not open (the input machines then use
+/// their built-in rule only).
+static FINDER: OnceLock<Option<Arc<dyn fluentim_input::EnglishFinder>>> = OnceLock::new();
+
+/// The English finder, once [`worker`] has opened (never blocks).
+fn english_finder() -> Option<Arc<dyn fluentim_input::EnglishFinder>> {
+    FINDER.get().cloned().flatten()
+}
+
+/// Opens the English finder of the bundle in `dir` and prints one line
+/// about the result (paths only).
+fn load_finder(dir: &Path) {
+    let finder = match fluentim_mitsume::keys::KeysFinder::open(dir) {
+        Ok(f) => Some(Arc::new(f) as Arc<dyn fluentim_input::EnglishFinder>),
+        Err(e) => {
+            eprintln!("fluentim: English finder not opened: {e:#}");
+            None
+        }
+    };
+    let _ = FINDER.set(finder);
+}
+
+/// Opens Mitsume from the first bundle directory that exists and opens, and
+/// the English finder from the same directory.
 /// Prints one line about the result (paths only).
 fn load_mitsume() -> Option<fluentim_mitsume::ImeJudge> {
     let loaded = mitsume_dirs()
@@ -160,6 +185,7 @@ fn load_mitsume() -> Option<fluentim_mitsume::ImeJudge> {
             if learning_allowed() {
                 load_learned(&mut judge);
             }
+            load_finder(&dir);
             Some(judge)
         }
         None => {
@@ -564,6 +590,11 @@ impl Session {
         };
         if worker().is_none() || !self.open {
             return 0;
+        }
+        if !self.machine.has_english_finder()
+            && let Some(f) = english_finder()
+        {
+            self.machine.set_english_finder(Some(f));
         }
         let consumed = self.machine.handle(key);
         self.dirty = true;

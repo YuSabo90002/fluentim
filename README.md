@@ -11,7 +11,7 @@ fluentim は以前 sekkai という名前でした。
 - **確定操作が要らない**: 句点や `Enter` を待たずに、確かな文節から順に流れます。句点を打てば、句点までが次の打鍵で流れます。
 - **ローカルの言語モデルで変換**: 変換には [Mitsume](https://github.com/sizumita/mitsume-engine)（mitsume-v1-nano と、それを動かす ggml）を `fluentim.so` に組み込んで使います。推論も記録もすべて手元で行い、打った内容を外部に送りません。
 - **手元で学習する**: 確定した結果を手元のファイルに覚え、次からの変換を自分の書き方に寄せます（既定で有効、`learn = off` で止まります）。
-- **英単語を混ぜて打てる**: ローマ字として読めない英単語は、切り替えなしで英語のまま入ります。
+- **英単語を混ぜて打てる**: ローマ字として読めない英単語は、切り替えなしで英語のまま入ります。英単語の後に空白なしで日本語を続けても書き分けます（`googletokeiyakusuru` → 「Googleと契約する」）。
 - **fcitx5 の標準の表示だけを使う**: 下線つきの preedit と fcitx5 の候補窓だけで動き、独自の窓や色は使いません。
 - **設定はテキスト 1 枚**: `~/.config/fluentim/config.txt` に書きます。設定画面はありません。
 
@@ -77,16 +77,16 @@ fluentim は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソ
 2026-12-16 の憲章の訂正で、固定版の mitsume-engine（ggml を含む）を IME に組み込んでいます（それまでは評価だけで使っていました）。
 
 - エンジン: <https://github.com/sizumita/mitsume-engine>、rev `2eb502377e1b4fcb04fdd3fa20f801dca2b86772`（mitsume-core と mitsume-ggml。`fluentim.so` に静的に組み込み）。ライセンス: Apache-2.0。`share/fluentim/licenses/mitsume-engine.txt` に入れています。
-- モデル: <https://huggingface.co/sizumita/mitsume-v1-nano>、rev `439969321d08f1a198bb0ce77cb933d98b35bd3f`。ライセンス: Apache-2.0。4 つのファイルを変更せずに `share/fluentim/mitsume-v1-nano/` に入れています。出典と扱いを `share/fluentim/licenses/mitsume-v1-nano.txt` に書いています。
+- モデル: <https://huggingface.co/sizumita/mitsume-v1-nano>、rev `439969321d08f1a198bb0ce77cb933d98b35bd3f`。ライセンス: Apache-2.0。english.dat を含む 5 つのファイルを変更せずに `share/fluentim/mitsume-v1-nano/` に入れています。出典と扱いを `share/fluentim/licenses/mitsume-v1-nano.txt` に書いています。
 - エンジンに入っている単漢字の表（Mozc の `single_kanji.tsv` から）: BSD-3-Clause（Google Inc.）。`share/fluentim/licenses/mitsume-single-kanji.txt` に入れています。
 - エンジンに入っている記号の表（Unicode のデータから）: Unicode License v3。`share/fluentim/licenses/mitsume-signs.txt` に入れています。
 - ggml: <https://github.com/ggml-org/ggml>（mitsume-engine の `third_party/ggml`、`4b326040f9303c302abf1ab9703261be2286b167`）。ライセンス: MIT（The ggml authors）。`share/fluentim/licenses/ggml.txt` に入れています。
 
 ### english.dat（Mitsume の英語ファイル）
 
-- 作り方: 固定した mitsume-engine の `mitsume-english` で、Nix のビルドの中で作ります。入力は上の英単語の表の注釈と空行を除いた全語で、どの語にも同じ固定の頻度 `englishCount`（`nix/mitsume.nix`、今は 50）を付けます。辞書は固定した mitsume-v1-nano の `lexicon.dict` です。リポジトリには入れていません。
-- IME では使いません。入力中の英語は、今までどおり fluentim の SCOWL による判別で決めます（所有者の判断 C9）。パッケージに同梱するだけです。そのため頻度の値は評価で選んでおらず、IME の動きに影響しません。
-- 作り直しと照合: `nix build .#mitsume-english-dat --rebuild` で作り直し、前の出力とバイト単位で同じことを Nix が確かめます。導入したファイルとは `cmp "$(nix build .#mitsume-english-dat --no-link --print-out-paths)/english.dat" <fluentim の出力>/share/fluentim/mitsume-v1-nano/english.dat` で照合します。
+- 取得元: 上のモデルと同じ rev の `english.dat`（SHA-256 `53247a324f0baeb0da71999aabc991f364fc407209b1587fc9ab28263114e7e3`）。変更せずに入れています。ライセンス: Apache-2.0（モデルと同じ）。リポジトリには入れていません。
+- 中身: 英単語と、文章に出てきた回数、書き方（`github` → `GitHub`）。ほかに、英語とローマ字の綴りの統計があります。語と回数は、mitsume-v1-nano の作者がモデルの学習用の文章（`sizumita/mitsume-v1-dataset`）から数えたものです。
+- 使い方: 英単語の後に空白なしで日本語が続くとき、英単語の場所と書き方を決めるのに使います（固定版のエンジンの公開の `open_keys`。[english-mixing-plan.md](docs/english-mixing-plan.md)）。漢字への変換には使いません。
 
 ### Mozc OSS 辞書
 

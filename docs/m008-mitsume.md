@@ -8,6 +8,8 @@ M008 で確かめたことと、その結果をまとめる報告です。後の
 
 このクレートが呼ぶのは `GgmlRuntime::open` と、読みを変換する公開の `GgmlRuntime::convert` だけです。`open_keys`・`convert_live`・`record_input`・`set_history_items`・`set_user_lexicon`・`add_extra_dict`・`commit` は呼びません（INTENT N2、C9）。この milestone のこのタスクでは IME・既定・Nix のファイルは何も変えていません。
 
+注記（2026-12-26）: IME は、英単語の後に空白なしで続く日本語を書き分けるため、束の公式の `english.dat` と公開の `Engine::open_keys` を、英単語の場所を決めるのにだけ使うようになりました（所有者の判断、[english-mixing-plan.md](english-mixing-plan.md)）。下の INTENT C9 の「english.dat は IME では使わない」は、その時点の記録です。漢字への変換は今も `convert` だけで行います。
+
 注記（M008 の後）: この段落と下の「呼ぶのは `Mitsume::convert`（…）だけです」の項は、M008 の時点の記録です。後に IME は手元の学習のために、エンジンの `commit` と履歴の API（確定の履歴・入力履歴）を呼ぶようになりました（PR #5、[学習](learning.md)）。学習は手元の PC の中だけで行い、外へは何も送りません。この記録の本文は M008 のことだけを述べ、書き換えていません。
 
 ## wave 1 の確かめ

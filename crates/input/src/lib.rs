@@ -203,7 +203,7 @@ pub mod kana;
 mod log;
 pub mod words;
 
-pub use english::{WordClass, classify, english_word};
+pub use english::{EnglishFinder, EnglishSpan, WordClass, classify, english_word};
 pub use log::{BoundaryCause, FlushPiece, FlushTrigger, LogEvent};
 
 use std::collections::BTreeSet;
@@ -478,9 +478,42 @@ pub struct InputMachine {
     out: String,
     /// The English segments of the current reading with their class,
     /// recomputed whenever the keystrokes or the judged segments change.
-    spellings: Vec<(SpanCandidate, WordClass)>,
+    spellings: Vec<Spelling>,
     /// Log events not yet taken by `take_log_events`.
     events: Vec<LogEvent>,
+    /// Where English segments are found besides the built-in rule
+    /// ([`InputMachine::set_english_finder`]).
+    finder: Option<std::sync::Arc<dyn EnglishFinder>>,
+}
+
+/// One English segment of the reading: its range and surface (how it flushes), its
+/// class and the spelling as typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Spelling {
+    span: SpanCandidate,
+    class: WordClass,
+    typed: String,
+}
+
+/// One English segment of a letter run, in keystrokes: `[ks, ke)`, the reading
+/// position where it starts, its class and the surface it flushes as.
+#[derive(Clone, Debug)]
+struct Eng {
+    ks: usize,
+    ke: usize,
+    rs: usize,
+    class: WordClass,
+    surface: String,
+}
+
+/// How an English word flushes: as typed when the keystrokes have a capital letter
+/// (`KeyBoard`, `Github`), otherwise as the finder writes it (`google` -> `Google`),
+/// or as typed when it does not know (owner rulings 2026-12-26 「2b」 and 「1」).
+fn english_surface(typed: &str, known: Option<&str>) -> String {
+    match known {
+        Some(k) if !typed.bytes().any(|b| b.is_ascii_uppercase()) && k.eq_ignore_ascii_case(typed) => k.to_string(),
+        _ => typed.to_string(),
+    }
 }
 
 /// One part of a flushed text, before the parts are grouped into [`FlushPiece`]s.
@@ -599,7 +632,23 @@ impl InputMachine {
             out: String::new(),
             spellings: Vec::new(),
             events: Vec::new(),
+            finder: None,
         }
+    }
+
+    /// Finds English segments with `finder` as well as with the built-in rule (the
+    /// owner's plan of 2026-12-26, `docs/english-mixing-plan.md`): for each letter run
+    /// the finder's segments are used when it gives any answer; a word readable both
+    /// ways at the end of the run that it left out stays one. Without a finder (or
+    /// after `None`) only the built-in rule runs.
+    pub fn set_english_finder(&mut self, finder: Option<std::sync::Arc<dyn EnglishFinder>>) {
+        self.finder = finder;
+        self.respell(true);
+    }
+
+    /// Whether [`InputMachine::set_english_finder`] gave a finder.
+    pub fn has_english_finder(&self) -> bool {
+        self.finder.is_some()
     }
 
     /// The log events since the last call, in the order they happened (drains).
@@ -1021,7 +1070,7 @@ impl InputMachine {
                 Some(e) => self.edit_fixed(e),
                 None => self.fixed_spans(),
             },
-            spellings: self.spellings.iter().map(|(s, _)| s.clone()).collect(),
+            spellings: self.spellings.iter().map(|s| s.span.clone()).collect(),
         })
     }
 
@@ -1196,8 +1245,13 @@ impl InputMachine {
                 add(*e, surface);
             }
         }
+        // The spelling as typed after the finder's way of writing it (`google`, `Google`).
+        let typed = self.spellings.first().map(|s| s.typed.clone()).filter(|t| head.as_ref().is_some_and(|(sp, it)| !it.rest && *t != sp.surface));
         if let Some((sp, _)) = head.as_ref().filter(|(sp, _)| sp.end == s.end) {
             add(sp.end, &sp.surface);
+            if let Some(t) = &typed {
+                add(sp.end, t);
+            }
         }
         if other_ends {
             for (e, surface) in &s.cands {
@@ -1207,6 +1261,9 @@ impl InputMachine {
             }
             if let Some((sp, _)) = head.as_ref().filter(|(sp, _)| sp.end != s.end) {
                 add(sp.end, &sp.surface);
+                if let Some(t) = &typed {
+                    add(sp.end, t);
+                }
                 add(sp.end, &reading[..sp.end]);
             }
         }
@@ -1218,13 +1275,14 @@ impl InputMachine {
     /// the spelling as typed. When the word runs on into the unresolved
     /// romaji at the end, the candidate is the whole word and flushes that romaji too.
     fn head_spelling(&self) -> Option<(SpanCandidate, Item)> {
-        let (sp, _) = self.spellings.first().filter(|(s, _)| s.start == 0 && self.reading.is_char_boundary(s.end))?;
+        let sp = self.spellings.first().map(|s| &s.span).filter(|s| s.start == 0 && self.reading.is_char_boundary(s.end))?;
+        let typed = &self.spellings[0].typed;
         let resolved = self.keys.len().saturating_sub(compose(&self.keys).pending().len());
         let tail = self.keys.get(resolved..).unwrap_or_default();
         let runs_on = sp.end == self.reading.len()
             && !tail.is_empty()
             && tail.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-            && self.keys.get(..resolved).is_some_and(|k| k.ends_with(sp.surface.as_str()));
+            && self.keys.get(..resolved).is_some_and(|k| k.ends_with(typed.as_str()));
         let surface = if runs_on { format!("{}{tail}", sp.surface) } else { sp.surface.clone() };
         Some((sp.clone(), Item { end: sp.end, surface, rest: runs_on }))
     }
@@ -1783,15 +1841,16 @@ impl InputMachine {
             None => (0, None),
         };
         let word = match english.then(|| self.english_tail(self.keys.len())).flatten() {
-            Some((ks, rs, WordClass::English)) if rs >= covered && covered < full.len() => Some((ks, rs)),
+            Some(Eng { ks, rs, class: WordClass::English, surface, .. }) if rs >= covered && covered < full.len() => {
+                Some((ks, rs, surface))
+            }
             _ => None,
         };
         self.cand = None;
-        let stop = word.map_or(full.len(), |(_, rs)| rs);
+        let stop = word.as_ref().map_or(full.len(), |(_, rs, _)| *rs);
         self.text_units(&full, covered, stop, half, &mut units);
-        if let Some((ks, rs)) = word {
-            let w = &self.keys[ks..];
-            units.push(Unit { english: true, ks: Some(ks), ..Unit::new(rs, full.len(), w, w) });
+        if let Some((ks, rs, w)) = word {
+            units.push(Unit { english: true, ks: Some(ks), ..Unit::new(rs, full.len(), &w, &w) });
         }
         let text: String = units.iter().map(|u| u.text.as_str()).collect();
         let pieces = self.pieces(units, self.keys.len(), trigger);
@@ -1840,9 +1899,7 @@ impl InputMachine {
                 break;
             }
             if covered < s.start {
-                let gap = &reading[covered..s.start];
-                push_unit(units, half, Unit::new(covered, s.start, gap, gap));
-                half = None;
+                half = self.gap_units(reading, covered, s.start, half, units);
             }
             let spelled = self.is_spelling(s.start, s.end, &s.surface);
             let read = if spelled { s.surface.as_str() } else { &reading[s.start..s.end] };
@@ -1850,8 +1907,38 @@ impl InputMachine {
             half = spelled.then_some(s.end);
             covered = s.end;
         }
-        let gap = &reading[covered..to];
-        push_unit(units, half, Unit::new(covered, to, gap, gap));
+        self.gap_units(reading, covered, to, half, units);
+    }
+
+    /// The units of an unjudged range `reading[from, to)`: hiragana, except that an
+    /// [`WordClass::English`] segment inside it flushes as its spelling (a word the
+    /// finder found before Japanese, `google` in `googleto`, flushed before its
+    /// judgment came back). Returns the position after the last such spelling, for the
+    /// full-width space rule, or `None`.
+    fn gap_units(&self, reading: &str, from: usize, to: usize, mut half: Option<usize>, units: &mut Vec<Unit>) -> Option<usize> {
+        let mut at = from;
+        // The word at the end of the reading is the one being typed: its Space, period
+        // and Enter rules flush it, as before.
+        let words = self.spellings.iter().filter(|s| s.class == WordClass::English && s.span.end < self.reading.len());
+        for sp in words {
+            let (a, b) = (sp.span.start, sp.span.end);
+            if a < at || b > to {
+                continue;
+            }
+            if at < a {
+                push_unit(units, half, Unit::new(at, a, &reading[at..a], &reading[at..a]));
+                half = None;
+            }
+            let w = sp.span.surface.as_str();
+            push_unit(units, half, Unit { english: true, ..Unit::new(a, b, w, w) });
+            half = Some(b);
+            at = b;
+        }
+        if at < to {
+            push_unit(units, half, Unit::new(at, to, &reading[at..to], &reading[at..to]));
+            half = None;
+        }
+        half
     }
 
     /// Groups the units of one flush into log pieces: a piece ends
@@ -1937,7 +2024,7 @@ impl InputMachine {
 
     /// True when `[start, end)` is an English segment and `surface` is its spelling.
     fn is_spelling(&self, start: usize, end: usize, surface: &str) -> bool {
-        self.spellings.iter().any(|(s, _)| s.start == start && s.end == end && s.surface == surface)
+        self.spellings.iter().any(|s| s.span.start == start && s.span.end == end && s.span.surface == surface)
     }
 
     /// The English segments of the current reading: the last English
@@ -1947,22 +2034,25 @@ impl InputMachine {
     /// Only the keystrokes whose kana is in the reading count: unfinished romaji at the
     /// end is not judged, so it changes neither the spellings nor the
     /// generation; the run being typed counts up to it.
-    fn compute_spellings(&self) -> Vec<(SpanCandidate, WordClass)> {
+    fn compute_spellings(&self) -> Vec<Spelling> {
         let run = |c: char| c.is_ascii_alphanumeric() || c == '-';
         let resolved = self.keys.len().saturating_sub(compose(&self.keys).pending().len());
         let keys = self.keys.get(..resolved).unwrap_or_default();
-        let mut out: Vec<(SpanCandidate, WordClass)> = Vec::new();
+        let mut out: Vec<Spelling> = Vec::new();
         let mut chars = keys.char_indices().peekable();
         while let Some((i, c)) = chars.next() {
             if !run(c) || chars.peek().is_some_and(|&(_, n)| run(n)) {
                 continue;
             }
             let ke = i + c.len_utf8();
-            let Some((ks, rs, class)) = self.english_tail(ke) else { continue };
-            let Some(re) = self.clean_cut(ke) else { continue };
-            let after = out.last().map_or(0, |(s, _)| s.end);
-            if rs < re && rs >= after && self.reading.is_char_boundary(rs) && self.reading.is_char_boundary(re) {
-                out.push((SpanCandidate { start: rs, end: re, surface: self.keys[ks..ke].to_string() }, class));
+            for e in self.english_spans(ke) {
+                let Some(re) = self.clean_cut(e.ke) else { continue };
+                let after = out.last().map_or(0, |s| s.span.end);
+                let rs = e.rs;
+                if rs < re && rs >= after && self.reading.is_char_boundary(rs) && self.reading.is_char_boundary(re) {
+                    let span = SpanCandidate { start: rs, end: re, surface: e.surface };
+                    out.push(Spelling { span, class: e.class, typed: self.keys[e.ks..e.ke].to_string() });
+                }
             }
         }
         out
@@ -1980,20 +2070,28 @@ impl InputMachine {
         }
     }
 
-    /// The last English segment of the letter run that ends at the keystroke position
-    /// `ke`, as (keystroke start, reading start, class). The run starts
-    /// at the start of the keystrokes, after a Space or a punctuation key (any key that
-    /// is not a letter, a digit or `-`) or at the end of a segment decided by a judgment
-    /// (not one decided for the English spelling after it, `Seg::spelled_cut`), and begins
-    /// with a letter. The class comes from the lowercase spelling only.
-    fn english_tail(&self, ke: usize) -> Option<(usize, usize, WordClass)> {
-        let keys = self.keys.get(..ke)?;
-        let mut start = keys
+    /// The English segments of the letter run that ends at the keystroke position `ke`,
+    /// left to right. The run starts at the start of the keystrokes, after a Space or a
+    /// punctuation key (any key that is not a letter, a digit or `-`) or at the end of a
+    /// segment decided by a judgment (not one decided for the English spelling after it,
+    /// `Seg::spelled_cut`), and begins with a letter. Classes come from the lowercase
+    /// spelling only.
+    ///
+    /// With a finder that answers for the run: its segments whose keystroke ends are
+    /// clean cuts, then the run's last word by the built-in rule when that is a word
+    /// readable both ways ([`WordClass::Both`]) after them. Otherwise the built-in rule:
+    /// the run's last English word ([`english_word`]).
+    fn english_spans(&self, ke: usize) -> Vec<Eng> {
+        let Some(keys) = self.keys.get(..ke) else { return Vec::new() };
+        let Some(mut start) = keys
             .char_indices()
             .rev()
             .take_while(|&(_, c)| c.is_ascii_alphanumeric() || c == '-')
             .last()
-            .map(|(i, _)| i)?;
+            .map(|(i, _)| i)
+        else {
+            return Vec::new();
+        };
         // Segments decided by a reflected judgment (not those forced by a period), except
         // a boundary the judgment put there for the spelling being typed (INTENT C11).
         let ends: Vec<usize> = self.segs.iter().filter(|s| s.decided && !s.spelled_cut).map(|s| s.end).collect();
@@ -2002,26 +2100,64 @@ impl InputMachine {
         {
             start = p;
         }
-        start += keys[start..].find(|c: char| c.is_ascii_alphabetic())?;
-        let (off, class) = english_word(&keys[start..])?;
-        match self.clean_cut(start + off) {
-            Some(rs) => Some((start + off, rs, class)),
-            None => self.clean_cut(start).map(|rs| (start, rs, class)),
+        let Some(first) = keys[start..].find(|c: char| c.is_ascii_alphabetic()) else { return Vec::new() };
+        start += first;
+        let run = &keys[start..];
+        let rule = english_word(run);
+        let typed = |a: usize, b: usize| self.keys[a..b].to_string();
+        if let Some(found) = self.finder.as_ref().and_then(|f| f.find(run)) {
+            let mut out: Vec<Eng> = Vec::new();
+            for sp in found {
+                let (ks, e) = (start + sp.start, start + sp.end);
+                if sp.start >= sp.end || e > ke || out.last().is_some_and(|l| l.ke > ks) {
+                    continue;
+                }
+                let (Some(rs), Some(_)) = (self.clean_cut(ks), self.clean_cut(e)) else { continue };
+                let class = match classify(&self.keys[ks..e]) {
+                    WordClass::Japanese => WordClass::English,
+                    c => c,
+                };
+                let surface = english_surface(&self.keys[ks..e], sp.surface.as_deref());
+                out.push(Eng { ks, ke: e, rs, class, surface });
+            }
+            if let Some((off, WordClass::Both)) = rule
+                && out.last().is_none_or(|l| l.ke <= start + off)
+                && let Some(rs) = self.clean_cut(start + off)
+            {
+                out.push(Eng { ks: start + off, ke, rs, class: WordClass::Both, surface: typed(start + off, ke) });
+            }
+            return out;
         }
+        let Some((off, class)) = rule else { return Vec::new() };
+        let ks = match self.clean_cut(start + off) {
+            Some(_) => start + off,
+            None => start,
+        };
+        match self.clean_cut(ks) {
+            Some(rs) => vec![Eng { ks, ke, rs, class, surface: typed(ks, ke) }],
+            None => Vec::new(),
+        }
+    }
+
+    /// The English segment that ends the letter run ending at `ke`, if any
+    /// ([`InputMachine::english_spans`]).
+    fn english_tail(&self, ke: usize) -> Option<Eng> {
+        self.english_spans(ke).pop().filter(|e| e.ke == ke)
     }
 
     /// Space after an English word: everything left of it flushes,
     /// then the word as typed and U+0020; nothing stays. False (and no change) when the
     /// preedit does not end with an English word.
     fn english_space(&mut self, trigger: FlushTrigger) -> bool {
-        let Some((ks, rs, WordClass::English)) = self.english_tail(self.keys.len()) else { return false };
+        let Some(Eng { ks, rs, class: WordClass::English, surface, .. }) = self.english_tail(self.keys.len()) else {
+            return false;
+        };
         let mut c = compose(&self.keys);
         c.flush();
         let full = self.head.len() + c.kana().len();
         let mut units = Vec::new();
         self.text_units(&self.reading, 0, rs, None, &mut units);
-        let w = &self.keys[ks..];
-        units.push(Unit { english: true, ks: Some(ks), ..Unit::new(rs, full, &format!("{w} "), w) });
+        units.push(Unit { english: true, ks: Some(ks), ..Unit::new(rs, full, &format!("{surface} "), &surface) });
         let text: String = units.iter().map(|u| u.text.as_str()).collect();
         let pieces = self.pieces(units, self.keys.len(), trigger);
         self.emit(&text);
@@ -2036,7 +2172,7 @@ impl InputMachine {
 
     /// The English word right before the last period-class character, which ends at the
     /// reading position `end`: (keystroke start, keystroke end, reading start).
-    fn period_english(&self, end: usize) -> Option<(usize, usize, usize)> {
+    fn period_english(&self, end: usize) -> Option<(usize, usize, usize, String)> {
         let at = prev_boundary(&self.reading, end);
         let q = self
             .keys
@@ -2046,7 +2182,7 @@ impl InputMachine {
             .map(|(i, _)| i)
             .find(|&p| self.clean_cut(p) == Some(at))?;
         match self.english_tail(q)? {
-            (ks, rs, WordClass::English) => Some((ks, q, rs)),
+            Eng { ks, rs, class: WordClass::English, surface, .. } => Some((ks, q, rs, surface)),
             _ => None,
         }
     }
@@ -2054,15 +2190,14 @@ impl InputMachine {
     /// The flush up to a period: an English word right before the
     /// period flushes as typed, without a space.
     fn flush_period(&mut self, end: usize, trigger: FlushTrigger) {
-        let Some((ks, ke, rs)) = self.period_english(end) else {
+        let Some((ks, ke, rs, w)) = self.period_english(end) else {
             self.flush_prefix(end, trigger);
             return;
         };
         let at = prev_boundary(&self.reading, end);
         let mut units = Vec::new();
         self.text_units(&self.reading, 0, rs, None, &mut units);
-        let w = &self.keys[ks..ke];
-        units.push(Unit { english: true, ks: Some(ks), ..Unit::new(rs, at, w, w) });
+        units.push(Unit { english: true, ks: Some(ks), ..Unit::new(rs, at, &w, &w) });
         let period = &self.reading[at..end];
         units.push(Unit { ks: Some(ke), ..Unit::new(at, end, period, period) });
         let text: String = units.iter().map(|u| u.text.as_str()).collect();

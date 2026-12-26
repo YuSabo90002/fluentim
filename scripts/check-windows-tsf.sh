@@ -7,7 +7,7 @@
 #
 # 確かめること（どれかが違えば NG）:
 #   1. TSF_OUT はちょうど bin/fluentim-tsf-<版>.dll・bin/fluentim-setup.exe・
-#      bin/mitsume-v1-nano/{config.json,vocab.json,lexicon.dict,model.safetensors}。
+#      bin/mitsume-v1-nano/{config.json,vocab.json,lexicon.dict,model.safetensors,english.dat}。
 #   2. どのファイルも Microsoft のライセンスの同意の旗（microsoftVisualStudioLicenseAccepted）に触れない。
 #   3. DLL は x86-64 の DLL、EXE は x86-64 の実行ファイル。読み込む DLL は
 #      scripts/check-windows-output.sh --imports の許可（Windows の System32 の DLL、CRT は静的）の中で、
@@ -32,7 +32,7 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FLAG_WORD="microsoftVisualStudioLicenseAccepted"
-BUNDLE=(config.json vocab.json lexicon.dict model.safetensors)
+BUNDLE=(config.json vocab.json lexicon.dict model.safetensors english.dat)
 LICENSES=(dictionary-oss.txt english-words.txt fluentim.txt ggml.txt mitsume-engine.txt mitsume-signs.txt mitsume-single-kanji.txt mitsume-v1-nano.txt sudachidict.txt)
 EXPORTS=(DllCanUnloadNow DllGetClassObject DllMain DllRegisterServer DllUnregisterServer FluentimDisable FluentimEnable FluentimSetDefault
   mitsume_ggml_candidate_list_free mitsume_ggml_clear_cache mitsume_ggml_close mitsume_ggml_convert mitsume_ggml_convert_live
