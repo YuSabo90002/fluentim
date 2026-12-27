@@ -54,6 +54,14 @@ required=(
   share/icons/hicolor/16x16/apps/fluentim.svg
   share/icons/hicolor/22x22/apps/fluentim.svg
   share/icons/hicolor/24x24/apps/fluentim.svg
+  share/icons/hicolor/scalable/apps/fluentim-hiragana.svg
+  share/icons/hicolor/16x16/apps/fluentim-hiragana.svg
+  share/icons/hicolor/22x22/apps/fluentim-hiragana.svg
+  share/icons/hicolor/24x24/apps/fluentim-hiragana.svg
+  share/icons/hicolor/scalable/apps/fluentim-alpha.svg
+  share/icons/hicolor/16x16/apps/fluentim-alpha.svg
+  share/icons/hicolor/22x22/apps/fluentim-alpha.svg
+  share/icons/hicolor/24x24/apps/fluentim-alpha.svg
   share/fluentim/licenses/english-words.txt
   share/fluentim/licenses/dictionary-oss.txt
   share/fluentim/licenses/sudachidict.txt

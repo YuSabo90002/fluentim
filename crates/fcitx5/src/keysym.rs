@@ -14,6 +14,12 @@ const KP_ENTER: u32 = 0xff8d;
 const MUHENKAN: u32 = 0xff22;
 const HENKAN_MODE: u32 = 0xff23;
 const ESCAPE: u32 = 0xff1b;
+const GRAVE: u32 = 0x60;
+
+/// Kanji, Zenkaku, Hankaku, Zenkaku_Hankaku.
+fn is_toggle(sym: u32) -> bool {
+    matches!(sym, 0xff21 | 0xff28 | 0xff29 | 0xff2a)
+}
 
 /// Maps a key press. `active`: the preedit is not empty.
 ///
@@ -22,6 +28,11 @@ const ESCAPE: u32 = 0xff1b;
 /// preedit is empty: with an empty preedit the machine returns false and the
 /// application gets the key.
 pub fn translate(sym: u32, unicode: u32, mods: u32, active: bool) -> Input {
+    // Alt+` (US layout) and Alt with a toggle key switch direct input off or
+    // on, as on Windows, where Windows makes both the Kanji key.
+    if mods & (MOD_CTRL | MOD_ALT | MOD_SHIFT) == MOD_ALT && (sym == GRAVE || is_toggle(sym)) {
+        return Input::Toggle(None);
+    }
     if mods & (MOD_CTRL | MOD_ALT) != 0 {
         // Ctrl alone (no Shift, no Alt): Ctrl+J converts, Ctrl+K approves.
         if mods & (MOD_CTRL | MOD_ALT | MOD_SHIFT) == MOD_CTRL {
@@ -34,8 +45,7 @@ pub fn translate(sym: u32, unicode: u32, mods: u32, active: bool) -> Input {
         return Input::Pass;
     }
     match sym {
-        // Kanji, Zenkaku, Hankaku, Zenkaku_Hankaku.
-        0xff21 | 0xff28 | 0xff29 | 0xff2a => return Input::Toggle(None),
+        s if is_toggle(s) => return Input::Toggle(None),
         MUHENKAN => return Input::Toggle(Some(false)),
         // The conversion key does what Ctrl+J does.
         HENKAN_MODE => return Input::Key(Key::Convert),
@@ -79,6 +89,16 @@ mod tests {
         assert_eq!(translate('a' as u32, 'a' as u32, MOD_ALT, true), Input::Pass);
         assert_eq!(translate(0xff2a, 0, 0, true), Input::Toggle(None));
         assert_eq!(translate(MUHENKAN, 0, 0, true), Input::Toggle(Some(false)));
+        // Alt+` and Alt with a toggle key toggle; with Ctrl or Shift too, or
+        // ` without Alt, they do not.
+        for active in [false, true] {
+            assert_eq!(translate(GRAVE, GRAVE, MOD_ALT, active), Input::Toggle(None));
+            assert_eq!(translate(0xff2a, 0, MOD_ALT, active), Input::Toggle(None));
+        }
+        assert_eq!(translate(GRAVE, GRAVE, MOD_ALT | MOD_CTRL, true), Input::Pass);
+        assert_eq!(translate(0x7e, 0x7e, MOD_ALT | MOD_SHIFT, true), Input::Pass);
+        assert_eq!(translate(GRAVE, GRAVE, MOD_CTRL, true), Input::Pass);
+        assert_eq!(translate(GRAVE, GRAVE, 0, false), Input::Key(Key::Char('`')));
         // Ctrl+J, Ctrl+K and the table's keys reach the machine with or
         // without a preedit (the machine passes them on).
         for active in [false, true] {

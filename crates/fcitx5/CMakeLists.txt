@@ -54,3 +54,14 @@ foreach(size 16x16 22x22 24x24)
     install(FILES "${FLUENTIM_LOGO}/fluentim-icon-small.svg"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}/apps" RENAME fluentim.svg)
 endforeach()
+# The mode icons the engine returns as the sub mode icon (subModeIconImpl), so
+# the tray shows the mode: fluentim-hiragana when on (あ), fluentim-alpha when
+# off (A). Same sizes as above.
+foreach(mode hiragana alpha)
+    install(FILES "${FLUENTIM_LOGO}/fluentim-${mode}.svg"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
+    foreach(size 16x16 22x22 24x24)
+        install(FILES "${FLUENTIM_LOGO}/fluentim-${mode}-small.svg"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}/apps" RENAME fluentim-${mode}.svg)
+    endforeach()
+endforeach()

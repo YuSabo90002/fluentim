@@ -100,6 +100,7 @@ DONT_COMMIT = 1 << 5
 
 SHIFT = 1 << 0
 CTRL = 1 << 2
+ALT = 1 << 3
 
 KEYSYMS = {
     " ": 0x20,
@@ -1420,6 +1421,14 @@ mark = len(log_records())
 check("Ctrl+a with the IME on: not eaten", key("a", CTRL), False)
 check("Ctrl+a with the IME on: not recorded", log_records()[mark:], [])
 check("IME on again: a letter is eaten", key("a"), True)
+flush_with_return()
+
+# Alt+` (US layout) switches the IME off and on, as on Windows.
+fresh_focus()
+check("Alt+`: eaten", raw_key(0x60, ALT), True)
+check("Alt+` once: the IME is off, a letter is not eaten", key("a"), False)
+check("Alt+` again: eaten", raw_key(0x60, ALT), True)
+check("Alt+` twice: the IME is on, a letter is eaten", key("a"), True)
 flush_with_return()
 
 # (L7) E12: an English word and Space keep only the length (log_english = off).
