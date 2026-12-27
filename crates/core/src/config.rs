@@ -39,6 +39,10 @@
 //! `learn` (default `on`, `on`/`off`/`true`/`false`) turns local learning on
 //! or off ([`Settings::learn`]).
 //!
+//! `edit` (default `off`, `on`/`off`/`true`/`false`) lets BackSpace in candidate
+//! mode open edit mode ([`fluentim_input::InputConfig::edit`]); off, it acts as
+//! Escape.
+//!
 //! The input log keys are `log` (default `off`),
 //! `log_xim`, `log_unknown_apps`, `log_english` (default `off`) and `log_exclude`
 //! (application names added to [`DEFAULT_LOG_EXCLUDE`]; the defaults cannot be
@@ -133,6 +137,7 @@ pub const KEYS: &[&str] = &[
     "log_english",
     "log_exclude",
     "pending",
+    "edit",
 ];
 
 /// Keys of earlier versions that are no longer read (M008 T012): `converter`
@@ -305,6 +310,7 @@ impl Default for Settings {
                 punct: Punct::Attach,
                 comma: Comma::Attach,
                 stable_k: DEFAULT_STABLE_K,
+                edit: false,
             },
             converter: Converter::Mitsume,
             learn: true,
@@ -358,6 +364,7 @@ impl Settings {
                 Pending::Bracket => "bracket",
             }
             .to_string(),
+            "edit" => on_off(self.input.edit),
             _ => return None,
         })
     }
@@ -417,6 +424,7 @@ impl Settings {
                     _ => return Err(format!("color か bracket でなければなりません（{value:?}）")),
                 }
             }
+            "edit" => self.input.edit = on_off_flag(value)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -445,6 +453,7 @@ impl Settings {
             "log_english" => self.log.english = d.log.english,
             "log_exclude" => self.log.exclude = d.log.exclude,
             "pending" => self.pending = d.pending,
+            "edit" => self.input.edit = d.input.edit,
             _ => {}
         }
     }

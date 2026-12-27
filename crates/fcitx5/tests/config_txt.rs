@@ -233,7 +233,7 @@ reselected = true, disagreement = true, unknown_word = true, punct = attach, com
 /// then `pending` (the Windows version's look, last).
 fn default_log_summary() -> String {
     format!(
-        "learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}, pending = color",
+        "learn = on, log = off, log_xim = off, log_unknown_apps = off, log_english = off, log_exclude = {}, pending = color, edit = off",
         DEFAULT_LOG_EXCLUDE.join(",")
     )
 }
@@ -348,12 +348,12 @@ fn log_flag(s: &LogSettings, key: &str) -> bool {
 #[test]
 fn m008_log_keys_follow_stable_k_in_order() {
     let keys = fluentim_fcitx5::config::KEYS;
-    assert_eq!(keys.len(), 18);
+    assert_eq!(keys.len(), 19);
     assert_eq!(&keys[..11], &[
         "judgment", "threshold_nats", "strong_nats", "hold", "homophones", "reselected", "disagreement", "unknown_word",
         "punct", "comma", "stable_k",
     ]);
-    assert_eq!(&keys[11..], &["learn", "log", "log_xim", "log_unknown_apps", "log_english", "log_exclude", "pending"]);
+    assert_eq!(&keys[11..], &["learn", "log", "log_xim", "log_unknown_apps", "log_english", "log_exclude", "pending", "edit"]);
 }
 
 /// `pending` (the Windows version's look of pending parts): `color` by default,
@@ -366,12 +366,29 @@ fn pending_reads_color_and_bracket() {
         let (s, w) = parse_config(text);
         assert!(w.is_empty(), "{text}: {w:?}");
         assert_eq!(s.pending, want, "{text}");
-        assert!(s.summary().ends_with(&format!(", pending = {}", s.value("pending").unwrap())), "{}", s.summary());
+        assert!(s.summary().contains(&format!(", pending = {}, ", s.value("pending").unwrap())), "{}", s.summary());
     }
     let (s, w) = parse_config("pending = blue\n");
     assert_eq!(w.len(), 1, "{w:?}");
     assert!(w[0].contains("pending") && w[0].contains("既定値 color"), "{w:?}");
     assert_eq!(s.pending, Pending::Color);
+}
+
+/// `edit` (edit mode from BackSpace in candidate mode): off by default; `on`/`off`
+/// and `true`/`false`; another value warns and keeps the default.
+#[test]
+fn edit_reads_on_and_off() {
+    assert!(!Settings::default().input.edit);
+    for (text, want) in [("edit = on\n", true), ("edit = true\n", true), ("edit = off\n", false), ("edit=false # 既定\n", false)] {
+        let (s, w) = parse_config(text);
+        assert!(w.is_empty(), "{text}: {w:?}");
+        assert_eq!(s.input.edit, want, "{text}");
+        assert!(s.summary().ends_with(&format!(", edit = {}", if want { "on" } else { "off" })), "{}", s.summary());
+    }
+    let (s, w) = parse_config("edit = yes\n");
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].contains("edit"), "{w:?}");
+    assert!(!s.input.edit);
 }
 
 #[test]
@@ -446,7 +463,7 @@ fn m008_summary_has_the_five_keys_and_the_whole_list() {
     assert!(!line.contains('\n'));
     assert!(
         line.ends_with(&format!(
-            "stable_k = 1, learn = on, log = off, log_xim = on, log_unknown_apps = on, log_english = on, log_exclude = {},slack, pending = color",
+            "stable_k = 1, learn = on, log = off, log_xim = on, log_unknown_apps = on, log_english = on, log_exclude = {},slack, pending = color, edit = off",
             DEFAULT_LOG_EXCLUDE.join(",")
         )),
         "{line}"

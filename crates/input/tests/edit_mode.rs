@@ -1,9 +1,11 @@
-//! Edit mode (design memo "編集モード中") and the
-//! BackSpace rows that open it.
+//! Edit mode (design memo "編集モード中") with [`InputConfig::edit`] on, opened by
+//! BackSpace in candidate mode. A segment shown in Japanese is edited as its kana, one
+//! character at a time; English words are edited as typed (tests/english_edit.rs).
+//! BackSpace in normal input removes the last sound and never opens edit mode.
 
 mod support;
 
-use fluentim_input::{InputMachine, Key, Mode, SPACE, SpanKind};
+use fluentim_input::{InputConfig, InputMachine, Key, Mode, SPACE, SpanKind};
 use fluentim_rule::FixedSpan;
 use support::*;
 
@@ -16,9 +18,10 @@ fn owned(v: &[(&str, SpanKind)]) -> Vec<(String, SpanKind)> {
     v.iter().map(|&(s, k)| (s.to_string(), k)).collect()
 }
 
-/// Typed and judged 「ねこがいる」, shown 「猫が居る」 (all decided, nothing flushed).
+/// Typed and judged 「ねこがいる」, shown 「猫が居る」 (all decided, nothing flushed),
+/// edit mode on.
 fn typed() -> (InputMachine, Mock) {
-    let mut m = machine();
+    let mut m = edit_machine();
     let mut j = words();
     type_settled(&mut m, &mut j, "nekogairu");
     assert_eq!(m.take_commit(), "");
@@ -26,8 +29,17 @@ fn typed() -> (InputMachine, Mock) {
     (m, j)
 }
 
-/// E14: the checks of every scene: well formed for the mode, only the edited segment
-/// (and unresolved romaji at the end) as romaji.
+/// [`typed`], then Ctrl+J and BackSpace: editing ねこ with the caret at its end.
+fn editing() -> (InputMachine, Mock) {
+    let (mut m, j) = typed();
+    assert!(m.handle(Key::Convert));
+    assert!(m.handle(Key::Backspace));
+    assert_eq!(m.mode(), Mode::Edit);
+    (m, j)
+}
+
+/// E14: the checks of every scene: well formed for the mode, romaji only in the edited
+/// segment (keys waiting at the caret) and unresolved at the end.
 fn check(m: &InputMachine) {
     assert_mode_well_formed(m);
     let p = m.preedit();
@@ -44,144 +56,171 @@ fn caret_in_segment(m: &InputMachine) -> usize {
     p.caret - s
 }
 
-/// SC1 (普段の入力中): BackSpace with a decided segment at the end opens edit mode on the
-/// last segment: nothing removed, nothing flushed, the caret at its end.
+/// BackSpace in normal input never opens edit mode, also with it on and a decided
+/// segment at the end: it removes the last sound.
 #[test]
-fn backspace_on_a_decided_end_opens_edit_mode() {
-    let (mut m, _j) = typed();
-    assert!(m.handle(Key::Backspace));
-    assert_eq!(m.mode(), Mode::Edit);
-    assert_eq!(m.take_commit(), "");
-    let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("が", SpanKind::Decided), ("iru", SpanKind::Editing)]));
-    assert_eq!(p.caret, p.text.len());
-    assert_eq!(m.candidates(), None);
-    check(&m);
-}
-
-/// SC1: with hiragana or unresolved romaji at the end, BackSpace removes one keystroke
-/// as before and stays in normal input.
-#[test]
-fn backspace_on_a_reading_or_romaji_removes_a_keystroke() {
-    // Unresolved romaji after the decided segments.
+fn backspace_in_normal_input_removes_the_last_sound() {
     let (mut m, mut j) = typed();
-    type_keys(&mut m, "k");
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.mode(), Mode::Normal);
-    assert_eq!(m.preedit().text, "猫が居る");
+    assert_eq!(m.take_commit(), "");
+    assert_eq!(m.preedit().text, "猫が〔い〕");
     settle(&mut m, &mut j);
+    assert_mode_well_formed(&m);
 
-    // A held (pending) segment at the end.
+    // Unresolved romaji: one keystroke.
+    let (mut m, _) = typed();
+    type_keys(&mut m, "k");
+    assert!(m.handle(Key::Backspace));
+    assert_eq!(m.preedit().text, "猫が居る");
+
+    // A held segment at the end.
     let mut m = machine();
     let mut j = Mock::new(&[("ねこ", "猫", SURE), ("が", "が", SURE), ("いる", "居る", UNSURE)]);
     type_settled(&mut m, &mut j, "nekogairu");
     assert_eq!(parts(&m.preedit()).last().unwrap(), &("〔居る〕".to_string(), SpanKind::Pending));
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.mode(), Mode::Normal);
-    assert_eq!(m.preedit().text, "猫が〔い〕r");
+    assert_eq!(m.preedit().text, "猫が〔い〕");
 
-    // Nothing judged yet.
-    let mut m = machine();
-    type_keys(&mut m, "kaki");
-    assert!(m.handle(Key::Backspace));
-    assert_eq!(m.mode(), Mode::Normal);
-    assert_eq!(m.preedit().text, "〔か〕k");
-    assert_eq!(m.take_commit(), "");
+    // One sound, also when it took several keystrokes; a っ left by a cut row stays.
+    for (keys, shown) in [("kaki", "〔か〕"), ("kyou", "〔きょ〕"), ("akya", "〔あ〕"), ("kitte", "〔きっ〕"), ("honn", "〔ほ〕")] {
+        let mut m = machine();
+        type_keys(&mut m, keys);
+        assert!(m.handle(Key::Backspace));
+        assert_eq!(m.mode(), Mode::Normal);
+        assert_eq!(m.preedit().text, shown, "{keys}");
+        assert_eq!(m.take_commit(), "");
+    }
 }
 
-/// SC1 (候補表示中): BackSpace opens edit mode on the selected candidate's range, the
-/// caret at its end; nothing flushes.
+/// SC1 (候補表示中): BackSpace opens edit mode on the selected candidate's range, shown
+/// as its kana, the caret at its end; nothing flushes. With edit mode off it acts as
+/// Escape.
 #[test]
 fn backspace_in_candidate_mode_edits_the_range() {
-    let (mut m, mut j) = typed();
-    assert!(m.handle(Key::Convert));
-    assert_eq!(m.mode(), Mode::Candidate);
-    assert!(m.handle(Key::Backspace));
-    assert_eq!(m.mode(), Mode::Edit);
+    let (mut m, _) = editing();
     assert_eq!(m.candidates(), None);
     assert_eq!(m.take_commit(), "");
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("neko", SpanKind::Editing), ("が", SpanKind::Decided), ("居る", SpanKind::Decided)]));
-    assert_eq!(p.caret, 4);
+    assert_eq!(parts(&p), owned(&[("ねこ", SpanKind::Editing), ("が", SpanKind::Decided), ("居る", SpanKind::Decided)]));
+    assert_eq!(p.caret, "ねこ".len());
     check(&m);
 
     // A range grown in candidate mode.
-    let (mut m, _) = typed();
+    let (mut m, mut j) = typed();
     m.handle(Key::Convert);
     m.handle(Key::Right);
     settle(&mut m, &mut j);
     assert_eq!(m.candidates().unwrap().range, "ねこが");
     assert!(m.handle(Key::Backspace));
     let p = m.preedit();
-    assert_eq!(parts(&p)[0], ("nekoga".to_string(), SpanKind::Editing));
-    assert_eq!(p.caret, 6);
+    assert_eq!(parts(&p)[0], ("ねこが".to_string(), SpanKind::Editing));
+    assert_eq!(p.caret, "ねこが".len());
     check(&m);
+
+    // Edit mode off.
+    let mut m = machine();
+    let mut j = words();
+    type_settled(&mut m, &mut j, "nekogairu");
+    let before = m.preedit();
+    m.handle(Key::Convert);
+    assert!(m.handle(Key::Backspace));
+    assert_eq!(m.mode(), Mode::Normal);
+    assert_eq!(m.preedit(), before);
+    assert_eq!(m.take_commit(), "");
 }
 
-/// E5: a character and Space go in at the caret; BackSpace removes the keystroke left
-/// of the caret; Left and Right move one keystroke inside the segment.
+/// E5: a character and Space go in at the caret; romaji waits there until it composes
+/// (shown as typed) and goes in as kana; BackSpace removes the character left of the
+/// caret (or the romaji still waiting); Left and Right move one character.
 #[test]
 fn keys_go_in_at_the_caret() {
-    let (mut m, mut j) = typed();
-    m.handle(Key::Backspace);
-    for _ in 0..2 {
-        assert!(m.handle(Key::Left));
-    }
-    assert_eq!(caret_in_segment(&m), 1);
+    let (mut m, mut j) = editing();
+    assert!(m.handle(Key::Left));
+    assert_eq!(caret_in_segment(&m), "ね".len());
     assert!(m.handle(Key::Space));
     let p = m.preedit();
-    assert_eq!(p.text, format!("猫がi{SPACE}ru"));
-    assert_eq!(caret_in_segment(&m), 1 + SPACE.len_utf8());
+    assert_eq!(p.text, format!("ね{SPACE}こが居る"));
+    assert_eq!(caret_in_segment(&m), "ね".len() + SPACE.len_utf8());
     check(&m);
     assert!(m.handle(Key::Backspace));
-    assert_eq!(m.preedit().text, "猫がiru");
-    assert_eq!(caret_in_segment(&m), 1);
+    assert_eq!(m.preedit().text, "ねこが居る");
+    assert_eq!(caret_in_segment(&m), "ね".len());
     assert!(m.handle(Key::Char('k')));
-    assert_eq!(m.preedit().text, "猫がikru");
+    assert_eq!(m.preedit().text, "ねkこが居る");
+    assert_eq!(caret_in_segment(&m), "ねk".len());
+    check(&m);
+    assert!(m.handle(Key::Char('a')));
+    assert_eq!(m.preedit().text, "ねかこが居る");
+    assert_eq!(caret_in_segment(&m), "ねか".len());
     assert!(m.handle(Key::Right));
-    assert_eq!(caret_in_segment(&m), 3);
+    assert_eq!(caret_in_segment(&m), "ねかこ".len());
     assert!(m.handle(Key::Backspace));
-    assert_eq!(m.preedit().text, "猫がiku");
-    assert_eq!(caret_in_segment(&m), 2);
+    assert_eq!(m.preedit().text, "ねかが居る");
+    assert_eq!(caret_in_segment(&m), "ねか".len());
     assert_eq!(m.mode(), Mode::Edit);
     check(&m);
+    // BackSpace removes romaji still waiting first.
+    m.handle(Key::Char('s'));
+    assert_eq!(m.preedit().text, "ねかsが居る");
+    m.handle(Key::Backspace);
+    assert_eq!(m.preedit().text, "ねかが居る");
     // A judgment in edit mode flushes nothing and leaves the display alone.
     settle(&mut m, &mut j);
-    assert_eq!(m.preedit().text, "猫がiku");
+    assert_eq!(m.preedit().text, "ねかが居る");
     assert_eq!(m.take_commit(), "");
     assert!(m.handle(Key::Enter));
+    assert_eq!(m.mode(), Mode::Normal);
     settle(&mut m, &mut j);
-    assert_eq!(m.preedit().text, "猫が〔いく〕");
+    assert!(!m.handle(Key::Enter));
+    assert_eq!(m.take_commit(), "ねかが居る");
 }
 
-/// E5: BackSpace at the start of the segment removes the last keystroke of the segment
-/// before; when that leaves a table row across the boundary (「g」+「iru」 is ぎる), the
-/// segment takes in the rest of the one before, so no keystroke is lost. At the start of
-/// the preedit BackSpace removes nothing and is eaten.
+/// Romaji left waiting at the caret goes in as it composes when nothing follows: a
+/// moving key or Enter types a lone `n` as ん.
+#[test]
+fn waiting_romaji_goes_in_on_the_next_key() {
+    let (mut m, mut j) = editing();
+    m.handle(Key::Left);
+    m.handle(Key::Char('n'));
+    assert_eq!(m.preedit().text, "ねnこが居る");
+    assert!(m.handle(Key::Right));
+    assert_eq!(m.preedit().text, "ねんこが居る");
+    assert_eq!(caret_in_segment(&m), "ねんこ".len());
+    check(&m);
+    m.handle(Key::Char('n'));
+    assert!(m.handle(Key::Enter));
+    assert_eq!(m.mode(), Mode::Normal);
+    settle(&mut m, &mut j);
+    assert!(!m.handle(Key::Enter));
+    assert_eq!(m.take_commit(), "ねんこんが居る");
+}
+
+/// E5: BackSpace at the start of the segment removes the last character of the unit
+/// before, which joins the edited range. At the start of the preedit BackSpace removes
+/// nothing and is eaten.
 #[test]
 fn backspace_at_the_segment_start() {
-    let (mut m, mut j) = typed();
-    m.handle(Key::Backspace);
-    for _ in 0..3 {
-        m.handle(Key::Left);
-    }
+    let (mut m, mut j) = editing();
+    // Right past the end of ねこ: editing が, the caret at its start.
+    assert!(m.handle(Key::Right));
     assert_eq!(caret_in_segment(&m), 0);
+    settle(&mut m, &mut j);
     assert!(m.handle(Key::Backspace));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("giru", SpanKind::Editing)]));
-    assert_eq!(caret_in_segment(&m), 1, "the caret stays where it was, after 「g」");
+    assert_eq!(parts(&p), owned(&[("ねが", SpanKind::Editing), ("居る", SpanKind::Decided)]));
+    assert_eq!(caret_in_segment(&m), "ね".len(), "the caret stays where it was, before が");
     assert_eq!(m.take_commit(), "");
     check(&m);
     assert!(m.handle(Key::Enter));
     settle(&mut m, &mut j);
     assert!(!m.handle(Key::Enter));
-    assert_eq!(m.take_commit(), "猫ぎる");
+    assert_eq!(m.take_commit(), "ねが居る");
 
     // The start of the preedit.
-    let (mut m, _) = typed();
-    m.handle(Key::Convert);
-    m.handle(Key::Backspace);
-    for _ in 0..4 {
+    let (mut m, _) = editing();
+    for _ in 0..2 {
         m.handle(Key::Left);
     }
     let before = m.preedit();
@@ -197,40 +236,42 @@ fn backspace_at_the_segment_start() {
 /// preedit returns to normal input.
 #[test]
 fn moving_across_segments() {
-    let (mut m, mut j) = typed();
-    m.handle(Key::Backspace);
-    for _ in 0..3 {
-        assert!(m.handle(Key::Left));
-    }
-    assert_eq!(m.judge_ticket().map(|t| t.fixed.is_empty()), Some(false));
+    let (mut m, mut j) = editing();
     settle(&mut m, &mut j);
-    assert!(m.handle(Key::Left));
+    assert!(m.handle(Key::Right));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("ga", SpanKind::Editing), ("〔いる〕", SpanKind::Pending)]));
-    assert_eq!(caret_in_segment(&m), 2);
+    assert_eq!(parts(&p), owned(&[("〔ねこ〕", SpanKind::Pending), ("が", SpanKind::Editing), ("居る", SpanKind::Decided)]));
+    assert_eq!(caret_in_segment(&m), 0);
     check(&m);
     let t = m.judge_ticket().expect("the segment left is judged again");
     assert_eq!(t.reading, "ねこがいる");
     assert_eq!(
         t.fixed,
         [
-            FixedSpan { end: "ねこ".len(), surface: Some("猫".to_string()) },
-            FixedSpan { end: "ねこが".len(), surface: None }
+            FixedSpan { end: "ねこ".len(), surface: None },
+            FixedSpan { end: "ねこが".len(), surface: None },
+            FixedSpan { end: "ねこがいる".len(), surface: Some("居る".to_string()) },
         ]
     );
     settle(&mut m, &mut j);
-    assert_eq!(parts(&m.preedit()), owned(&[("猫", SpanKind::Decided), ("ga", SpanKind::Editing), ("居る", SpanKind::Decided)]));
+    assert_eq!(parts(&m.preedit()), owned(&[("猫", SpanKind::Decided), ("が", SpanKind::Editing), ("居る", SpanKind::Decided)]));
     assert_eq!(m.take_commit(), "");
 
-    // Right: inside, then across to いる (caret at its start), then out at the end.
-    assert!(m.handle(Key::Right));
-    let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("猫", SpanKind::Decided), ("〔が〕", SpanKind::Pending), ("iru", SpanKind::Editing)]));
-    assert_eq!(caret_in_segment(&m), 0);
-    assert!(m.judge_ticket().is_some(), "が is judged again");
+    // Left: back across to ねこ (caret at its end).
+    assert!(m.handle(Key::Left));
+    assert_eq!(parts(&m.preedit()), owned(&[("ねこ", SpanKind::Editing), ("〔が〕", SpanKind::Pending), ("居る", SpanKind::Decided)]));
+    assert_eq!(caret_in_segment(&m), "ねこ".len());
     settle(&mut m, &mut j);
-    assert_eq!(parts(&m.preedit()), owned(&[("猫", SpanKind::Decided), ("が", SpanKind::Decided), ("iru", SpanKind::Editing)]));
-    for _ in 0..3 {
+
+    // Right: across to が, inside, across to いる, then out at the end.
+    assert!(m.handle(Key::Right));
+    assert!(m.handle(Key::Right));
+    assert_eq!(caret_in_segment(&m), "が".len());
+    assert!(m.handle(Key::Right));
+    assert_eq!(parts(&m.preedit()).last().unwrap(), &("いる".to_string(), SpanKind::Editing));
+    assert_eq!(caret_in_segment(&m), 0);
+    settle(&mut m, &mut j);
+    for _ in 0..2 {
         assert!(m.handle(Key::Right));
     }
     assert_eq!(m.mode(), Mode::Edit);
@@ -246,11 +287,10 @@ fn moving_across_segments() {
 /// the kana of its keystrokes), passes Left on and clears the commit log.
 #[test]
 fn left_past_the_start_flushes_everything() {
-    let (mut m, _j) = typed();
-    m.handle(Key::Convert);
-    m.handle(Key::Backspace);
+    let (mut m, _j) = editing();
     m.handle(Key::Char('k'));
-    for _ in 0..5 {
+    // The waiting 「k」 goes in as typed; then ね|こ|k.
+    for _ in 0..3 {
         assert!(m.handle(Key::Left));
     }
     assert!(!m.handle(Key::Left));
@@ -264,8 +304,7 @@ fn left_past_the_start_flushes_everything() {
 /// E5: Enter returns to normal input, flushes nothing and is eaten.
 #[test]
 fn enter_returns_to_normal_input() {
-    let (mut m, mut j) = typed();
-    type_keys(&mut m, "\u{8}");
+    let (mut m, mut j) = editing();
     assert!(m.handle(Key::Left));
     assert!(m.handle(Key::Enter));
     assert_eq!(m.mode(), Mode::Normal);
@@ -280,38 +319,38 @@ fn enter_returns_to_normal_input() {
 /// E10: Convert ends the edit and opens candidate mode on the first segment.
 #[test]
 fn convert_ends_the_edit_with_candidates() {
-    let (mut m, mut j) = typed();
+    let (mut m, mut j) = editing();
     m.handle(Key::Backspace);
-    m.handle(Key::Backspace);
-    assert_eq!(m.preedit().text, "猫がir");
+    assert_eq!(m.preedit().text, "ねが居る");
+    type_keys(&mut m, "ko");
+    assert_eq!(m.preedit().text, "ねこが居る");
     assert!(m.handle(Key::Convert));
     assert_eq!(m.mode(), Mode::Candidate);
+    settle(&mut m, &mut j);
     let c = m.candidates().unwrap();
     assert_eq!((c.items[0].as_str(), c.range.as_str()), ("猫", "ねこ"));
     let p = m.preedit();
     assert_eq!(parts(&p)[0], ("猫".to_string(), SpanKind::Selected));
-    assert_eq!(p.text, "猫が〔い〕r");
     check(&m);
-    settle(&mut m, &mut j);
     assert_eq!(m.take_commit(), "");
 }
 
 /// The keys outside the table end the edit, then act as in normal input: Approve
-/// flushes the first segment, the moving keys flush everything and go on.
+/// flushes the first segment once judged, the moving keys flush everything and go on.
 #[test]
 fn other_keys_end_the_edit() {
-    let (mut m, _j) = typed();
-    m.handle(Key::Backspace);
+    let (mut m, mut j) = editing();
+    assert!(m.handle(Key::Approve));
+    assert_eq!(m.mode(), Mode::Normal);
+    settle(&mut m, &mut j);
     assert!(m.handle(Key::Approve));
     assert_eq!(m.take_commit(), "猫");
-    assert_eq!(m.mode(), Mode::Normal);
     for k in [Key::Up, Key::Down, Key::Move] {
-        let (mut m, _j) = typed();
-        m.handle(Key::Backspace);
+        let (mut m, _j) = editing();
         m.handle(Key::Char('k'));
         assert!(!m.handle(k), "{k:?}");
         // The edited segment changed, so it flushes as the kana of its keystrokes.
-        assert_eq!(m.take_commit(), "猫がいるk", "{k:?}");
+        assert_eq!(m.take_commit(), "ねこkが居る", "{k:?}");
         assert_eq!(m.mode(), Mode::Normal);
         assert!(!m.is_active());
     }
@@ -321,38 +360,41 @@ fn other_keys_end_the_edit() {
 /// flush (hold 1); commit_all flushes the edited segment as kana and returns to normal.
 #[test]
 fn judgment_in_edit_mode_flushes_nothing() {
-    let mut m = machine_with(config(fluentim_input::Punct::Attach, 1, 1));
+    let mut m = machine_with(InputConfig { edit: true, ..config(fluentim_input::Punct::Attach, 1, 1) });
     let mut j = words();
     type_keys(&mut m, "nekogairu");
     settle(&mut m, &mut j);
     assert_eq!(m.take_commit(), "猫");
     assert_eq!(m.preedit().text, "が居る");
+    m.handle(Key::Convert);
     m.handle(Key::Backspace);
-    m.handle(Key::Char('k'));
-    type_keys(&mut m, "ane");
+    assert_eq!(m.mode(), Mode::Edit);
+    type_keys(&mut m, "kane");
     settle(&mut m, &mut j);
     assert_eq!(m.take_commit(), "");
     assert_eq!(m.mode(), Mode::Edit);
-    assert_eq!(m.preedit().text, "がirukane");
+    assert_eq!(m.preedit().text, "がかね居る");
     m.commit_all();
-    assert_eq!(m.take_commit(), "がいるかね");
+    assert_eq!(m.take_commit(), "がかね居る");
     assert_eq!(m.mode(), Mode::Normal);
     assert!(!m.is_active());
 }
 
 /// A segment whose keystrokes a table row crosses (「kitte」: the っ row ends inside
-/// て's keystrokes) is edited together with its neighbour, keystrokes as typed.
+/// て's keystrokes) is edited together with its neighbour.
 #[test]
 fn a_row_across_the_boundary_keeps_every_keystroke() {
-    let mut m = machine();
+    let mut m = edit_machine();
     let mut j = Mock::new(&[("きっ", "切っ", SURE), ("て", "て", SURE)]);
     type_settled(&mut m, &mut j, "kitte");
     assert_eq!(m.preedit().text, "切って");
-    // て cannot be cut from っ by keystrokes: the edited range is 「tte」 from the
-    // nearest clean cut (「ki|tte」), and 切っ, cut in two, shows its rest as hiragana.
+    m.handle(Key::Convert);
+    settle(&mut m, &mut j);
+    assert_eq!(m.candidates().unwrap().range, "きっ");
+    // 切っ cannot be cut from て by keystrokes: the edited range is the whole 「kitte」.
     assert!(m.handle(Key::Backspace));
     let p = m.preedit();
-    assert_eq!(parts(&p), owned(&[("〔き〕", SpanKind::Pending), ("tte", SpanKind::Editing)]));
+    assert_eq!(parts(&p), owned(&[("きって", SpanKind::Editing)]));
     check(&m);
     assert!(m.handle(Key::Enter));
     settle(&mut m, &mut j);
@@ -361,24 +403,23 @@ fn a_row_across_the_boundary_keeps_every_keystroke() {
 }
 
 /// E14 (unit side): in every scene the preedit text is its spans joined, the kinds are
-/// the four of the contract, there is no marker, and in edit mode only the edited
-/// segment is romaji with the caret inside it.
+/// those of the contract, there is no marker, and in edit mode romaji is only in the
+/// edited segment, with the caret inside it.
 #[test]
 fn e14_every_scene_is_well_formed() {
     let (mut m, mut j) = typed();
     let keys = [
+        Key::Convert,
         Key::Backspace,
         Key::Left,
         Key::Char('a'),
-        Key::Left,
-        Key::Left,
-        Key::Left,
+        Key::Right,
+        Key::Right,
+        Key::Right,
         Key::Space,
         Key::Backspace,
-        Key::Right,
-        Key::Right,
-        Key::Right,
-        Key::Right,
+        Key::Left,
+        Key::Left,
         Key::Convert,
         Key::Convert,
         Key::Backspace,
@@ -406,29 +447,33 @@ fn e14_every_scene_is_well_formed() {
 fn n5_no_transition_loses_the_reading() {
     let kana = || Mock::new(&[("ねこ", "ねこ", SURE), ("が", "が", SURE), ("いる", "いる", SURE)]);
     let steps = [
+        Key::Convert,
         Key::Backspace,
         Key::Left,
-        Key::Left,
-        Key::Left,
-        Key::Left,
+        Key::Right,
+        Key::Right,
+        Key::Right,
         Key::Convert,
         Key::Right,
         Key::Backspace,
         Key::Escape,
+        Key::Escape,
+        Key::Convert,
         Key::Backspace,
+        Key::Escape,
         Key::Escape,
         Key::Convert,
         Key::Approve,
+        Key::Convert,
         Key::Backspace,
         Key::Right,
         Key::Right,
         Key::Enter,
-        Key::Backspace,
         Key::Convert,
         Key::Down,
     ];
     for n in 0..=steps.len() {
-        let mut m = machine();
+        let mut m = edit_machine();
         let mut j = kana();
         type_settled(&mut m, &mut j, "nekogairu");
         let mut out = String::new();
@@ -446,7 +491,7 @@ fn n5_no_transition_loses_the_reading() {
     // With other surfaces: what Enter flushes at the end is the text, in order.
     let (mut m, mut j) = typed();
     let mut out = String::new();
-    for k in [Key::Backspace, Key::Left, Key::Left, Key::Left, Key::Left, Key::Char('i'), Key::Enter] {
+    for k in [Key::Convert, Key::Backspace, Key::Right, Key::Right, Key::Char('i'), Key::Enter] {
         m.handle(k);
         out.push_str(&m.take_commit());
         settle(&mut m, &mut j);

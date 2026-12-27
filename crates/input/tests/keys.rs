@@ -81,18 +81,16 @@ fn commit_all_flushes_and_clears_the_log() {
     assert_eq!(m.judge_ticket().unwrap().left_context, "");
 }
 
-/// BackSpace in a non-empty preedit removes only the last keystroke
-/// (one romaji letter) and never touches flushed text.
+/// BackSpace in a non-empty preedit removes only the last sound (one romaji letter
+/// not composed yet, else one kana) and never touches flushed text.
 #[test]
-fn backspace_removes_the_last_keystroke() {
+fn backspace_removes_the_last_sound() {
     let mut m = machine();
     type_keys(&mut m, "kak");
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.preedit().text, "〔か〕");
     assert!(m.handle(Key::Backspace));
-    // The `a` keystroke went; the `k` before it is back to romaji.
-    assert_eq!(m.preedit().text, "k");
-    assert!(m.handle(Key::Backspace));
+    // The keystrokes of か went together.
     assert_eq!(m.preedit().text, "");
     assert!(!m.is_active());
 
@@ -101,8 +99,6 @@ fn backspace_removes_the_last_keystroke() {
     m.handle(Key::Enter);
     assert_eq!(m.take_commit(), "猫");
     type_keys(&mut m, "ki");
-    assert!(m.handle(Key::Backspace));
-    assert_eq!(m.preedit().text, "k");
     assert!(m.handle(Key::Backspace));
     assert!(!m.is_active());
     // The preedit is empty: BackSpace goes to the application, the flush stays.

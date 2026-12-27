@@ -15,8 +15,9 @@ fn words() -> Mock {
     Mock::new(&[("かき", "柿", SURE), ("を", "を", SURE), ("たべた", "食べた", SURE)]).with_alts(&[("かき", "牡蠣")])
 }
 
+/// Typed and judged 「柿を食べた」, edit mode on.
 fn typed() -> (InputMachine, Mock) {
-    let mut m = machine();
+    let mut m = edit_machine();
     let mut j = words();
     type_settled(&mut m, &mut j, "kakiwotabeta");
     assert_eq!(m.take_commit(), "");
@@ -59,12 +60,14 @@ fn candidate_mode_after_cycling_and_resizing() {
     assert_back(&mut m, &mut j, &before, "柿を食べた");
 }
 
-/// 編集モード中: after adding and removing keystrokes (also across segments and in the
-/// segment before), Escape gives the preedit right before BackSpace.
+/// 編集モード中: after adding and removing characters (also across segments and in the
+/// segment before), Escape gives the candidate mode right before BackSpace and its own
+/// Escape the preedit right before Convert.
 #[test]
 fn edit_mode_after_adding_and_removing_keystrokes() {
     let (mut m, mut j) = typed();
     let before = m.preedit();
+    m.handle(Key::Convert);
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.mode(), Mode::Edit);
     for k in [Key::Char('k'), Key::Char('a'), Key::Left, Key::Left, Key::Backspace, Key::Space] {
@@ -72,20 +75,25 @@ fn edit_mode_after_adding_and_removing_keystrokes() {
         settle(&mut m, &mut j);
     }
     assert_ne!(m.preedit().text, before.text);
-    for _ in 0..8 {
-        m.handle(Key::Left);
+    // 　|きか: three characters, then into を and たべた.
+    for _ in 0..5 {
+        m.handle(Key::Right);
     }
     m.handle(Key::Backspace);
     settle(&mut m, &mut j);
     assert_eq!(m.mode(), Mode::Edit);
     assert_eq!(m.take_commit(), "");
+    assert!(m.handle(Key::Escape));
+    assert_eq!(m.mode(), Mode::Candidate);
     assert!(m.judge_ticket().is_none());
     assert_back(&mut m, &mut j, &before, "柿を食べた");
 
     // Escape at once, before any judgment came back.
     let (mut m, mut j) = typed();
     let before = m.preedit();
+    m.handle(Key::Convert);
     m.handle(Key::Backspace);
+    assert!(m.handle(Key::Escape));
     assert_back(&mut m, &mut j, &before, "柿を食べた");
 }
 
@@ -174,13 +182,11 @@ fn e4_edit_from_candidate_escape_at_once() {
 /// the candidate mode it was opened from) keeps them too (state, not only text).
 #[test]
 fn edit_mode_keeps_held_segments_and_romaji() {
-    let mut m = machine();
+    let mut m = edit_machine();
     let mut j = Mock::new(&[("かき", "柿", SURE), ("を", "を", UNSURE)]);
     type_settled(&mut m, &mut j, "kakiwo");
     let before = m.preedit();
     assert_eq!(before.text, "柿〔を〕");
-    // を is held: BackSpace removes a keystroke there, so go to the decided 柿 through
-    // candidate mode.
     m.handle(Key::Convert);
     m.handle(Key::Backspace);
     assert_eq!(m.mode(), Mode::Edit);

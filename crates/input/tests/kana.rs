@@ -7,7 +7,7 @@
 //! committed `eval/baseline/composer-equality.txt` records the comparison with the
 //! old composer.
 
-use fluentim_input::kana::{Composer, to_hiragana};
+use fluentim_input::kana::{Composer, canonical, to_hiragana};
 
 fn states(keys: &str) -> Vec<(String, String)> {
     let mut c = Composer::new();
@@ -113,4 +113,27 @@ fn digit_separators() {
     assert_eq!(to_hiragana("5."), "5。");
     assert_eq!(to_hiragana("a.5"), "あ。5");
     assert_eq!(to_hiragana("５.５"), "５.５");
+}
+
+/// Kana editing's keystroke groups: one per character, each composing alone to it, so
+/// the groups compose back to the text and any group boundary can be cut.
+#[test]
+fn canonical_groups_compose_back_one_character_each() {
+    // A digit separator only composes between digits: the whole text has groups.
+    assert_eq!(canonical("1,000えん").as_deref(), Some("1,000enn"));
+    for text in ["かいました。", "きゃっかんー", "ねこ　が、いる！", "ゔぁ"] {
+        let keys = canonical(text).unwrap_or_else(|| panic!("{text}"));
+        assert_eq!(to_hiragana(&keys), text);
+        let mut built = String::new();
+        for c in text.chars() {
+            let group = canonical(&c.to_string()).unwrap();
+            assert_eq!(to_hiragana(&format!("{built}{group}")), format!("{}{c}", to_hiragana(&built)), "{text}: {c}");
+            built.push_str(&group);
+        }
+    }
+    assert_eq!(canonical("かいました。").as_deref(), Some("kaimasita."));
+    assert_eq!(canonical("ん").as_deref(), Some("nn"));
+    assert_eq!(canonical("っ").as_deref(), Some("xtu"));
+    // Romaji left in the reading has no groups.
+    assert_eq!(canonical("ごおgぇ"), None);
 }
