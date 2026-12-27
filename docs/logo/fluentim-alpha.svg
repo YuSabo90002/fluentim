@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>fluentim: 英字</title>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#7D838D"/>
+  <g transform="translate(32 32) scale(2.62) translate(-12 -11.8)" fill="none" stroke="#FFFFFF" stroke-width="2.443" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5.5 19L12 4.8L18.5 19"/>
+    <path d="M8 13.8H16"/>
+  </g>
+</svg>

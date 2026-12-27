@@ -200,6 +200,12 @@ public:
         return fluentim_is_open(state(&ic)->ctx()) ? "あ" : "A";
     }
 
+    // The tray shows this icon rather than the label (the label only with
+    // "Prefer Text Icon"), so each mode has its own (docs/logo).
+    std::string subModeIconImpl(const fcitx::InputMethodEntry &, fcitx::InputContext &ic) override {
+        return fluentim_is_open(state(&ic)->ctx()) ? "fluentim-hiragana" : "fluentim-alpha";
+    }
+
     /// A candidate was clicked (absolute index).
     void selectCandidate(fcitx::InputContext *ic, uint32_t index) {
         auto *ctx = state(ic)->ctx();
