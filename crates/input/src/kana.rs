@@ -158,6 +158,16 @@ impl Composer {
         &self.pending
     }
 
+    /// Takes the kana composed so far, keeping the pending keys.
+    pub fn take_kana(&mut self) -> String {
+        std::mem::take(&mut self.kana)
+    }
+
+    /// Removes the last pending key; false when none is pending.
+    pub fn pop(&mut self) -> bool {
+        self.pending.pop().is_some()
+    }
+
     fn compose(&mut self, at_end: bool) {
         let rows = table();
         while !self.pending.is_empty() {
@@ -210,6 +220,43 @@ impl Composer {
         };
         self.kana.replace_range(at..at + sep.len_utf8(), ascii);
     }
+}
+
+/// Keystrokes that compose to `text`, one self-contained group per character: each
+/// group composes alone to its character and never joins the next one (ん is `nn`, っ
+/// `xtu`, other kana the shortest row, characters without a row as themselves). Every
+/// group boundary is a clean cut, so kana can be removed and inserted one at a time.
+/// `None` when `text` has ASCII letters (romaji left as typed) or the groups do not
+/// compose back to `text`.
+pub fn canonical(text: &str) -> Option<String> {
+    static REVERSE: OnceLock<BTreeMap<char, &'static str>> = OnceLock::new();
+    let reverse = REVERSE.get_or_init(|| {
+        let mut map: BTreeMap<char, &'static str> = BTreeMap::new();
+        for &(input, output) in ROWS {
+            let mut chars = output.chars();
+            let (Some(c), None) = (chars.next(), chars.next()) else { continue };
+            match map.get(&c) {
+                Some(old) if old.len() <= input.len() => {}
+                _ => {
+                    map.insert(c, input);
+                }
+            }
+        }
+        map.insert('ん', "nn");
+        map.insert('っ', "xtu");
+        map
+    });
+    let mut out = String::new();
+    for c in text.chars() {
+        if c.is_ascii_alphabetic() {
+            return None;
+        }
+        match reverse.get(&c) {
+            Some(keys) => out.push_str(keys),
+            None => out.push(c),
+        }
+    }
+    (to_hiragana(&out) == text).then_some(out)
 }
 
 /// The hiragana `keys` compose to, with the pending keys flushed.

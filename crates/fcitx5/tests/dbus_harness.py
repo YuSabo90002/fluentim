@@ -17,7 +17,7 @@ The candidate window is observed through the
 without classicui and the context asks for a client side input panel, so the
 candidates, the selected one and the aux line come to the harness. Every
 preedit update is checked for its visible format (underline, plus a highlight
-on the target of candidate mode or on the romaji being edited in edit mode only)
+on the target of candidate mode or on the segment being edited in edit mode only)
 and for marks; the result is one check
 at the end. What the candidates are depends on the model and is printed as a
 finding (counts only).
@@ -153,14 +153,16 @@ state = {"commit": "", "commits": [], "preedit": "", "formats": [], "cursor": 0,
          "candidates": [], "candidate_index": -1, "aux_down": "", "updated": time.time()}
 
 # Every preedit update whose visible format is not underline (plus the
-# highlight of candidate mode, or of the romaji being edited in edit mode, on
+# highlight of candidate mode, or of the segment being edited in edit mode, on
 # one span), or that shows a mark.
 format_violations = []
-# The last preedit update had a highlight that is not the romaji of edit mode
-# (ASCII only); whether candidates were shown is known from the
-# UpdateClientSideUI that follows it (fcitx5 sends the preedit first and the
-# input panel after it).
+# The last preedit update had a highlight outside edit mode; whether candidates
+# were shown is known from the UpdateClientSideUI that follows it (fcitx5 sends
+# the preedit first and the input panel after it).
 highlight_pending = [False]
+# Edit mode is open (from open_edit until the next fresh focus or Return flush):
+# its highlight is the edited segment and comes without candidates.
+in_edit = [False]
 client_side_ui_count = [0]
 # Every preedit update in order: (empty, caret, highlighted span indexes). The
 # first update of candidate mode is followed by an empty update and the same
@@ -191,7 +193,7 @@ def on_preedit(spans, cursor):
     if marks_in(text):
         format_violations.append(f"marks in the preedit: {marks_in(text)}")
     lit = [t for t, f in pairs if f & HIGHLIGHT]
-    highlight_pending[0] = any(not re.fullmatch(r"[\x21-\x7e]+", t) for t in lit)
+    highlight_pending[0] = bool(lit) and not in_edit[0]
     preedit_log.append((text == "", int(cursor), [i for i, v in enumerate(visible) if v & HIGHLIGHT]))
 
 
@@ -253,6 +255,7 @@ def clear():
 
 
 def fresh_focus():
+    in_edit[0] = False
     ic.FocusOut()
     pump(0.3)
     ic.FocusIn()
@@ -599,7 +602,6 @@ boundary_scene()
 
 # --- edit mode and forced commits ----------------------
 
-ASCII_TAIL = re.compile(r"[\x21-\x7e]+$")
 PERIOD_SENTENCE = SENTENCE + "."
 
 
@@ -610,15 +612,20 @@ def nbytes(text):
 def flush_with_return():
     key("Return", wait=False)
     pump(0.3)
+    in_edit[0] = False
 
 
 def open_edit():
-    """Types PERIOD_SENTENCE from a fresh focus and presses BackSpace. Returns
-    the preedit before BackSpace and whether BackSpace was eaten."""
+    """Types PERIOD_SENTENCE from a fresh focus, opens candidate mode with
+    Ctrl+J and presses BackSpace (config.txt has `edit = on`). Returns the
+    preedit of candidate mode right before BackSpace and whether BackSpace was
+    eaten."""
     fresh_focus()
     type_text(PERIOD_SENTENCE)
-    before = state["preedit"]
     state["commit_before_edit"] = state["commit"]
+    key("j", CTRL)
+    before = state["preedit"]
+    in_edit[0] = True
     return before, key("BackSpace")
 
 
@@ -629,32 +636,60 @@ def edit_commit():
     return state["commit"][len(state.get("commit_before_edit", "")):]
 
 
+def backspace_scenes():
+    """(18b) With `edit` off (the default), BackSpace after a period removes
+    the 。 and stays in normal input (no highlight, nothing committed), and
+    BackSpace in candidate mode acts as Escape."""
+    fresh_focus()
+    type_text(PERIOD_SENTENCE)
+    before = state["preedit"]
+    committed = state["commit"]
+    check("BackSpace (edit off): eaten", key("BackSpace"), True)
+    # The rest is judged again, so its surface may change (kanji back to hiragana
+    # until the judgment returns); only the 。 at the end is compared.
+    print(f"     finding: BackSpace after 。: {before!r} -> {state['preedit']!r}")
+    check("BackSpace (edit off): the 。 is removed",
+          (before.endswith("。"), state["preedit"].endswith("。"), state["preedit"] != ""), (True, False, True))
+    check("BackSpace (edit off): no highlight, nothing committed",
+          (highlighted(state["spans"]), state["commit"][len(committed):]), ([], ""))
+    flush_with_return()
+    fresh_focus()
+    type_text(PERIOD_SENTENCE)
+    before = state["preedit"]
+    key("j", CTRL)
+    check("BackSpace in candidate mode (edit off): eaten", key("BackSpace"), True)
+    check("BackSpace in candidate mode (edit off): back to the preedit before Ctrl+J, no candidates",
+          (state["preedit"], state["candidates"], highlighted(state["spans"])), (before, [], []))
+    flush_with_return()
+
+
+backspace_scenes()
+
+
 def edit_scenes():
-    """The edit-mode scenes (19)-(22)."""
-    # (19) BackSpace after a sentence ending with a period opens edit mode: the
-    # key is eaten, only the last span is the typed ASCII romaji, highlighted
-    # (so edit mode does not look like normal input), the caret is at the end; Left moves the caret one keystroke; Escape goes back to the preedit
-    # before BackSpace.
+    """The edit-mode scenes (19)-(22), with `edit = on` in config.txt."""
+    # (19) Ctrl+J and BackSpace after a sentence ending with a period open edit
+    # mode on the head segment: the key is eaten, the segment is shown as its
+    # kana in the one highlighted span (so edit mode does not look like normal
+    # input), with no romaji anywhere; the caret is at its end; Left moves the
+    # caret one character; Escape goes back to candidate mode as it was before
+    # BackSpace.
     before, eaten = open_edit()
     check("edit: the sentence ends with 。 before BackSpace", before.endswith("。"), True)
     check("edit: BackSpace eaten", eaten, True)
     spans = state["spans"]
-    # The romaji is found as the ASCII run at the end of the text; its own span
-    # (the highlighted one) is checked below.
-    m = ASCII_TAIL.search(state["preedit"])
-    tail = m.group(0) if m else ""
-    rest = state["preedit"][:m.start()] if m else state["preedit"]
-    check("edit: the end of the preedit is ASCII romaji", tail != "" and rest != "", True)
-    check("edit: no letters before the romaji", re.search(r"[\x21-\x7e]", rest) is None, True)
-    check("edit: the caret at the end", state["cursor"], nbytes(state["preedit"]))
-    check("edit: the romaji is the one highlighted span, no candidates",
-          ([spans[i][0] for i in highlighted(spans)], state["candidates"]), ([tail], []))
+    check("edit: the head span is the one highlighted span, no candidates",
+          (highlighted(spans), state["candidates"]), ([0], []))
+    check("edit: no romaji in the preedit", re.search(r"[A-Za-z]", state["preedit"]) is None, True)
+    check("edit: the caret at the end of the edited segment", state["cursor"], nbytes(spans[0][0]) if spans else -1)
     check("edit: nothing committed", edit_commit(), "")
     at_end = state["cursor"]
     check("edit: Left eaten", key("Left"), True)
-    check("edit: Left moves the caret one keystroke", state["cursor"], at_end - 1)
+    check("edit: Left moves the caret one character", state["cursor"], at_end - nbytes(spans[0][0][-1]) if spans else -1)
     check("edit: Escape eaten", key("Escape"), True)
-    check("edit: Escape goes back to the preedit before BackSpace", state["preedit"], before)
+    check("edit: Escape goes back to candidate mode before BackSpace",
+          (state["preedit"], len(state["candidates"]) >= 1), (before, True))
+    key("Escape")
     check("edit: Escape commits nothing", edit_commit(), "")
     flush_with_return()
 
@@ -685,7 +720,9 @@ def edit_scenes():
     print(f"     finding: edit: {len(lefts) - 1} Left key(s) eaten before the start")
 
 
+write_config("edit = on\n")
 edit_scenes()
+write_config("")
 
 # (23) Ctrl+K in normal input commits the first segment and the
 # rest stays in the preedit.
@@ -1479,7 +1516,7 @@ check("former-name config folder holds only config.txt",
 check("no former-name state folder", os.path.exists(os.path.join(STATE, FORMER)), False)
 
 # Every preedit update of every scene above.
-check("every preedit update: only underline and one highlight (candidate target or edited romaji), no marks", format_violations, [])
+check("every preedit update: only underline and one highlight (candidate target or edited segment), no marks", format_violations, [])
 
 print("ALL PASSED" if failures == 0 else f"{failures} FAILED")
 sys.exit(1 if failures else 0)

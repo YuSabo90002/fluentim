@@ -46,7 +46,7 @@ fn old_result_does_not_flush() {
     type_keys(&mut m, "nekogasukidesuyo");
     let old = m.judge_ticket().unwrap();
     let old_resp = j.judge(&old.request()).unwrap();
-    m.handle(Key::Backspace);
+    // One BackSpace removes よ (one sound).
     m.handle(Key::Backspace);
     assert!(!m.apply_judgment(&old, &old_resp));
     assert_eq!(m.take_commit(), "");

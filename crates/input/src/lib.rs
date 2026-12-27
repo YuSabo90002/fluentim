@@ -93,7 +93,8 @@
 //!   flushed segment is no longer in the preedit nor in later judgments;
 //! - Enter flushes everything with the selected candidate and passes Return on;
 //! - Escape returns to the preedit as it was right before Convert (E4).
-//! - BackSpace opens edit mode on the selected candidate's range (below).
+//! - BackSpace opens edit mode on the selected candidate's range when it is on (below),
+//!   and acts as Escape otherwise.
 //!
 //! A judgment reflected in candidate mode flushes nothing.
 //!
@@ -111,22 +112,33 @@
 //!
 //! # Edit mode
 //!
-//! BackSpace when the preedit ends with a decided span (no unresolved romaji after it)
-//! opens [`Mode::Edit`] on the last segment, and BackSpace in candidate mode opens it on
-//! the selected candidate's range; nothing is deleted and the caret is at the end of the
-//! segment. Otherwise BackSpace in normal input removes the last keystroke as before.
+//! Edit mode is opened only when [`InputConfig::edit`] is on (default off, as other IMEs
+//! keep editing the reading an option): BackSpace in candidate mode opens [`Mode::Edit`]
+//! on the selected candidate's range; nothing is deleted and the caret is at the end of
+//! the range. With it off, BackSpace in candidate mode acts as Escape. BackSpace in
+//! normal input never opens it: it removes the last sound (one character of the reading,
+//! or one keystroke of unresolved romaji or of an English word).
 //!
-//! The segment being edited is a range of keystrokes shown as typed (one
-//! [`SpanKind::Romaji`] span, the caret inside it); the other segments keep their
+//! The segment being edited is a range of keystrokes shown in one
+//! [`SpanKind::Editing`] span with the caret inside it; the other segments keep their
 //! display. Its ends are clean keystroke cuts: the keystrokes on each side, composed
 //! alone, give the reading. When a table row emits kana on both sides of a segment
 //! boundary (`kit|te`), the range grows to the nearest clean cut and takes in the
 //! neighbouring segment, so no keystroke is lost; the same holds after each edit.
 //!
-//! - a character or Space goes in at the caret; BackSpace removes the keystroke left of
-//!   the caret (at the start of the segment the last keystroke of the one before, at the
-//!   start of the preedit nothing; the key is eaten);
-//! - Left / Right move the caret one keystroke; past an end of the segment the
+//! A segment shown in Japanese is edited as its kana (the reading), as other IMEs edit
+//! the reading: its keystrokes are rewritten as one group per character
+//! ([`kana::canonical`]; the reading does not change), the caret moves one character,
+//! and romaji typed at the caret is shown as typed until it composes, then goes in as
+//! kana (what still waits goes in as it composes alone when another key ends it: `n` is
+//! ん). A segment shown in English letters (or with romaji left in its reading) is
+//! edited as typed, one keystroke at a time.
+//!
+//! - a character or Space goes in at the caret; BackSpace removes the romaji still
+//!   waiting, else the character (keystroke) left of the caret (at the start of the
+//!   segment the last one of the unit before, at the start of the preedit nothing; the
+//!   key is eaten);
+//! - Left / Right move the caret one character (keystroke); past an end of the segment the
 //!   neighbouring segment is edited (the caret at its near end) and the one left is
 //!   converted again (judged with its range fixed, [`JudgeTicket::fixed`]); left past
 //!   the start flushes everything and passes Left on (E12), right past the end returns
@@ -272,9 +284,9 @@ pub enum SpanKind {
     /// The target of candidate mode (the selected candidate's range at the head),
     /// shown as the selected candidate.
     Selected,
-    /// The segment being edited in edit mode, shown as its keystrokes with the caret
-    /// inside; the frontends emphasize it as they do [`SpanKind::Selected`], so edit
-    /// mode does not look like unresolved romaji at the end of normal input.
+    /// The segment being edited in edit mode, shown as its kana (an English word as its
+    /// keystrokes) with the caret inside; the frontends emphasize it as they do
+    /// [`SpanKind::Selected`], so edit mode does not look like normal input.
     Editing,
 }
 
@@ -365,12 +377,22 @@ pub struct InputConfig {
     /// Boundary stability K; 1 is counting `eng` (engine segments to the right, the
     /// rightmost excluded).
     pub stable_k: NonZeroU32,
+    /// Edit mode can be opened (BackSpace in candidate mode). Off: BackSpace in
+    /// candidate mode acts as Escape.
+    pub edit: bool,
 }
 
 impl Default for InputConfig {
-    /// `RuleConfig::default()`, `Punct::Attach`, `Comma::Attach`, `stable_k` 1.
+    /// `RuleConfig::default()`, `Punct::Attach`, `Comma::Attach`, `stable_k` 1, edit
+    /// mode off.
     fn default() -> Self {
-        InputConfig { rule: RuleConfig::default(), punct: Punct::Attach, comma: Comma::Attach, stable_k: NonZeroU32::MIN }
+        InputConfig {
+            rule: RuleConfig::default(),
+            punct: Punct::Attach,
+            comma: Comma::Attach,
+            stable_k: NonZeroU32::MIN,
+            edit: false,
+        }
     }
 }
 
@@ -436,6 +458,13 @@ struct Edit {
     /// Reading `[rs, re)` of those keystrokes.
     rs: usize,
     re: usize,
+    /// Edited as its kana (the reading): the keystrokes are one group per character
+    /// ([`kana::canonical`]) and the caret moves one character at a time; romaji typed
+    /// at the caret waits in `typing` until it composes. False for a segment shown in
+    /// English letters, edited as typed.
+    kana: bool,
+    /// Keys typed at the caret that do not compose yet (kana editing only).
+    typing: Composer,
     saved: EditSaved,
 }
 
@@ -710,22 +739,7 @@ impl InputMachine {
                     self.events.push(LogEvent::PassBackspace);
                     return false;
                 }
-                // A decided segment at the end goes back to romaji.
-                if self.preedit().spans.last().map(|s| s.2) == Some(SpanKind::Decided) {
-                    let len = self.reading.len();
-                    let (a, b) = match self.segs.last() {
-                        Some(s) if s.end == len => (s.start, s.end),
-                        Some(s) => (s.end, len),
-                        None => (0, len),
-                    };
-                    let saved = self.edit_saved();
-                    if self.enter_edit(a, b, saved) {
-                        return true;
-                    }
-                }
-                if self.keys.pop().is_none() {
-                    self.head.pop();
-                }
+                self.remove_last_sound();
                 self.refresh();
                 true
             }
@@ -757,6 +771,61 @@ impl InputMachine {
                 false
             }
         }
+    }
+
+    /// BackSpace in normal input: removes the last sound. Unresolved romaji, an English
+    /// word being typed or a segment shown in English letters at the end lose one
+    /// keystroke; otherwise the keystrokes of the last sound of the reading go (one
+    /// character, or two with a small kana: きゃ)
+    /// (those left that compose to a prefix of the rest, plus [`kana::canonical`] groups
+    /// for what they miss: `kitte` becomes `kixtu`, きっ). With no keystrokes left the
+    /// kana at the start goes.
+    fn remove_last_sound(&mut self) {
+        let tail = compose(&self.keys);
+        let shown_english = self.preedit().spans.last().is_some_and(|&(s, e, k)| {
+            k != SpanKind::Romaji && self.preedit().text[s..e].chars().any(|c| c.is_ascii_alphabetic())
+        });
+        if self.keys.is_empty() {
+            self.head.pop();
+            return;
+        }
+        if !tail.pending().is_empty() || shown_english || self.english_tail(self.keys.len()).is_some() {
+            self.keys.pop();
+            return;
+        }
+        let kana = tail.kana();
+        let Some(last) = kana.chars().next_back() else {
+            self.keys.pop();
+            return;
+        };
+        // A small kana goes with the kana before it (きゃ is one sound).
+        let mut cut = kana.len() - last.len_utf8();
+        if "ぁぃぅぇぉゃゅょゎ".contains(last)
+            && let Some(before) = kana[..cut].chars().next_back()
+        {
+            cut -= before.len_utf8();
+        }
+        let target = &kana[..cut];
+        // The longest prefix of the keystrokes that composes alone to a prefix of the
+        // target.
+        let cuts: Vec<usize> = self.keys.char_indices().map(|(i, _)| i).collect();
+        for &p in cuts.iter().rev() {
+            let c = compose(&self.keys[..p]);
+            if c.pending().is_empty() && target.starts_with(c.kana()) {
+                let rest = &target[c.kana().len()..];
+                match kana::canonical(rest) {
+                    Some(groups) => {
+                        self.keys.truncate(p);
+                        self.keys.push_str(&groups);
+                    }
+                    None => {
+                        self.keys.pop();
+                    }
+                }
+                return;
+            }
+        }
+        self.keys.pop();
     }
 
     /// A character or Space ([`SPACE`]) typed at the end of the preedit.
@@ -801,7 +870,12 @@ impl InputMachine {
                 self.restore();
                 true
             }
-            // The selected candidate's range goes back to romaji.
+            // Edit mode off: as Escape.
+            Key::Backspace if !self.cfg.edit => {
+                self.restore();
+                true
+            }
+            // The selected candidate's range goes back to its reading.
             Key::Backspace => {
                 // The candidate mode is kept so
                 // that Escape in edit mode returns to it.
@@ -953,8 +1027,17 @@ impl InputMachine {
         match &self.edit {
             Some(e) => {
                 self.render(&mut text, &mut spans, from, e.rs);
-                caret = Some(text.len() + (e.caret - e.ks));
-                push_span(&mut text, &mut spans, &self.keys[e.ks..e.ke], SpanKind::Editing);
+                if e.kana {
+                    // The reading, the keys still waiting at the caret.
+                    let rp = self.caret_reading(e);
+                    let typing = e.typing.pending();
+                    caret = Some(text.len() + (rp - e.rs) + typing.len());
+                    let shown = format!("{}{typing}{}", &self.reading[e.rs..rp], &self.reading[rp..e.re]);
+                    push_span(&mut text, &mut spans, &shown, SpanKind::Editing);
+                } else {
+                    caret = Some(text.len() + (e.caret - e.ks));
+                    push_span(&mut text, &mut spans, &self.keys[e.ks..e.ke], SpanKind::Editing);
+                }
                 self.render(&mut text, &mut spans, e.re, self.reading.len());
                 if e.ke < self.keys.len() {
                     push_span(&mut text, &mut spans, pending.pending(), SpanKind::Romaji);
@@ -1038,6 +1121,7 @@ impl InputMachine {
     /// The flush of [`InputMachine::commit_all`], without its boundary event.
     fn commit_with(&mut self, trigger: FlushTrigger) {
         // The edited segment flushes as the kana of its keystrokes.
+        self.settle_typing();
         if let Some(e) = self.edit.take() {
             self.events.push(LogEvent::EditEnd { reading: String::new() });
             self.segs.retain(|s| s.end <= e.rs || s.start >= e.re);
@@ -1512,10 +1596,98 @@ impl InputMachine {
             return false;
         }
         self.events.push(LogEvent::EditEnter);
-        self.edit = Some(Edit { ks, ke, caret: ke, rs, re, saved });
+        let kana = self.kana_editable(rs, re);
+        self.edit = Some(Edit { ks, ke, caret: ke, rs, re, kana, typing: Composer::new(), saved });
+        if kana {
+            self.regroup(re);
+        }
         // The fixed layout changed: judge again with the edited range fixed.
         self.generation += 1;
         true
+    }
+
+    /// Whether the reading `[a, b)` is edited as kana: it has no ASCII letters and no
+    /// segment over it shows any (an English word is edited as typed).
+    fn kana_editable(&self, a: usize, b: usize) -> bool {
+        self.reading.get(a..b).is_some_and(|r| !r.is_empty() && kana::canonical(r).is_some())
+            && !self.segs.iter().any(|s| s.start < b && s.end > a && s.surface.chars().any(|c| c.is_ascii_alphabetic()))
+    }
+
+    /// Rewrites the edited keystrokes as one group per character ([`kana::canonical`]),
+    /// the caret at the reading position `rp` in `[rs, re]`. The reading does not
+    /// change; when the groups would change it the segment is edited as typed instead.
+    fn regroup(&mut self, rp: usize) {
+        let Some((ks, ke, rs, re)) = self.edit.as_ref().map(|e| (e.ks, e.ke, e.rs, e.re)) else { return };
+        let groups = self.reading.get(rs..re).and_then(kana::canonical);
+        let before = self.reading.get(rs..rp).and_then(kana::canonical);
+        let ok = match (&groups, &before) {
+            (Some(g), Some(_)) => {
+                let mut keys = self.keys.clone();
+                keys.replace_range(ks..ke, g);
+                let old = std::mem::replace(&mut self.keys, keys);
+                let same = self.compute_reading() == self.reading;
+                if !same {
+                    self.keys = old;
+                }
+                same
+            }
+            _ => false,
+        };
+        if let Some(e) = self.edit.as_mut() {
+            e.kana = ok;
+            if let (true, Some(g), Some(b)) = (ok, groups, before) {
+                e.ke = ks + g.len();
+                e.caret = ks + b.len();
+            }
+        }
+    }
+
+    /// Reading position of the caret.
+    fn caret_reading(&self, e: &Edit) -> usize {
+        let mut c = compose(self.keys.get(e.ks..e.caret).unwrap_or_default());
+        c.flush();
+        (e.rs + c.kana().len()).clamp(e.rs, e.re)
+    }
+
+    /// The next caret position one character over in kana editing: the nearest clean
+    /// cut, or the end of the range.
+    fn kana_step(&self, e: &Edit, forward: bool) -> usize {
+        let mut p = e.caret;
+        loop {
+            p = if forward { next_boundary(&self.keys, p) } else { prev_boundary(&self.keys, p) };
+            if forward && p >= e.ke {
+                return e.ke;
+            }
+            if !forward && p <= e.ks {
+                return e.ks;
+            }
+            if self.clean_cut(p).is_some() {
+                return p;
+            }
+        }
+    }
+
+    /// Puts `text` (composed kana) in at the caret as keystroke groups.
+    fn insert_kana(&mut self, text: &str) {
+        let Some(e) = self.edit.as_mut() else { return };
+        let keys = kana::canonical(text).unwrap_or_else(|| text.to_string());
+        self.keys.insert_str(e.caret, &keys);
+        e.caret += keys.len();
+        e.ke += keys.len();
+        self.edit_changed();
+    }
+
+    /// Kana editing: the keys still waiting at the caret go in as they compose when
+    /// nothing follows (`n` is ん).
+    fn settle_typing(&mut self) {
+        let Some(e) = self.edit.as_mut() else { return };
+        if !e.kana || e.typing.pending().is_empty() {
+            return;
+        }
+        let mut t = std::mem::take(&mut e.typing);
+        t.flush();
+        let text = t.take_kana();
+        self.insert_kana(&text);
     }
 
     /// Keeps both ends of the edited range on clean cuts, growing it where an edit made
@@ -1580,6 +1752,14 @@ impl InputMachine {
 
     fn edit_insert(&mut self, ch: char) {
         let Some(e) = self.edit.as_mut() else { return };
+        if e.kana {
+            e.typing.push(ch);
+            let text = e.typing.take_kana();
+            if !text.is_empty() {
+                self.insert_kana(&text);
+            }
+            return;
+        }
         self.keys.insert(e.caret, ch);
         e.caret += ch.len_utf8();
         e.ke += ch.len_utf8();
@@ -1587,6 +1767,42 @@ impl InputMachine {
     }
 
     fn edit_backspace(&mut self) {
+        let Some(e) = self.edit.as_mut() else { return };
+        if e.kana {
+            if e.typing.pop() {
+                return;
+            }
+            let e = e.clone();
+            if e.caret > e.ks {
+                // One character.
+                let p = self.kana_step(&e, false);
+                let n = e.caret - p;
+                self.keys.replace_range(p..e.caret, "");
+                if let Some(e) = self.edit.as_mut() {
+                    e.caret -= n;
+                    e.ke -= n;
+                }
+                self.edit_changed();
+                return;
+            }
+            if e.ks > 0 {
+                // The last character of the unit before: it joins the edited range.
+                let (a, _) = self.unit_before(e.rs);
+                if self.kana_editable(a, e.rs) {
+                    self.segs.retain(|s| s.end <= a || s.start >= e.re);
+                    let (ks, ke, rs, re) = self.cover(a, e.re);
+                    if let Some(x) = self.edit.as_mut() {
+                        (x.ks, x.ke, x.rs, x.re) = (ks, ke, rs, re);
+                    }
+                    self.regroup(e.rs);
+                    self.generation += 1;
+                    if self.edit.as_ref().is_some_and(|x| x.kana && x.caret > x.ks) {
+                        self.edit_backspace();
+                    }
+                    return;
+                }
+            }
+        }
         let Some(e) = self.edit.as_mut() else { return };
         if e.caret > e.ks {
             let p = prev_boundary(&self.keys, e.caret);
@@ -1633,12 +1849,17 @@ impl InputMachine {
         let Some((rs, re)) = self.edit.as_ref().map(|e| (e.rs, e.re)) else { return };
         self.segs.retain(|s| s.end <= rs || s.start >= re);
         let (ks, ke, rs, re) = self.cover(a, b);
+        let kana = self.kana_editable(rs, re);
         if let Some(e) = self.edit.as_mut() {
             e.ks = ks;
             e.ke = ke;
             e.rs = rs;
             e.re = re;
             e.caret = if at_end { ke } else { ks };
+            e.kana = kana;
+        }
+        if kana {
+            self.regroup(if at_end { re } else { rs });
         }
         self.generation += 1;
     }
@@ -1646,9 +1867,13 @@ impl InputMachine {
     /// Left in edit mode; false when it passed the start of the preedit (everything
     /// flushed, the key goes to the application).
     fn edit_left(&mut self) -> bool {
-        let Some(e) = self.edit.as_mut() else { return false };
+        self.settle_typing();
+        let Some(e) = self.edit.as_ref() else { return false };
         if e.caret > e.ks {
-            e.caret = prev_boundary(&self.keys, e.caret);
+            let p = if e.kana { self.kana_step(e, false) } else { prev_boundary(&self.keys, e.caret) };
+            if let Some(e) = self.edit.as_mut() {
+                e.caret = p;
+            }
             return true;
         }
         if e.ks == 0 {
@@ -1663,9 +1888,13 @@ impl InputMachine {
     }
 
     fn edit_right(&mut self) {
-        let Some(e) = self.edit.as_mut() else { return };
+        self.settle_typing();
+        let Some(e) = self.edit.as_ref() else { return };
         if e.caret < e.ke {
-            e.caret = next_boundary(&self.keys, e.caret);
+            let p = if e.kana { self.kana_step(e, true) } else { next_boundary(&self.keys, e.caret) };
+            if let Some(e) = self.edit.as_mut() {
+                e.caret = p;
+            }
             return;
         }
         if e.ke >= self.keys.len() {
@@ -1680,6 +1909,7 @@ impl InputMachine {
     /// Back to normal input with the keystrokes as they are; the edited range is judged
     /// again (its last edit-mode judgment stays shown when it is current).
     fn end_edit(&mut self) {
+        self.settle_typing();
         if let Some(e) = self.edit.take() {
             let reading = self.reading.get(e.rs..e.re).unwrap_or_default().to_string();
             self.events.push(LogEvent::EditEnd { reading });

@@ -217,11 +217,11 @@ fn candidate_mode_brackets_the_rest_only() {
     assert_eq!(m.take_commit(), "猫が居る");
 }
 
-/// SC2: in edit mode the parts before and after the edited romaji follow the same rule;
-/// a pair never spans across the edited romaji.
+/// SC2: in edit mode the parts before and after the edited segment follow the same rule;
+/// a pair never spans across the edited segment.
 #[test]
 fn edit_mode_brackets_each_side() {
-    let mut m = machine();
+    let mut m = edit_machine();
     let mut j = Mock::new(&[("ねこ", "猫", UNSURE), ("が", "が", SURE), ("いる", "居る", UNSURE)]);
     type_settled(&mut m, &mut j, "nekogairu");
     assert_eq!(m.preedit().text, "〔猫〕が〔居る〕");
@@ -229,7 +229,7 @@ fn edit_mode_brackets_each_side() {
     assert!(m.handle(Key::Convert));
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.mode(), Mode::Edit);
-    assert_eq!(parts(&m.preedit())[0], ("neko".to_string(), SpanKind::Editing));
+    assert_eq!(parts(&m.preedit())[0], ("ねこ".to_string(), SpanKind::Editing));
     assert_eq!(parts(&m.preedit())[2], ("〔居る〕".to_string(), SpanKind::Pending));
     assert_pairs(&m);
     assert!(m.handle(Key::Right));
@@ -238,7 +238,7 @@ fn edit_mode_brackets_each_side() {
     let p = m.preedit();
     assert_eq!(
         parts(&p),
-        owned(&[("〔猫〕", SpanKind::Pending), ("ga", SpanKind::Editing), ("〔居る〕", SpanKind::Pending)])
+        owned(&[("〔猫〕", SpanKind::Pending), ("が", SpanKind::Editing), ("〔居る〕", SpanKind::Pending)])
     );
     assert_eq!(p.caret, "〔猫〕".len());
     assert_pairs(&m);

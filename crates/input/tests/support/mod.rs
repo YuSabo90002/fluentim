@@ -252,11 +252,17 @@ pub fn config(punct: Punct, k: u32, hold: usize) -> InputConfig {
         punct,
         comma: Comma::Attach,
         stable_k: NonZeroU32::new(k).unwrap(),
+        edit: false,
     }
 }
 
 pub fn machine_with(cfg: InputConfig) -> InputMachine {
     InputMachine::with_config(cfg)
+}
+
+/// [`machine`] with edit mode on ([`InputConfig::edit`]).
+pub fn edit_machine() -> InputMachine {
+    InputMachine::with_config(InputConfig { edit: true, ..InputConfig::default() })
 }
 
 /// One judgment of the current ticket, applied. Returns `apply_judgment`'s result, or

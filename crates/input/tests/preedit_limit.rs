@@ -97,13 +97,15 @@ fn a_long_sentence_up_to_the_period_is_shown_whole() {
 /// the edit first, then the left flushes; nothing is lost.
 #[test]
 fn edit_mode_and_the_limit() {
-    let mut m = machine();
+    let mut m = edit_machine();
     let mut j = held();
     let n = 1330;
     // Decided up to the period, 3993 bytes.
     type_settled(&mut m, &mut j, &format!("{}.", "ka".repeat(n)));
     let mut out = m.take_commit();
     assert_eq!(out, "");
+    assert!(m.handle(Key::Convert));
+    settle(&mut m, &mut j);
     assert!(m.handle(Key::Backspace));
     assert_eq!(m.mode(), Mode::Edit);
     assert_eq!(m.take_commit(), "");

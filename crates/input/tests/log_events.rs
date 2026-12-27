@@ -595,23 +595,29 @@ fn reselect_before_the_flush() {
 #[test]
 fn edit_mode_events() {
     let words = || Mock::new(&[("ねこ", "猫", SURE), ("が", "が", SURE), ("いる", "居る", SURE)]);
-    let mut r = Rec::new(machine(), words());
+    let mut r = Rec::new(edit_machine(), words());
     r.typ("nekogairu");
+    assert!(r.key(Key::Convert));
     assert!(r.key(Key::Backspace));
     assert_eq!(r.m.mode(), Mode::Edit);
     assert_eq!(r.take(), [LogEvent::EditEnter]);
     assert!(r.key(Key::Enter));
     let ev = r.take();
     assert!(
-        matches!(ev.as_slice(), [LogEvent::EditEnd { reading }] if !reading.is_empty() && "ねこがいる".ends_with(reading.as_str())),
+        matches!(ev.as_slice(), [LogEvent::EditEnd { reading }] if !reading.is_empty() && "ねこがいる".starts_with(reading.as_str())),
         "{ev:?}"
     );
     r.settle();
+    assert!(r.key(Key::Convert));
     assert!(r.key(Key::Backspace));
     assert!(r.key(Key::Char('u')));
+    // Back to the candidate mode it was opened from, then to normal input.
+    assert!(r.key(Key::Escape));
+    assert_eq!(r.m.mode(), Mode::Candidate);
     assert!(r.key(Key::Escape));
     assert_eq!(r.m.mode(), Mode::Normal);
     assert_eq!(r.take(), [LogEvent::EditEnter, LogEvent::EditCancel]);
+    assert!(r.key(Key::Convert));
     assert!(r.key(Key::Backspace));
     r.commit_all();
     let ev = r.take();
@@ -621,11 +627,12 @@ fn edit_mode_events() {
     assert!(matches!(ev[2], LogEvent::Flush(_)));
     assert_eq!(ev.last(), Some(&LogEvent::Boundary(BoundaryCause::CommitAll)));
     assert_eq!(boundaries(&ev), 1);
-    assert_eq!(r.text(), "猫がいる");
+    assert_eq!(r.text(), "ねこが居る");
 
     // Left past the start of the preedit in edit mode: a moving key.
-    let mut r = Rec::new(machine(), words());
+    let mut r = Rec::new(edit_machine(), words());
     r.typ("nekogairu");
+    assert!(r.key(Key::Convert));
     assert!(r.key(Key::Backspace));
     let mut passed = false;
     for _ in 0..64 {
@@ -640,8 +647,8 @@ fn edit_mode_events() {
     assert_eq!(ev.last(), Some(&LogEvent::Boundary(BoundaryCause::Move)));
     assert_eq!(boundaries(&ev), 1);
     assert!(flushes(&ev).iter().all(|p| p.trigger == FlushTrigger::Move));
-    // Not judged again after the moves: the segments left flush as kana.
-    assert_eq!(r.text(), "ねこがいる");
+    // The edited head flushes as kana, the segments after it as they were judged.
+    assert_eq!(r.text(), "ねこが居る");
 }
 
 /// AC7, E19: BackSpace with an empty preedit: one `PassBackspace` each, nothing else,
@@ -656,7 +663,7 @@ fn pass_backspace_counts_only() {
 
     let mut r = Rec::new(machine(), Mock::new(&[]));
     r.raw("ka");
-    assert!(r.key(Key::Backspace));
+    // One sound: か goes with one BackSpace.
     assert!(r.key(Key::Backspace));
     assert!(r.take().is_empty());
     assert!(!r.m.is_active());

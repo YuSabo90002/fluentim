@@ -15,20 +15,21 @@ fn mock() -> Mock {
     Mock::new(&[("まど", "窓", SURE), ("まで", "迄", SURE)])
 }
 
-/// A Japanese word edited into a word readable both ways gets
+/// A Japanese word edited (as kana) into a word readable both ways gets
 /// its spelling, and back again loses it; ending the edit flushes nothing.
 #[test]
 fn edit_reclassifies_the_reading() {
     assert_eq!(classify("mado"), WordClass::Japanese);
     assert_eq!(classify("made"), WordClass::Both);
     for end in [Key::Enter, Key::Right] {
-        let mut m = machine();
+        let mut m = edit_machine();
         let mut j = mock();
         type_settled(&mut m, &mut j, "mado");
         assert_eq!(j.spelled.last(), Some(&Vec::new()));
+        m.handle(Key::Convert);
         assert!(m.handle(Key::Backspace));
         assert_eq!(m.mode(), Mode::Edit);
-        type_keys(&mut m, "\u{8}e");
+        type_keys(&mut m, "\u{8}de");
         assert!(m.handle(end));
         assert_eq!(m.mode(), Mode::Normal);
         let t = m.judge_ticket().expect("judged again");
@@ -38,9 +39,10 @@ fn edit_reclassifies_the_reading() {
         assert!(m.is_active());
 
         // Back to Japanese: the spelling goes away.
+        m.handle(Key::Convert);
         assert!(m.handle(Key::Backspace));
         assert_eq!(m.mode(), Mode::Edit);
-        type_keys(&mut m, "\u{8}o");
+        type_keys(&mut m, "\u{8}do");
         assert!(m.handle(end));
         let t = m.judge_ticket().expect("judged again");
         assert!(t.spellings.is_empty(), "{t:?}");
@@ -50,13 +52,16 @@ fn edit_reclassifies_the_reading() {
     }
 }
 
-/// An edit that only changes the case keeps the reading and
-/// re-asks with the new spelling.
+/// An edit that only changes the case of a word shown as its spelling (edited as
+/// typed) keeps the reading and re-asks with the new spelling.
 #[test]
 fn edit_of_the_case_asks_again() {
-    let mut m = machine();
+    let mut m = edit_machine();
     let mut j = mock();
+    j.spell_first = vec!["made".to_string()];
     type_settled(&mut m, &mut j, "made");
+    assert_eq!(m.preedit().text, "made");
+    m.handle(Key::Convert);
     assert!(m.handle(Key::Backspace));
     for k in [Key::Left, Key::Left, Key::Left, Key::Backspace, Key::Char('M')] {
         m.handle(k);
