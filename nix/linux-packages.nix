@@ -48,12 +48,15 @@ let
     [source.settings-vendor]
     directory = "${settingsCargoDeps}"
     EOF
-    (cd settings && CARGO_TARGET_DIR=/tmp/settings-target cargo build --release --locked --offline)
+    # The distribution's linker: the Nix hook's cargo config names Nix's gcc.
+    (cd settings && CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=/tmp/wrap/gcc CARGO_TARGET_DIR=/tmp/settings-target \
+      cargo build --release --locked --offline)
     install -Dm755 /tmp/settings-target/release/fluentim-settings /tmp/root/usr/bin/fluentim-settings
     install -Dm644 settings/data/fluentim-settings.desktop -t /tmp/root/usr/share/applications
     install -Dm644 ${settingsLicenses} /tmp/root/usr/share/fluentim/licenses/settings-crates.txt
     echo "build: fluentim-settings needs:"
     ldd /tmp/root/usr/bin/fluentim-settings
+    if ldd /tmp/root/usr/bin/fluentim-settings | grep -E "/nix/store|not found"; then exit 1; fi
   '';
 
   # Builds the addon with CMake into $DESTDIR (prefix /usr, the data in
@@ -127,7 +130,7 @@ let
       echo "Installed-Size: $(du -sk --exclude=DEBIAN /tmp/root | cut -f1)"
       echo "Depends: fcitx5, $deps"
       # Opened by the settings app at run time.
-      echo 'Recommends: libvulkan1, mesa-vulkan-drivers, libegl1, libwayland-client0, libwayland-cursor0, libwayland-egl1'
+      echo 'Recommends: libvulkan1, mesa-vulkan-drivers, libegl1, libwayland-client0, libwayland-egl1'
       echo 'Section: utils'
       echo 'Priority: optional'
       echo 'Homepage: https://github.com/YuSabo90002/fluentim'
@@ -151,6 +154,18 @@ let
     echo "check: ldd:"
     ldd /usr/lib/fcitx5/fluentim.so | grep -iE "not found|fcitx|libc\.so" || :
     if ldd /usr/lib/fcitx5/fluentim.so | grep -q "not found"; then echo "check: missing library" >&2; exit 1; fi
+    if ldd /usr/bin/fluentim-settings | grep "not found"; then echo "check: missing library of the settings app" >&2; exit 1; fi
+    # The settings app opens its window (drawn by Mesa on the CPU) and stays;
+    # without one it exits with 1.
+    mkdir -p /tmp/run /tmp/settings-config
+    Xvfb :9 -screen 0 1024x768x24 -nolisten tcp > /tmp/xvfb.log 2>&1 &
+    sleep 3
+    rc=0
+    # Nix's XDG_DATA_DIRS would hide the Vulkan drivers in /usr/share.
+    env -u XDG_DATA_DIRS DISPLAY=:9 HOME=/tmp/settings-config XDG_RUNTIME_DIR=/tmp/run \
+      timeout 15 fluentim-settings || rc=$?
+    if [ "$rc" -ne 124 ]; then echo "check: the settings app did not stay open (exit $rc)" >&2; exit 1; fi
+    echo "check: the settings app opened its window"
     echo "check: fcitx5 $(fcitx5 --version 2>/dev/null | head -1)"
     export HOME=/tmp/home
     mkdir -p "$HOME"
@@ -164,7 +179,9 @@ let
     pname = "fluentim-package";
     inherit version src cargoDeps;
     nativeBuildInputs = [ rustPlatform.cargoSetupHook ];
-    memSize = 6144;
+    memSize = 8192;
+    # Gives the VM the CPUs of the build, not one.
+    enableParallelBuilding = true;
     diskImageFormat = "qcow2";
     dontConfigure = true;
     dontStrip = true;
@@ -225,7 +242,6 @@ let
     Recommends: mesa-vulkan-drivers
     Recommends: libglvnd-egl
     Recommends: libwayland-client
-    Recommends: libwayland-cursor
     Recommends: libwayland-egl
     %description
     fluentim converts romaji to Japanese with a small local language model
@@ -298,6 +314,17 @@ in
         extraPackages = [
           "fcitx5"
           "init-system-helpers"
+          # The settings app: what it links (Depends), what it opens
+          # (Recommends), a screen and a Japanese font.
+          "libfontconfig1"
+          "libfreetype6"
+          "libxcb1"
+          "libxkbcommon0"
+          "libxkbcommon-x11-0"
+          "libvulkan1"
+          "mesa-vulkan-drivers"
+          "xvfb"
+          "fonts-ipaexfont-gothic"
           "dbus"
           "python3-dbus"
           "python3-gi"
@@ -325,6 +352,16 @@ in
         size = 4096;
         extraPackages = [
           "fcitx5"
+          # The settings app, as in the Ubuntu image.
+          "fontconfig"
+          "freetype"
+          "libxcb"
+          "libxkbcommon"
+          "libxkbcommon-x11"
+          "vulkan-loader"
+          "mesa-vulkan-drivers"
+          "xorg-x11-server-Xvfb"
+          "ipa-ex-gothic-fonts"
           "dbus-daemon"
           "dbus-tools"
           "python3-dbus"
