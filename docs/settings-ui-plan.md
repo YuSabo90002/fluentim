@@ -71,7 +71,7 @@
 ## 段階
 
 0. **空の窓**：Linux・Windows とも済み。GPUI で進める。
-1. **Rust と Nix**：済み。`.#settings`・`.#settings-windows` と、overlay の `fluentim-settings`。
+1. **Rust と Nix**：済み。`.#settings`・`.#settings-windows` と、overlay。利用者が入れるのは `fluentim` 1 つで、中身は `.#addon` と `.#settings` をまとめたもの。
 2. **設定の読み書きと秘匿検査**
    - 済み：`config.txt` の読み取りを `crates/config`（変換エンジンに依存しない）に分け、行を残して 1 つの key だけを書き換える関数（`edit`）とテストを足した。この crate もファイルに書かないことを秘匿検査で見る。
    - 済み：ファイルへの書き込み。設定アプリの `settings/src/file.rs` だけが書く。

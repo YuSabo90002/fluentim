@@ -27,7 +27,7 @@ jobs:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build the addon and fetch the model
         run: |
-          addon=$(nix build .#fluentim --print-build-logs --no-link --print-out-paths)
+          addon=$(nix build .#addon --print-build-logs --no-link --print-out-paths)
           bundle=$(nix build .#mitsume-v1-nano --no-link --print-out-paths)
           {
             echo "FLUENTIM_TEST_MITSUME=$bundle"
@@ -52,7 +52,7 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build the addon
-        run: nix build .#fluentim --print-build-logs --out-link "$RUNNER_TEMP/addon"
+        run: nix build .#addon --print-build-logs --out-link "$RUNNER_TEMP/addon"
       - name: Run the addon in a private fcitx5
         run: nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh "$RUNNER_TEMP/addon"
 

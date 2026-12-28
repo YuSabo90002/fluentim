@@ -27,8 +27,8 @@
           fenix = fenix.packages.${pkgs.stdenv.hostPlatform.system};
           inherit (pkgs) makeRustPlatform;
         };
-      # .#fluentim, built with that toolchain.
-      fluentimFor =
+      # The fcitx5 addon alone (.#addon), built with that toolchain.
+      addonFor =
         pkgs:
         let
           rustToolchain = rustToolchainFor pkgs;
@@ -55,6 +55,26 @@
         pkgs.callPackage ./nix/settings-licenses.nix {
           inherit (rustToolchain) rustPlatform;
           cargo = rustToolchain.build;
+        };
+      # What users install: the addon and the settings app in one package.
+      # Separate derivations, so that work on one does not rebuild the other.
+      fluentimFor =
+        pkgs:
+        let
+          addon = addonFor pkgs;
+          settings = settingsFor pkgs;
+        in
+        pkgs.symlinkJoin {
+          pname = "fluentim";
+          inherit (addon) version;
+          paths = [
+            addon
+            settings
+          ];
+          passthru = { inherit addon settings; };
+          meta = addon.meta // {
+            mainProgram = "fluentim-settings";
+          };
         };
       # The pinned Mitsume engine (with its ggml) and mitsume-v1-nano bundle,
       # built into and installed with .#fluentim (charter correction
@@ -89,6 +109,9 @@
         rec {
           fluentim = fluentimFor pkgs;
           default = fluentim;
+          # The fcitx5 addon alone, for the tests and the other packages.
+          # Run: nix build .#addon
+          addon = addonFor pkgs;
           # The settings app. Run: nix build .#settings
           settings = settingsFor pkgs;
           # The settings app for Windows x86_64 (same toolchain as the DLL).
@@ -101,7 +124,7 @@
           # deb and rpm packages built inside the distribution's disk image
           # (docs/linux-packages-plan.md).
           # Run: nix build .#deb-ubuntu2404
-          inherit (import ./nix/linux-packages.nix { inherit pkgs rustToolchain fluentim mitsume; settingsLicenses = settingsLicensesFor pkgs; }) deb-ubuntu2404 deb-ubuntu2404-check rpm-fedora43 rpm-fedora43-check;
+          inherit (import ./nix/linux-packages.nix { inherit pkgs rustToolchain mitsume; fluentim = addon; settingsLicenses = settingsLicensesFor pkgs; }) deb-ubuntu2404 deb-ubuntu2404-check rpm-fedora43 rpm-fedora43-check;
           eval-data = pkgs.callPackage ./nix/eval-data.nix { };
           # The Mitsume bundle: config.json, vocab.json, lexicon.dict and
           # model.safetensors at the pinned revision (FLUENTIM_TEST_MITSUME;
@@ -113,7 +136,8 @@
           mitsume-english-dat = mitsume.englishDat;
           eval = pkgs.callPackage ./nix/eval.nix {
             evalData = eval-data;
-            inherit rustPlatform fluentim rev mitsume;
+            inherit rustPlatform rev mitsume;
+            fluentim = addon;
           };
           # The conversion-parity probe (crates/parity) for Linux and for
           # Windows x86_64 (clang-cl, MSVC ABI, static CRT; the Microsoft
@@ -145,7 +169,8 @@
           # from them by Inno Setup on Windows (.github/workflows/release.yml).
           # Run: nix build .#windows-payload
           windows-payload = import ./nix/windows-payload.nix {
-            inherit pkgs fluentim;
+            inherit pkgs;
+            fluentim = addon;
             tsf = tsf-windows;
             settings = settings-windows;
             settingsLicenses = settingsLicensesFor pkgs;
@@ -170,7 +195,6 @@
 
       overlays.default = final: _prev: {
         fluentim = fluentimFor final;
-        fluentim-settings = settingsFor final;
       };
 
       devShells = forAllSystems (
@@ -187,14 +211,14 @@
           mitsumeDevVendor = pkgs.runCommand "fluentim-mitsume-dev-vendor" { } ''
             mkdir -p "$out/vendor" "$out/third_party"
             for crate in mitsume-core-0.1.0 mitsume-ggml-0.1.0; do
-              cp -rL ${self.packages.${system}.fluentim.cargoDeps}/$crate "$out/vendor/$crate"
+              cp -rL ${self.packages.${system}.addon.cargoDeps}/$crate "$out/vendor/$crate"
             done
             ln -s ${mitsume.ggmlSrc} "$out/third_party/ggml"
           '';
         in
         {
         default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.fluentim ];
+          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.addon ];
           packages = [
             # Before the plain toolchain of inputsFrom on PATH.
             (rustToolchainFor pkgs).dev

@@ -21,7 +21,8 @@ nix build .#default        # = .#fluentim
 - `lib/fcitx5/fluentim.so`、`share/fcitx5/addon/fluentim.conf`、`share/fcitx5/inputmethod/fluentim.conf`
 - `share/icons/hicolor/*/apps/fluentim.svg`（入力メソッドのアイコン。ロゴ）
 - `share/fluentim/mitsume-v1-nano/`（Mitsume のモデルと辞書。`config.json`・`vocab.json`・`lexicon.dict`・`model.safetensors` を変更せずに入れ、`english.dat` は Nix のビルドで作ります）
-- `share/fluentim/licenses/`（使用許諾の表示）
+- `share/fluentim/licenses/`・`share/licenses/fluentim-settings/`（使用許諾の表示）
+- `bin/fluentim-settings`・`share/applications/fluentim-settings.desktop`（設定アプリ）
 
 辞書は Mitsume の `lexicon.dict` だけで、fluentim は辞書を作りません。
 
@@ -29,9 +30,9 @@ nix build .#default        # = .#fluentim
 
 ### NixOS（推奨）
 
-fluentim の flake を input にして、`overlays.default` の `fluentim`（入力メソッド）と `fluentim-settings`（設定アプリ）を fcitx5 の addon に足します。
+fluentim の flake を input にして、`overlays.default` の `fluentim` を fcitx5 の addon に足します。入力メソッドと設定アプリの両方が入ります。
 
-overlay は、使っている NixOS の nixpkgs で作ります。設定アプリはシステムの GPU のドライバーを読み込むので、`packages` の `settings` を直接入れると、fluentim の flake の nixpkgs がシステムより古いときに窓が開きません。設定アプリが要らなければ `fluentim` だけでも動きます。
+overlay は、使っている NixOS の nixpkgs で作ります。設定アプリはシステムの GPU のドライバーを読み込むので、`packages` の `fluentim` を直接入れると、fluentim の flake の nixpkgs がシステムより古いときに設定アプリの窓が開きません（入力メソッドは動きます）。
 
 ```nix
 # flake.nix
@@ -47,10 +48,7 @@ overlay は、使っている NixOS の nixpkgs で作ります。設定アプ�
           i18n.inputMethod = {
             enable = true;
             type = "fcitx5";
-            fcitx5.addons = [
-              pkgs.fluentim
-              pkgs.fluentim-settings
-            ];
+            fcitx5.addons = [ pkgs.fluentim ];
           };
         })
       ];
@@ -98,7 +96,7 @@ fluentim: mitsume-v1-nano loaded from <出力>/share/fluentim/mitsume-v1-nano (t
 
 次のどちらかで、入力メソッドの一覧に `fluentim` を足します。
 
-- `fcitx5-configtool` を使う。足した後は、fluentim の設定ボタンから設定アプリも開けます（`fluentim-settings` を入れたとき）。
+- `fcitx5-configtool` を使う。足した後は、fluentim の設定ボタンから設定アプリも開けます。
 - `~/.config/fcitx5/profile` の `[Groups/0/Items/N]` に `Name=fluentim` を足し、fcitx5 を再起動する。
 
 以前の名前（sekkai）のときから使っていたプロファイルにも、`fluentim` を一度だけ足し直します。以前の名前のフォルダ（設定・データ・入力ログ）は移しも読みもしません。要らなければ自分で消します。
@@ -118,8 +116,8 @@ devShell（`nix develop`）の中で、次のコマンドで確かめられま�
 
 | 確かめること | コマンド |
 |--------------|----------|
-| 出力の配置 | `bash scripts/check-nix-output.sh "$(nix build --no-link --print-out-paths .#default)"` |
-| 固定版のほかに推論ライブラリが入っていない（candle・onnxruntime・llama・tract がなく、ggml は固定版の mitsume-ggml が作ったものだけ） | `bash scripts/check-inference-libs.sh "$(nix build .#fluentim --no-link --print-out-paths)"` |
+| 出力の配置 | `bash scripts/check-nix-output.sh "$(nix build --no-link --print-out-paths .#addon)"` |
+| 固定版のほかに推論ライブラリが入っていない（candle・onnxruntime・llama・tract がなく、ggml は固定版の mitsume-ggml が作ったものだけ） | `bash scripts/check-inference-libs.sh "$(nix build .#addon --no-link --print-out-paths)"` |
 | 出典の記録 | `bash scripts/check-provenance.sh` |
 
 各経路のアプリで動きを確かめる手順は[確認手順書](walkthrough.md)にあります。

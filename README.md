@@ -25,13 +25,14 @@ fluentim は以前 sekkai という名前でした。
 
 ## 入れ方
 
-NixOS では、この flake を input にして fcitx5 の addon に足します。
+NixOS では、この flake を input にして、overlay の `fluentim` を fcitx5 の addon に足します。設定アプリも一緒に入ります。
 
 ```nix
+nixpkgs.overlays = [ fluentim.overlays.default ];
 i18n.inputMethod = {
   enable = true;
   type = "fcitx5";
-  fcitx5.addons = [ fluentim.packages.${pkgs.stdenv.hostPlatform.system}.fluentim ];
+  fcitx5.addons = [ pkgs.fluentim ];
 };
 ```
 

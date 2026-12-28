@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the layout of `nix build .#default` output for fluentim.
+# Checks the layout of `nix build .#addon` output for fluentim.
 #
 #   bash scripts/check-nix-output.sh <out>
 #
