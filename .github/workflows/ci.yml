@@ -1,0 +1,68 @@
+name: CI
+
+# The tests of a pull request. Nothing is packaged here: the deb, the rpm and
+# setup.exe are built only for a release (release.yml).
+#
+# The Windows build uses the Microsoft SDK (nix/windows-toolchain.nix). It must
+# not be redistributed: do not cache or upload the Nix store here.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the addon and fetch the model
+        run: |
+          addon=$(nix build .#fluentim --print-build-logs --no-link --print-out-paths)
+          bundle=$(nix build .#mitsume-v1-nano --no-link --print-out-paths)
+          {
+            echo "FLUENTIM_TEST_MITSUME=$bundle"
+            echo "FLUENTIM_TEST_MITSUME_IME=$addon/share/fluentim/mitsume-v1-nano"
+          } >> "$GITHUB_ENV"
+      - name: Privacy check
+        run: |
+          nix develop -c cargo fetch --locked
+          nix develop -c bash scripts/check-privacy.sh
+      - name: Unit and integration tests
+        run: nix develop -c cargo test --workspace --locked
+
+  # A job of its own: it takes about 20 minutes, nearly all of it waiting
+  # between keys, so it runs beside the other tests.
+  dbus-harness:
+    name: D-Bus harness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the addon
+        run: nix build .#fluentim --print-build-logs --out-link "$RUNNER_TEMP/addon"
+      - name: Run the addon in a private fcitx5
+        run: nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh "$RUNNER_TEMP/addon"
+
+  # The Windows-only code is not compiled by the tests above.
+  windows-build:
+    name: Windows build (Nix cross build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build
+        run: nix build .#tsf-windows --print-build-logs --no-link

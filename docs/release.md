@@ -40,7 +40,8 @@ CI をやり直すと、下書きのファイルは入れ替わります。説�
 | Linux package | `.#deb-ubuntu2404`・`.#rpm-fedora43` を作り、`-check` でまっさらなイメージに入れて D-Bus のハーネスを回す |
 | Draft Release | タグのときだけ。下書きの Release を作る |
 
-- パッケージに関わるファイルを変える PR と、手での実行（workflow_dispatch）でも、Draft Release のほかは同じことをします。できたファイルは、その実行の成果物（`dist-*`）にあります。
+- 動くのは、`v*` のタグを push したときと、手で実行したとき（workflow_dispatch）だけです。手での実行は、Draft Release のほかは同じことをします。できたファイルは、その実行の成果物（`dist-*`）にあります。
+- PR では動きません。PR で動くのはテスト（`.github/workflows/ci.yml`）だけで、パッケージは作りません。パッケージに関わるファイルを変えたときは、タグを付ける前に手で実行すると、先に確かめられます: `gh workflow run release.yml --ref <ブランチ>`
 - CI は、アプリに打って確かめることはしません。それは VM でします。
 - Windows の DLL を作るときに使う Microsoft の SDK は配り直せないので、Nix の store を公開のキャッシュや成果物に載せません。
 
