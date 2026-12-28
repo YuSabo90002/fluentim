@@ -51,7 +51,8 @@ ISCC.exe /DAppVersion=<版> "/DPayloadDir=<payload の絶対パス>" installer\f
 - `fluentim-tsf-<版>.dll`: 文字入力サービス（TSF）。
 - `fluentim-setup.exe`: インストーラーが登録に使う補助のプログラム。
 - `mitsume-v1-nano\`: 変換の辞書とモデル（Mitsume）。
-- `licenses\`: fluentim と、Mitsume のエンジンとモデル・ggml・SCOWL・Mozc の辞書・SudachiDict・Unicode のデータのライセンスと帰属表示。
+- `fluentim-settings.exe`: 設定アプリ（スタートメニューの「fluentim の設定」）。
+- `licenses\`: fluentim と、設定アプリに組み込んだ crate と、Mitsume のエンジンとモデル・ggml・SCOWL・Mozc の辞書・SudachiDict・Unicode のデータのライセンスと帰属表示。
 
 インストーラーは、入れた人の入力方式の一覧に fluentim を足します。同じ PC のほかの利用者は、「設定」→「時刻と言語」→「言語と地域」→「日本語」の「…」→「言語のオプション」→「キーボードの追加」で fluentim を選びます。
 

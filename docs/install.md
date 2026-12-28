@@ -29,7 +29,9 @@ nix build .#default        # = .#fluentim
 
 ### NixOS（推奨）
 
-fluentim の flake を input にして、fcitx5 の addon に足します。`overlays.default` の `fluentim` を使ってもかまいません。
+fluentim の flake を input にして、`overlays.default` の `fluentim`（入力メソッド）と `fluentim-settings`（設定アプリ）を fcitx5 の addon に足します。
+
+overlay は、使っている NixOS の nixpkgs で作ります。設定アプリはシステムの GPU のドライバーを読み込むので、`packages` の `settings` を直接入れると、fluentim の flake の nixpkgs がシステムより古いときに窓が開きません。設定アプリが要らなければ `fluentim` だけでも動きます。
 
 ```nix
 # flake.nix
@@ -41,11 +43,13 @@ fluentim の flake を input にして、fcitx5 の addon に足します。`ove
     nixosConfigurations.<host> = nixpkgs.lib.nixosSystem {
       modules = [
         ({ pkgs, ... }: {
+          nixpkgs.overlays = [ fluentim.overlays.default ];
           i18n.inputMethod = {
             enable = true;
             type = "fcitx5";
             fcitx5.addons = [
-              fluentim.packages.${pkgs.stdenv.hostPlatform.system}.fluentim
+              pkgs.fluentim
+              pkgs.fluentim-settings
             ];
           };
         })
@@ -94,7 +98,7 @@ fluentim: mitsume-v1-nano loaded from <出力>/share/fluentim/mitsume-v1-nano (t
 
 次のどちらかで、入力メソッドの一覧に `fluentim` を足します。
 
-- `fcitx5-configtool` を使う。
+- `fcitx5-configtool` を使う。足した後は、fluentim の設定ボタンから設定アプリも開けます（`fluentim-settings` を入れたとき）。
 - `~/.config/fcitx5/profile` の `[Groups/0/Items/N]` に `Name=fluentim` を足し、fcitx5 を再起動する。
 
 以前の名前（sekkai）のときから使っていたプロファイルにも、`fluentim` を一度だけ足し直します。以前の名前のフォルダ（設定・データ・入力ログ）は移しも読みもしません。要らなければ自分で消します。

@@ -10,7 +10,7 @@ Nix を使わない Linux で、fluentim の fcitx5 の addon を、配布先の
 | Fedora 43 の x86_64 | `fluentim-<版>-1.fc43.x86_64.rpm` | 5.1.13 |
 
 - AVX2・FMA・F16C のある x86_64 の CPU（Nix の版と同じ）。
-- 中身は Nix の版と同じです。`fluentim.so`、fcitx5 の設定、アイコン、モデルと辞書（`/usr/share/fluentim/mitsume-v1-nano`）、ライセンスの文書（`/usr/share/fluentim/licenses`）が入ります。
+- 中身は Nix の版と同じです。`fluentim.so`、設定アプリ（`/usr/bin/fluentim-settings`）、fcitx5 の設定、アイコン、モデルと辞書（`/usr/share/fluentim/mitsume-v1-nano`）、ライセンスの文書（`/usr/share/fluentim/licenses`）が入ります。
 - 確かめたのは、組んだときと同じ配布先のまっさらなイメージに入れ、画面を使わない D-Bus の確かめ（`crates/fcitx5/tests/dbus_harness.py`）を通したところまでです。画面のある Ubuntu・Fedora の上で、アプリに打ち込んで確かめてはいません。
 - ほかの版の Ubuntu・Debian・Fedora には合わせて組んでいません。入っても、fcitx5 の版が違うと読み込めないことがあります。
 - パッケージには署名がありません。apt・dnf のリポジトリもありません。ファイルを落として入れます。

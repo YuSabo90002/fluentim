@@ -13,7 +13,7 @@ fluentim は以前 sekkai という名前でした。
 - **手元で学習する**: 確定した結果を手元のファイルに覚え、次からの変換を自分の書き方に寄せます（既定で有効、`learn = off` で止まります）。
 - **英単語を混ぜて打てる**: ローマ字として読めない英単語は、切り替えなしで英語のまま入ります。英単語の後に空白なしで日本語を続けても書き分けます（`googletokeiyakusuru` → 「Googleと契約する」）。
 - **fcitx5 の標準の表示だけを使う**: 下線つきの preedit と fcitx5 の候補窓だけで動き、独自の窓や色は使いません。
-- **設定はテキスト 1 枚**: `~/.config/fluentim/config.txt` に書きます。設定画面はありません。
+- **設定はテキスト 1 枚**: 普段使う項目は設定アプリ（fluentim の設定）で変えられます。中身は `~/.config/fluentim/config.txt` で、細かい項目はエディタで書きます。
 
 ## 動作環境
 
@@ -106,6 +106,8 @@ fluentim は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソ
 前の既定の変換で使っていた zenz のモデル（zenz-v3.1-xsmall・small、Miwa Keita、CC BY-SA 4.0）は、M008 でパッケージから外しました。`eval/baseline/` の zenz の報告は、読むだけの記録として残しています。
 
 ### 評価データ
+
+設定アプリ（`fluentim-settings`）は GPUI（<https://github.com/zed-industries/gpui>）と gpui-kit（<https://github.com/longbridge/gpui-kit>）で作っています。どちらも Apache-2.0 です。組み込む crate すべてのライセンス文は、`nix/settings-licenses.nix` が 1 つの文書にまとめ、配布物に入れます。
 
 評価コマンドが使う UD Japanese GSD（CC BY-SA 4.0）・AJIMEE-Bench（CC BY-SA 3.0）・Mozc の回帰テストの TSV（BSD-3）・ITA コーパス（Unlicense）の出典・コミット・ライセンスは [docs/evaluation.md](docs/evaluation.md) の「データの出典とライセンス」にあります。リポジトリに入れているのは、UD Japanese GSD から作った標本 `eval/ud-gsd-reading-sample.tsv`（CC BY-SA 4.0、先頭に出典と変更を記載）だけです。
 
