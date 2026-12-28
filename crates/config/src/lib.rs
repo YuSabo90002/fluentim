@@ -57,6 +57,9 @@ use std::num::NonZeroU32;
 use fluentim_input::{Comma, InputConfig, Punct, parse_comma};
 use fluentim_rule::{Conditions, Judgment, RuleConfig, check_hold, check_nats, parse_punct, parse_stable_k};
 
+/// The version of fluentim (the workspace version), for the settings app, which is a workspace of its own.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// The measured `stable_k` default (counting `eng`).
 pub const DEFAULT_STABLE_K: NonZeroU32 = NonZeroU32::MIN;
 /// The measured `hold` default.

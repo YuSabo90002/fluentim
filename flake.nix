@@ -38,6 +38,10 @@
           cargo = rustToolchain.build;
           rustc = rustToolchain.build;
         };
+      # The settings app (GPUI). It loads the system's graphics driver, so its
+      # glibc must not be older than the system's: on NixOS take it from the
+      # overlay (the system's nixpkgs). docs/settings-ui-plan.md.
+      settingsFor = pkgs: pkgs.callPackage ./nix/settings.nix { inherit (rustToolchainFor pkgs) rustPlatform; };
       # The pinned Mitsume engine (with its ggml) and mitsume-v1-nano bundle,
       # built into and installed with .#fluentim (charter correction
       # 2026-12-16) and used by .#eval.
@@ -71,6 +75,14 @@
         rec {
           fluentim = fluentimFor pkgs;
           default = fluentim;
+          # The settings app. Run: nix build .#settings
+          settings = settingsFor pkgs;
+          # The settings app for Windows x86_64 (same toolchain as the DLL).
+          # Run: nix build .#settings-windows
+          settings-windows = import ./nix/settings-windows.nix {
+            inherit pkgs rustPlatform;
+            windowsToolchain = windowsToolchainFor [ ];
+          };
           # deb and rpm packages built inside the distribution's disk image
           # (docs/linux-packages-plan.md).
           # Run: nix build .#deb-ubuntu2404
@@ -141,6 +153,7 @@
 
       overlays.default = final: _prev: {
         fluentim = fluentimFor final;
+        fluentim-settings = settingsFor final;
       };
 
       devShells = forAllSystems (

@@ -40,9 +40,13 @@
 | 入力 | `hold`（確定の早さ）・`comma`・`edit` |
 | 表示（Windows だけ） | `pending` |
 | 学習とプライバシー | `learn`・`log_exclude`・`log_unknown_apps`。Linux ではほかに `log_xim`・`log`・`log_english` |
-| 情報 | 版・ライセンス・設定ファイルを開く・既定に戻す |
+| 情報 | 版・設定ファイルのフォルダーを開く・GitHub を開く |
 
 `judgment`・`threshold_nats`・`strong_nats`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`stable_k` は、測って決めた値と実験用の key なので画面に出しません。`judgment = marginal` のときは `hold` が効かないので、そのことを画面に出します。
+
+「既定に戻す」は各ページの右上に置き、そのページの key の行を消します。検索欄は付けません（Windows で変換中の文字が次の欄へ漏れる対策が、検索欄にも要るため）。
+
+`log_exclude` の欄は、Enter・欄を離れたとき・窓を閉じるとき・最後の変更から 0.8 秒後に保存します。変換中は保存しません。何もない所をクリックしても欄の焦点は外れないので、時間での保存が要ります。「、」と「，」はカンマとして読みます。
 
 `log_unknown_apps` は学習と入力ログの両方に効きます。画面の説明にもそう書きます。
 
@@ -67,11 +71,12 @@
 ## 段階
 
 0. **空の窓**：Linux・Windows とも済み。GPUI で進める。
-1. **Rust と Nix**：overlay・Windows のクロスビルド・シェーダーを flake に入れる。
+1. **Rust と Nix**：済み。`.#settings`・`.#settings-windows` と、overlay の `fluentim-settings`。
 2. **設定の読み書きと秘匿検査**
    - 済み：`config.txt` の読み取りを `crates/config`（変換エンジンに依存しない）に分け、行を残して 1 つの key だけを書き換える関数（`edit`）とテストを足した。この crate もファイルに書かないことを秘匿検査で見る。
-   - 残り：ファイルへの書き込み（設定アプリの側に置く）と、下の節の秘匿検査。
-3. **画面**：上の表の項目。明るい・暗いテーマ、キーボードだけでの操作。
+   - 済み：ファイルへの書き込み。設定アプリの `settings/src/file.rs` だけが書く。
+   - 残り：下の節の秘匿検査。
+3. **画面**：上の表の項目と、明るい・暗いテーマは済み（`settings/`）。残りはキーボードだけでの操作の確認。
 4. **Linux の入口と配布**：`ExternalOption`・`.desktop`・Nix・deb・rpm。
 5. **Windows の入口と配布**：右クリック・スタートメニュー・インストーラー・アイコンと版の情報。
 6. **文書**：README の「設定画面はありません」、configuration.md、install.md（overlay を標準にする）、windows-usage.md、ライセンスの文書。
@@ -90,6 +95,13 @@ PR は全部まとめて 1 つにします。
 - **依存**：Linux 500、Windows 366 の crate（egui の案は 219 と 110）。
 
 まだ確かめていないこと：Linux の入力欄での日本語入力、キーボードだけの操作、GNOME・KDE、画面の読み上げソフト、Ubuntu 24.04 と Fedora 43 での起動、実機の Windows（GPU あり）。
+
+## 設定アプリの試験の結果（2026-12-28）
+
+- **Linux**（Xvfb と lavapipe）：スイッチ・メニュー・入力欄の保存、注釈と知らない key の保持、外での書き換えの反映、`#` を含む値の拒否、ページごとの「既定に戻す」、symlink のときの表示だけの状態、入力の直後に閉じたときの保存と終了を確かめた。
+- **Windows**（VM）：スイッチの保存（CRLF を保つ）、変換中は保存しないこと、欄を離れたときの保存、次の入力への変換の漏れがないこと、暗いテーマ、終了を確かめた。
+- **細い字**：gpui 0.3.0 は、Linux で可変フォント（Noto Sans CJK の VF）を一番細い太さで描く。上流では直っている（zed-industries/gpui の 359 番、0.3.0 より後）。次の版を待つ。
+- **小さな残り**：入力欄を編集してすぐページを替えると、戻ったときに末尾のカンマが欄に残ることがある。保存される値は正しい。
 
 ## 秘匿検査（scripts/check-privacy.sh）との関係
 

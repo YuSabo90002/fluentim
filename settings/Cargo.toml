@@ -1,0 +1,24 @@
+# The settings app: a workspace of its own, so that the lock file of the IME
+# does not carry GPUI's crates (docs/settings-ui-plan.md).
+[workspace]
+
+[package]
+name = "fluentim-settings"
+# Not shown: the app shows fluentim_config::VERSION.
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "The settings app of fluentim (edits config.txt)"
+
+[dependencies]
+fluentim-config = { path = "../crates/config" }
+fluentim-paths = { path = "../crates/paths" }
+gpui-kit = "=1.2.0"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+lto = "thin"
+strip = true
