@@ -40,6 +40,10 @@
         rec {
           fluentim = pkgs.callPackage ./nix/package.nix { };
           default = fluentim;
+          # deb and rpm packages built inside the distribution's disk image
+          # (docs/linux-packages-plan.md).
+          # Run: nix build .#deb-ubuntu2404
+          inherit (import ./nix/linux-packages.nix { inherit pkgs fluentim mitsume; }) deb-ubuntu2404 deb-ubuntu2404-check rpm-fedora43 rpm-fedora43-check;
           eval-data = pkgs.callPackage ./nix/eval-data.nix { };
           # The Mitsume bundle: config.json, vocab.json, lexicon.dict and
           # model.safetensors at the pinned revision (FLUENTIM_TEST_MITSUME;
