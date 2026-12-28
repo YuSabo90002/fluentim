@@ -41,7 +41,7 @@ ISCC.exe /DAppVersion=<版> "/DPayloadDir=<payload の絶対パス>" installer\f
 
 前の版が入っていれば、そのまま上から入れます。0.2.1 までの MSI の版は、インストーラーが先に外します。設定と学習は残ります。
 
-入れたファイルは `C:\Program Files\fluentim\<版>` の下に置かれます。前の版のフォルダーは消えます。使っているアプリがあれば、Windows の再起動のときに消えます。
+入れたファイルは `C:\Program Files\fluentim\<版>` の下に置かれます。前の版のフォルダーは消えます。使っているアプリがあれば、Windows の再起動のときに消えます。再起動を求められることがあります。開いているアプリは、起動し直すまで前の版の fluentim を使います。
 
 - `fluentim-tsf-<版>.dll`: 文字入力サービス（TSF）。
 - `fluentim-setup.exe`: インストーラーが登録に使う補助のプログラム。
@@ -68,7 +68,7 @@ ISCC.exe /DAppVersion=<版> "/DPayloadDir=<payload の絶対パス>" installer\f
 
 ## 外す
 
-「設定」→「アプリ」→「インストールされているアプリ」で fluentim の「…」→「アンインストール」を選びます。登録と、外した人の入力方式の一覧から fluentim が消えます。そのとき fluentim を読み込んでいるアプリがあれば、そのファイルは Windows の再起動のあとで消えます。外した人のほかの利用者の一覧には、fluentim の項目が残ることがあります。
+「設定」→「アプリ」→「インストールされているアプリ」で fluentim の「…」→「アンインストール」を選びます。登録と、外した人の入力方式の一覧から fluentim が消えます。そのとき fluentim を読み込んでいるアプリがあれば、そのファイルは Windows の再起動のあとで消えます。`C:\Program Files\fluentim` のフォルダーと `unins000.exe` が残ることがあります。使われないので、消してかまいません。外した人のほかの利用者の一覧には、fluentim の項目が残ることがあります。
 
 学習のファイル（`%LOCALAPPDATA%\fluentim\learn`）と config.txt（`%APPDATA%\fluentim`）は、外しても残ります。要らなければフォルダーごと消してください。
 
