@@ -18,12 +18,13 @@
 #   scripts/tests/windows-floor-guard-test.sh).
 {
   pkgs,
+  rustPlatform,
   mitsume,
   windowsToolchainFor,
 }:
 
 let
-  inherit (pkgs) lib rustPlatform;
+  inherit (pkgs) lib;
 
   src = lib.fileset.toSource {
     root = ../.;
@@ -121,11 +122,7 @@ let
     dontFixup = true;
 
     # The output must not keep the SDK (INTENT N3) or the toolchain alive.
-    disallowedReferences = [
-      windowsToolchain.sdk
-      windowsToolchain.rust
-      windowsToolchain.tools
-    ];
+    disallowedReferences = windowsToolchain.buildOnly;
 
     passthru = {
       inherit windowsToolchain;

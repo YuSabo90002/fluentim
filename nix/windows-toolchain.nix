@@ -15,12 +15,12 @@
 # - cmakeToolchainFile: CMAKE_SYSTEM_NAME Windows for a CMake that a Cargo build
 #   script spawns (CMake reads CMAKE_TOOLCHAIN_FILE from the environment;
 #   the nixpkgs cmake setup hook does not reach it);
-# - rust: the official Rust 1.95.0 toolchain (the same version as nixpkgs'
-#   rustc and the same tarball nixpkgs bootstraps from) plus the official
-#   x86_64-pc-windows-msvc standard library. The nixpkgs pkgsCross
-#   x86_64-windows stdenv does not build at the pinned nixpkgs (its
+# - rust: the official Rust release with the official x86_64-pc-windows-msvc
+#   standard library, from fenix (nix/rust-toolchain.nix). The nixpkgs
+#   pkgsCross x86_64-windows stdenv does not build at the pinned nixpkgs (its
 #   compiler-rt fails: `unknown type name 'xf_float'` in divxc3.c), so the
 #   cross rustc cannot come from there;
+# - buildOnly: the store paths no Windows output may refer to;
 # - cargoEnv: the environment for `cargo build --target x86_64-pc-windows-msvc`;
 # - patchMitsumeGgml: the Nix build-step substitution of the vendored
 #   mitsume-ggml bridge CMake file (SYNTHESIS § mitsume-ggml build-step patch
@@ -35,6 +35,7 @@
 {
   nixpkgs,
   pkgs,
+  rustToolchain,
   extraCompileFlags ? [ ],
 }:
 
@@ -111,29 +112,16 @@ let
     set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
   '';
 
-  rustVersion = "1.95.0";
+  # rustc and cargo for Linux with the Windows standard library.
+  rust = rustToolchain.windows;
 
-  # The x86_64-pc-windows-msvc standard library of the official release.
-  rustStdWindows = pkgs.fetchurl {
-    url = "https://static.rust-lang.org/dist/rust-std-${rustVersion}-${target}.tar.gz";
-    sha256 = "1z4k0sp720rdhzyfh11l614aj0m824syxax0mp065x8p91dzjmma";
-  };
-
-  # rustc and cargo of the official Rust 1.95.0 for x86_64-linux (nixpkgs'
-  # own bootstrap toolchain, the same tarball) with the Windows standard
-  # library added.
-  rust = pkgs.rust.packages.prebuilt.rustc-unwrapped.overrideAttrs (old: {
-    pname = "rust-windows-msvc";
-    # (binary.nix's installPhase runs no postInstall hook.)
-    installPhase = old.installPhase + ''
-      mkdir rust-std-windows
-      tar -xzf ${rustStdWindows} -C rust-std-windows --strip-components=1
-      (cd rust-std-windows && bash ./install.sh --prefix=$out --components=rust-std-${target})
-    '';
-  });
-
-  assert_ = lib.assertMsg (pkgs.rust.packages.prebuilt.rustc-unwrapped.version == rustVersion)
-    "nix/windows-toolchain.nix: the prebuilt Rust is not ${rustVersion}";
+  # What no Windows output may refer to: the SDK (INTENT N3) and the toolchain.
+  buildOnly = [
+    sdk
+    tools
+    rust
+  ]
+  ++ rustToolchain.windowsComponents;
 
   # The library search path of lld-link: the static MSVC CRT/STL
   # (libcmt, libcpmt, libvcruntime), the static UCRT (libucrt) and the system
@@ -182,7 +170,6 @@ let
     EOF
   '';
 in
-assert assert_;
 {
   inherit
     sdk
@@ -190,6 +177,7 @@ assert assert_;
     floorGuard
     cmakeToolchainFile
     rust
+    buildOnly
     target
     libDirs
     cargoEnv

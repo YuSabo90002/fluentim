@@ -2,14 +2,42 @@
   description = "fluentim: implicit-commit Japanese input method (fcitx5 addon on Linux)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193";
+  # The Rust toolchain (nix/rust-toolchain.nix sets the version).
+  inputs.fenix = {
+    url = "github:nix-community/fenix";
+    inputs.nixpkgs.follows = "nixpkgs";
+    # Only fenix's nightly rust-analyzer needs it; not used here.
+    inputs.rust-analyzer-src.follows = "";
+  };
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      fenix,
+    }:
     let
       # x86_64-linux only (charter correction 2026-12-12: the aarch64 target
       # and its qemu evaluation are gone).
       systems = [ "x86_64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      rustToolchainFor =
+        pkgs:
+        import ./nix/rust-toolchain.nix {
+          fenix = fenix.packages.${pkgs.stdenv.hostPlatform.system};
+          inherit (pkgs) makeRustPlatform;
+        };
+      # .#fluentim, built with that toolchain.
+      fluentimFor =
+        pkgs:
+        let
+          rustToolchain = rustToolchainFor pkgs;
+        in
+        pkgs.callPackage ./nix/package.nix {
+          inherit (rustToolchain) rustPlatform;
+          cargo = rustToolchain.build;
+          rustc = rustToolchain.build;
+        };
       # The pinned Mitsume engine (with its ggml) and mitsume-v1-nano bundle,
       # built into and installed with .#fluentim (charter correction
       # 2026-12-16) and used by .#eval.
@@ -19,7 +47,6 @@
             fetchgit
             fetchurl
             runCommand
-            rustPlatform
             cmake
             ;
         };
@@ -30,20 +57,24 @@
         let
           rev = self.rev or self.dirtyRev or "unknown";
           mitsume = mitsumeFor pkgs;
+          rustToolchain = rustToolchainFor pkgs;
+          inherit (rustToolchain) rustPlatform;
           windowsToolchainFor =
             extraCompileFlags:
-            import ./nix/windows-toolchain.nix { inherit nixpkgs pkgs extraCompileFlags; };
+            import ./nix/windows-toolchain.nix {
+              inherit nixpkgs pkgs rustToolchain extraCompileFlags;
+            };
           parity = import ./nix/parity-probe.nix {
-            inherit pkgs mitsume windowsToolchainFor;
+            inherit pkgs rustPlatform mitsume windowsToolchainFor;
           };
         in
         rec {
-          fluentim = pkgs.callPackage ./nix/package.nix { };
+          fluentim = fluentimFor pkgs;
           default = fluentim;
           # deb and rpm packages built inside the distribution's disk image
           # (docs/linux-packages-plan.md).
           # Run: nix build .#deb-ubuntu2404
-          inherit (import ./nix/linux-packages.nix { inherit pkgs fluentim mitsume; }) deb-ubuntu2404 deb-ubuntu2404-check rpm-fedora43 rpm-fedora43-check;
+          inherit (import ./nix/linux-packages.nix { inherit pkgs rustToolchain fluentim mitsume; }) deb-ubuntu2404 deb-ubuntu2404-check rpm-fedora43 rpm-fedora43-check;
           eval-data = pkgs.callPackage ./nix/eval-data.nix { };
           # The Mitsume bundle: config.json, vocab.json, lexicon.dict and
           # model.safetensors at the pinned revision (FLUENTIM_TEST_MITSUME;
@@ -55,7 +86,7 @@
           mitsume-english-dat = mitsume.englishDat;
           eval = pkgs.callPackage ./nix/eval.nix {
             evalData = eval-data;
-            inherit fluentim rev mitsume;
+            inherit rustPlatform fluentim rev mitsume;
           };
           # The conversion-parity probe (crates/parity) for Linux and for
           # Windows x86_64 (clang-cl, MSVC ABI, static CRT; the Microsoft
@@ -70,13 +101,13 @@
           # Run: nix build .#core-windows
           #      bash scripts/vm/core-tests.sh result
           core-windows = import ./nix/core-windows.nix {
-            inherit pkgs mitsume;
+            inherit pkgs rustPlatform mitsume;
             windowsToolchain = windowsToolchainFor [ ];
           };
           # The text service DLL (TSF) for Windows x86_64 (same toolchain).
           # Run: nix build .#tsf-windows
           tsf-windows = import ./nix/tsf-windows.nix {
-            inherit pkgs mitsume;
+            inherit pkgs rustPlatform mitsume;
             windowsToolchain = windowsToolchainFor [ ];
             icon = icon-windows;
           };
@@ -109,7 +140,7 @@
       );
 
       overlays.default = final: _prev: {
-        fluentim = final.callPackage ./nix/package.nix { };
+        fluentim = fluentimFor final;
       };
 
       devShells = forAllSystems (
@@ -135,9 +166,8 @@
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.fluentim ];
           packages = [
-            pkgs.rust-analyzer
-            pkgs.clippy
-            pkgs.rustfmt
+            # Before the plain toolchain of inputsFrom on PATH.
+            (rustToolchainFor pkgs).dev
             pkgs.dbus
             (pkgs.python3.withPackages (p: [
               p.dbus-python

@@ -173,7 +173,7 @@ fcitx5 に依存しない部分を、OS を選ばない crate（仮の名前 `fl
 ## M001 で分かったこと
 
 - **AVX-512 の経路**: 固定版の bridge の AVX-VNNI・AVX-512 VNNI のカーネルは、clang-cl では bridge のソースだけに `-fms-compatibility-version=19.28` を付けてコンパイルから外している（ソースは変えていない）。このため Windows 版は、AVX-512 を持つ CPU でも AVX2・FMA の経路で動く。一致確認はこの状態で通っている。
-- **Rust**: 固定版の nixpkgs では `pkgsCross.x86_64-windows` の compiler-rt がビルドできない（`unknown type name 'xf_float'`）。公式の Rust 1.95.0 と `x86_64-pc-windows-msvc` の標準ライブラリを固定の出力として取り込んでいる（`nix/windows-toolchain.nix`）。
+- **Rust**: 固定版の nixpkgs では `pkgsCross.x86_64-windows` の compiler-rt がビルドできない（`unknown type name 'xf_float'`）。公式の Rust 1.95.0 と `x86_64-pc-windows-msvc` の標準ライブラリを使っている。2026-12-28 からは、Linux の出力と devShell も含めて fenix から取り、版は `nix/rust-toolchain.nix` の 1 か所で決める。
 - **打鍵の経路**: キーは WinBoat の RDP のセッション（セッション 2）に届く。スケジュールタスクはパスワードなしの `/it` で作り、毎回消す。スタートメニューが開いているとメモ帳を前に出せないので、自分のメモ帳の見えている点をクリックして前に出す。
 - **アプリの種類**: Windows 11 のメモ帳は MSIX のパッケージ（AppContainer ではない）。Edge の本体はパッケージではなく AppContainer でもない（子プロセスの一部が AppContainer）。メモ帳が MSIX で仮想化されるため、M005 では学習ファイルの書き方（その場で書くか）を確かめる。
 - **VM の操作の注意**: podman はホストのシェルから動かす。subuid の見えない環境（エージェントのシェルなど）から podman を動かすと、rootless の pause プロセスが uid 1 つで作られ、WinBoat のコンテナが nginx の Permission denied で起動と停止を繰り返す。直すには `podman system migrate`。詳しくは [windows-vm.md](windows-vm.md)。

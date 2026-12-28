@@ -8,12 +8,13 @@
 # fail the derivation if they do not compile) but not installed.
 {
   pkgs,
+  rustPlatform,
   mitsume,
   windowsToolchain,
 }:
 
 let
-  inherit (pkgs) lib rustPlatform;
+  inherit (pkgs) lib;
 
   src = lib.fileset.toSource {
     root = ../.;
@@ -92,11 +93,7 @@ pkgs.stdenv.mkDerivation {
 
   dontFixup = true;
 
-  disallowedReferences = [
-    windowsToolchain.sdk
-    windowsToolchain.rust
-    windowsToolchain.tools
-  ];
+  disallowedReferences = windowsToolchain.buildOnly;
 
   meta = {
     description = "fluentim's frontend-neutral crates for Windows and their test executables";

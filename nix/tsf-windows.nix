@@ -11,13 +11,14 @@
 # recorded here at build time, before the engine reads it.
 {
   pkgs,
+  rustPlatform,
   mitsume,
   windowsToolchain,
   icon,
 }:
 
 let
-  inherit (pkgs) lib rustPlatform;
+  inherit (pkgs) lib;
   # The workspace version: the DLL's file name and VERSIONINFO.
   version = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.package.version;
 
@@ -94,11 +95,7 @@ pkgs.stdenv.mkDerivation {
 
   dontFixup = true;
 
-  disallowedReferences = [
-    windowsToolchain.sdk
-    windowsToolchain.rust
-    windowsToolchain.tools
-  ];
+  disallowedReferences = windowsToolchain.buildOnly;
 
   meta = {
     description = "fluentim's Windows text service (TSF) DLL";

@@ -6,12 +6,14 @@
 # are the ones of .#fluentim, copied unchanged.
 {
   pkgs,
+  rustToolchain,
   fluentim,
   mitsume,
 }:
 
 let
-  inherit (pkgs) lib vmTools rustPlatform;
+  inherit (pkgs) lib vmTools;
+  inherit (rustToolchain) rustPlatform;
   version = (lib.importTOML ../Cargo.toml).workspace.package.version;
 
   src = lib.fileset.toSource {
@@ -48,7 +50,7 @@ let
       } > /tmp/wrap/$c
       chmod +x /tmp/wrap/$c
     done
-    export PATH=/tmp/wrap:${pkgs.rustc}/bin:${pkgs.cargo}/bin:$PATH
+    export PATH=/tmp/wrap:${rustToolchain.build}/bin:$PATH
     export CC=/tmp/wrap/gcc CXX=/tmp/wrap/g++
     export CARGO_TARGET_DIR=/tmp/cargo-target
     mkdir -p "$NIX_BUILD_TOP/third_party"
