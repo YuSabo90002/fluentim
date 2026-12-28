@@ -3,8 +3,8 @@ name: Release
 # A v* tag builds the packages and the Windows installer and makes a draft
 # GitHub Release with them. The owner tries the draft's files (docs/release.md),
 # writes the notes and publishes it by hand.
-# Pull requests that touch the packaging, and manual runs, build and check the
-# same files and publish nothing.
+# A manual run builds and checks the same files and publishes nothing. Pull
+# requests run only the tests (ci.yml).
 #
 # The Windows binaries are cross-built with the Microsoft SDK
 # (nix/windows-toolchain.nix). It must not be redistributed: do not cache or
@@ -12,18 +12,6 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  pull_request:
-    paths:
-      - ".github/workflows/release.yml"
-      - "flake.nix"
-      - "flake.lock"
-      - "nix/**"
-      - "installer/**"
-      - "scripts/installer-check.ps1"
-      - "scripts/check-windows-*.sh"
-      - "crates/fcitx5/CMakeLists.txt"
-      - "crates/tsf/src/setup.rs"
-      - "crates/tsf/src/bin/**"
   workflow_dispatch:
 
 permissions:
@@ -31,7 +19,7 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   version:
