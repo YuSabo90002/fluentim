@@ -39,7 +39,7 @@ i18n.inputMethod = {
 
 Nix を使わない Ubuntu 24.04 と Fedora 43 では、[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) の deb・rpm のパッケージ（`fluentim_<版>_amd64.deb`・`fluentim-<版>-1.fc43.x86_64.rpm`）を入れます。詳しくは [Linux のパッケージでの導入](docs/linux-packages.md) を見てください。
 
-Windows では、[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) からインストーラー（`fluentim-<版>-x64-setup.exe`）をダウンロードして入れます。署名がないので SmartScreen の警告が出ます。詳しくは [Windows 版の導入](docs/windows-install.md) を見てください。
+Windows では、[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) からインストーラー（`fluentim-<版>-x64-setup.exe`。0.2.1 までの版は `fluentim-<版>-x64.msi`）をダウンロードして入れます。署名がないので SmartScreen の警告が出ます。詳しくは [Windows 版の導入](docs/windows-install.md) を見てください。
 
 ## ドキュメント
 
