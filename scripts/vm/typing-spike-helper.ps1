@@ -23,7 +23,7 @@
 #          (ITfInputProcessorProfileMgr::ActivateProfile, TF_IPPMF_FORSESSION) after the target
 #          is open, or with -Via start before it starts (the target starts with fluentim), wait
 #          -WaitMs for the engine, type the keys of ime-keys.txt next to this script
-#          (a-z, space, '-', ',', '.', "\n" for Enter, "\b" for Backspace, "\J" Ctrl+J, "\K" Ctrl+K,
+#          (a-z, A-Z with Shift, space, '-', ',', '.', "\n" for Enter, "\b" for Backspace, "\J" Ctrl+J, "\K" Ctrl+K,
 #          "\L" "\R" "\U" "\D" the arrows, "\E" Escape, "\w" a 2-second pause, "\C" a click on the last
 #          row of the candidate window, "\S" a screenshot screen-N.png next to this script, "\Z"
 #          Hankaku/Zenkaku, "\A" Alt+` of a US keyboard (scan codes only), "\Q" Kanji, "\M" Muhenkan, "\H" Henkan) with
@@ -267,6 +267,17 @@ public static class SpikeNative {
     inputs[1].u.ki.wVk = vk; inputs[1].u.ki.wScan = scan;
     inputs[2].u.ki.wVk = vk; inputs[2].u.ki.wScan = scan; inputs[2].u.ki.dwFlags = KEYEVENTF_KEYUP;
     inputs[3].u.ki.wVk = 0x11; inputs[3].u.ki.wScan = 0x1D; inputs[3].u.ki.dwFlags = KEYEVENTF_KEYUP;
+    return SendInput(4, inputs, Marshal.SizeOf(typeof(INPUT)));
+  }
+
+  // Shift+<vk>: Shift down, key down, key up, Shift up (an upper-case letter).
+  public static uint ShiftKey(ushort vk, ushort scan) {
+    var inputs = new INPUT[4];
+    for (int i = 0; i < 4; i++) inputs[i].type = INPUT_KEYBOARD;
+    inputs[0].u.ki.wVk = 0x10; inputs[0].u.ki.wScan = 0x2A;
+    inputs[1].u.ki.wVk = vk; inputs[1].u.ki.wScan = scan;
+    inputs[2].u.ki.wVk = vk; inputs[2].u.ki.wScan = scan; inputs[2].u.ki.dwFlags = KEYEVENTF_KEYUP;
+    inputs[3].u.ki.wVk = 0x10; inputs[3].u.ki.wScan = 0x2A; inputs[3].u.ki.dwFlags = KEYEVENTF_KEYUP;
     return SendInput(4, inputs, Marshal.SizeOf(typeof(INPUT)));
   }
 
@@ -1029,6 +1040,8 @@ function Invoke-Ime {
         [void][SpikeNative]::AltScan([uint16]$k[1])
       } elseif ($k.Count -gt 2) {
         [void][SpikeNative]::CtrlKey([uint16]$k[0], [uint16]$k[1])
+      } elseif ($ch -cmatch '[A-Z]') {
+        [void][SpikeNative]::ShiftKey([uint16]$k[0], [uint16]$k[1])
       } else {
         [void][SpikeNative]::Key([uint16]$k[0], [uint16]$k[1])
       }
