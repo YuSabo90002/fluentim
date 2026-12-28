@@ -68,7 +68,7 @@ ISCC.exe /DAppVersion=<版> "/DPayloadDir=<payload の絶対パス>" installer\f
 
 ## 外す
 
-「設定」→「アプリ」→「インストールされているアプリ」で fluentim の「…」→「アンインストール」を選びます。登録と、外した人の入力方式の一覧から fluentim が消えます。そのとき fluentim を読み込んでいるアプリがあれば、そのファイルは Windows の再起動のあとで消えます。`C:\Program Files\fluentim` のフォルダーと `unins000.exe` が残ることがあります。使われないので、消してかまいません。外した人のほかの利用者の一覧には、fluentim の項目が残ることがあります。
+「設定」→「アプリ」→「インストールされているアプリ」で fluentim の「…」→「アンインストール」を選びます。登録と、外した人の入力方式の一覧から fluentim が消えます。そのとき fluentim を読み込んでいるアプリがあれば、そのファイルとフォルダーは Windows の再起動のあとで消えます。外した人のほかの利用者の一覧には、fluentim の項目が残ることがあります。
 
 学習のファイル（`%LOCALAPPDATA%\fluentim\learn`）と config.txt（`%APPDATA%\fluentim`）は、外しても残ります。要らなければフォルダーごと消してください。
 

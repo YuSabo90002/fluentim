@@ -105,7 +105,9 @@ setup_main() {
   tsf_start "$tmp" "$dll"
 
   # 6. 外す
-  code="$(spike_ssh "start \"\" /wait \"$TARGET\\unins000.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=%USERPROFILE%\\$MSTAGE\\uninstall.log & call echo %^ERRORLEVEL%" | tr -dc '0-9')"
+  # アンインストーラーは、終了コードを返したあとに自分のファイルとフォルダーを消す。SSH を閉じると
+  # そこで止められるので、少し待ってから閉じる。
+  code="$(spike_ssh "start \"\" /wait \"$TARGET\\unins000.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=%USERPROFILE%\\$MSTAGE\\uninstall.log & call echo %^ERRORLEVEL% & ping -n 9 127.0.0.1 >nul" | tr -dc '0-9')"
   echo "$TAG: uninstall exit $code"
   if [ "$code" != 0 ]; then
     show_log uninstall.log
