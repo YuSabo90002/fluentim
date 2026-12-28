@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo/fluentim-mark-dark.svg"><img src="docs/logo/fluentim-mark.svg" alt="" width="48" height="48" align="top"></picture> fluentim
 
-fluentim は、変換キーも確定キーも押さずに日本語を入力するための、暗黙確定型の日本語入力メソッドです。Linux の fcitx5 の addon として動きます。Windows 版（TSF の文字入力サービス）は試用の段階です。
+fluentim は、変換キーも確定キーも押さずに日本語を入力するための、暗黙確定型の日本語入力メソッドです。Linux の fcitx5 の addon と、Windows の TSF の文字入力サービスとして動きます。
 
 ローマ字で打ち続けると、打っている途中の文のうち、もう変わらないと判断できた左側の文節から自動で本文に流れていきます（確定します）。迷っている文節は「〔 〕」で囲んで preedit に残し、続きの文脈を見てから決めます。選び直したいときだけ `Ctrl+J` で候補を出します。
 
@@ -18,7 +18,7 @@ fluentim は以前 sekkai という名前でした。
 ## 動作環境
 
 - Linux の fcitx5（Wayland の text-input-v3・text-input-v1、X11 の IM モジュール・XIM）。
-- Windows 11・10 の x86_64（TSF、試用。[Windows 版の導入](docs/windows-install.md)）。
+- Windows 11・10 の x86_64（TSF。[Windows 版の導入](docs/windows-install.md)）。
 - IBus・macOS・Android と、ARM64 の Windows には対応しません。
 - AVX2・FMA・F16C のある x86_64 の CPU。
 - Nix（flake）でビルドします。

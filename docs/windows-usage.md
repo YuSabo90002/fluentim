@@ -1,6 +1,6 @@
-# Windows 版の使い方と設定（試用）
+# Windows 版の使い方と設定
 
-fluentim の Windows 版で日本語を打つときの操作と、設定のしかたです。入れ方は [Windows 版の導入](windows-install.md) を見てください。Windows 版は作っている途中です（[windows-plan.md](windows-plan.md)）。
+fluentim の Windows 版で日本語を打つときの操作と、設定のしかたです。入れ方は [Windows 版の導入](windows-install.md) を見てください。
 
 操作は Linux 版と同じ表にしてあります。それぞれのキーの細かい動きは [操作マニュアル](manual.md) の 2.〜7. と 11. がそのまま当てはまります。この文書では、Windows 版で違うところと、確かめたことを書きます。
 
