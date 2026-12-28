@@ -10,7 +10,12 @@ fluentim の Windows 版を、インストーラーで入れる手順と外し�
 
 ## インストーラーを手に入れる
 
-[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) から `fluentim-<版>-x64-setup.exe` をダウンロードします（0.2.1 までの版は MSI の `fluentim-<版>-x64.msi` でした）。
+[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) からインストーラーをダウンロードします。ファイルの名前は版で違います。
+
+- 0.2.1 まで: `fluentim-<版>-x64.msi`
+- 0.2.1 より後: `fluentim-<版>-x64-setup.exe`
+
+この文書は setup.exe で書いています。MSI でも手順は同じで、違うところはその場に書いてあります。
 
 Release には、ファイルの SHA256 も書いてあります。PowerShell で次を実行すると、ダウンロードしたファイルの値が出ます。Release に書いてある値と同じなら、壊れたり差し替えられたりしていません。
 
@@ -35,13 +40,13 @@ ISCC.exe /DAppVersion=<版> "/DPayloadDir=<payload の絶対パス>" installer\f
 
 ## 入れる
 
-1. `fluentim-<版>-x64-setup.exe` を開きます。
+1. ダウンロードした `fluentim-<版>-x64-setup.exe`（0.2.1 までは `fluentim-<版>-x64.msi`）を開きます。
 2. インストーラーには署名がないので、ダウンロードしたファイルでは SmartScreen が「Windows によって PC が保護されました」と出します。Release の SHA256 と同じファイル（または自分で作ったファイル）だと確かめたうえで、「詳細情報」→「実行」を選びます。
 3. コンピューター全体に入れるので、ユーザー アカウント制御（管理者の確認）が出ます。「はい」を選びます。
 
 前の版が入っていれば、そのまま上から入れます。0.2.1 までの MSI の版は、インストーラーが先に外します。設定と学習は残ります。
 
-入れたファイルは `C:\Program Files\fluentim\<版>` の下に置かれます。前の版のフォルダーは消えます。使っているアプリがあれば、Windows の再起動のときに消えます。再起動を求められることがあります。開いているアプリは、起動し直すまで前の版の fluentim を使います。
+入れたファイルは `C:\Program Files\fluentim\<版>`（0.2.1 までの MSI では `C:\Program Files\fluentim`）の下に置かれます。前の版のフォルダーは消えます。使っているアプリがあれば、Windows の再起動のときに消えます。再起動を求められることがあります。開いているアプリは、起動し直すまで前の版の fluentim を使います。
 
 - `fluentim-tsf-<版>.dll`: 文字入力サービス（TSF）。
 - `fluentim-setup.exe`: インストーラーが登録に使う補助のプログラム。
