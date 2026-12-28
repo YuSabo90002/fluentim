@@ -2,8 +2,8 @@
 # check-windows-tsf.sh — Windows 版の文字入力サービスとインストーラー（docs/windows-plan.md の M003）の
 # 出力を読むだけで確かめる。
 #
-#   bash scripts/check-windows-tsf.sh TSF_OUT MSI_OUT
-#     TSF_OUT は nix build .#tsf-windows、MSI_OUT は nix build .#msi-windows の出力。
+#   bash scripts/check-windows-tsf.sh TSF_OUT PAYLOAD
+#     TSF_OUT は nix build .#tsf-windows、PAYLOAD は nix build .#windows-payload の出力。
 #
 # 確かめること（どれかが違えば NG）:
 #   1. TSF_OUT はちょうど bin/fluentim-tsf-<版>.dll・bin/fluentim-setup.exe・
@@ -17,17 +17,14 @@
 #      DllRegisterServer・DllUnregisterServer・FluentimEnable・FluentimDisable・FluentimSetDefault）と、
 #      固定版 mitsume-ggml の bridge が自分で公開する mitsume_ggml_* の 8 つ。
 #   5. DLL と EXE に版の情報（VERSIONINFO）とアイコン（ICON・GROUP_ICON、ロゴ）がある。
-#   6. MSI の File の表がちょうど DLL・EXE・束の 4 ファイル・ライセンスの 9 ファイルで、
-#      取り出した DLL・EXE・束は TSF_OUT と同じバイト列。ライセンスは english-words・sudachidict・
-#      dictionary-oss・mitsume-engine・mitsume-single-kanji・mitsume-signs・ggml・mitsume-v1-nano・
-#      fluentim の 9 つ。
-#   7. MSI の Registry の表はちょうど COM の 3 行（既定値 fluentim、InprocServer32 = [#TsfDll]、
-#      ThreadingModel = Apartment）、CustomAction の表はちょうど登録の 4 行（register と unregister は
-#      deferred・no-impersonate、enable と disable は deferred・impersonate）。
-#   8. MSI の ARPPRODUCTICON が fluentim.ico で、Icon の表がその 1 行（ロゴ）。
+#   6. PAYLOAD（インストーラーに入るもの）はちょうど fluentim.ico と、app/ の下の DLL・EXE・束・
+#      ライセンスの 9 ファイルで、DLL・EXE・束は TSF_OUT と同じバイト列。ライセンスは english-words・
+#      sudachidict・dictionary-oss・mitsume-engine・mitsume-single-kanji・mitsume-signs・ggml・
+#      mitsume-v1-nano・fluentim の 9 つで、どれも空でない。
+# インストーラーの登録は scripts/installer-check.ps1 が、実際に入れて確かめる。
 #
 # 出力: check-windows-tsf: ok で 0、だめなら check-windows-tsf: NG <理由> を 1 行ずつ出して 1。
-# llvm-readobj は PATH か固定版 nixpkgs から、msiinfo・msiextract は .#msi-windows.msitools から取る。
+# llvm-readobj は PATH か固定版 nixpkgs から取る。
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -51,10 +48,10 @@ finish() {
   exit 1
 }
 
-[ "$#" -eq 2 ] || { echo "usage: check-windows-tsf.sh TSF_OUT MSI_OUT" >&2; exit 2; }
+[ "$#" -eq 2 ] || { echo "usage: check-windows-tsf.sh TSF_OUT PAYLOAD" >&2; exit 2; }
 TSF="$1"
-MSI_OUT="$2"
-[ -d "$TSF" ] && [ -d "$MSI_OUT" ] || { echo "check-windows-tsf: not a directory: $TSF or $MSI_OUT" >&2; exit 2; }
+PAYLOAD="$2"
+[ -d "$TSF" ] && [ -d "$PAYLOAD" ] || { echo "check-windows-tsf: not a directory: $TSF or $PAYLOAD" >&2; exit 2; }
 
 readobj() {
   if command -v llvm-readobj >/dev/null 2>&1; then
@@ -67,8 +64,6 @@ readobj() {
   fi
   "$LLVM/bin/llvm-readobj" "$@"
 }
-MSITOOLS="$(nix build --no-link --print-out-paths "$REPO#msi-windows.msitools" 2>/dev/null | head -n 1)"
-[ -n "$MSITOOLS" ] || { echo "check-windows-tsf: cannot build .#msi-windows.msitools" >&2; exit 3; }
 
 # 1. TSF_OUT の木
 dll_rel="$(cd "$TSF" && find . -path './bin/fluentim-tsf-*.dll' | sed 's|^\./||')"
@@ -84,7 +79,7 @@ EXE="$TSF/bin/fluentim-setup.exe"
 # 2. 同意の旗
 while IFS= read -r f; do
   ng "${f}: mentions $FLAG_WORD"
-done < <(grep -rlF -- "$FLAG_WORD" "$TSF" "$MSI_OUT" 2>/dev/null)
+done < <(grep -rlF -- "$FLAG_WORD" "$TSF" "$PAYLOAD" 2>/dev/null)
 
 # 3. 形と読み込む DLL
 for f in "$DLL" "$EXE"; do
@@ -120,51 +115,19 @@ if [ -f "$DLL" ]; then
   [ "$exports" = "$want" ] || ng "DLL exports differ: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$exports") | grep '^[<>]' | tr '\n' ' ')"
 fi
 
-# 6. MSI のファイル
-msi="$(find "$MSI_OUT" -maxdepth 1 -name 'fluentim-*-x64.msi' | head -n 1)"
-[ -n "$msi" ] || { ng "MSI_OUT: no fluentim-<version>-x64.msi"; finish; }
-msi="$(cd "$(dirname "$msi")" && pwd)/$(basename "$msi")" # 作業 dir から読むので絶対パスに
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-# 作業 dir で読む: 中身のある表（Icon など）は、msiinfo がその場に <表>/ として書き出す。
-table() { (cd "$work" && "$MSITOOLS/bin/msiinfo" export "$msi" "$1") | tr -d '\r' | tail -n +4; }
-files="$(table File | cut -f3 | sed 's/.*|//' | sort)"
-want="$( { basename "$DLL"; echo fluentim-setup.exe; printf '%s\n' "${BUNDLE[@]}" "${LICENSES[@]}"; } | sort)"
-[ "$files" = "$want" ] || ng "MSI File table differs: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$files") | grep '^[<>]' | tr '\n' ' ')"
-(cd "$work" && "$MSITOOLS/bin/msiextract" -C "$work/x" "$msi" >/dev/null 2>&1) || ng "msiextract failed"
-x="$(find "$work/x" -type d -name fluentim | head -n 1)"
-if [ -n "$x" ]; then
-  cmp -s "$x/$(basename "$DLL")" "$DLL" || ng "the MSI's $(basename "$DLL") differs from TSF_OUT"
-  cmp -s "$x/fluentim-setup.exe" "$EXE" || ng "the MSI's fluentim-setup.exe differs from TSF_OUT"
-  for b in "${BUNDLE[@]}"; do
-    cmp -s "$x/mitsume-v1-nano/$b" "$TSF/bin/mitsume-v1-nano/$b" || ng "the MSI's mitsume-v1-nano/$b differs from TSF_OUT"
-  done
-  for l in "${LICENSES[@]}"; do
-    [ -s "$x/licenses/$l" ] || ng "the MSI's licenses/$l is missing or empty"
-  done
-else
-  ng "no fluentim folder in the extracted MSI"
-fi
-
-# 7. MSI の登録の行
-clsid='{8E94B71F-B0A3-4403-9E50-304EA1E45BC4}'
-reg="$(table Registry | cut -f2- | sort)"
-want="$(printf '%s\n' \
-  "2	SOFTWARE\\Classes\\CLSID\\$clsid\\		fluentim	C_dll" \
-  "2	SOFTWARE\\Classes\\CLSID\\$clsid\\InprocServer32\\		[#TsfDll]	C_dll" \
-  "2	SOFTWARE\\Classes\\CLSID\\$clsid\\InprocServer32\\	ThreadingModel	Apartment	C_dll" | sort)"
-[ "$reg" = "$want" ] || ng "MSI Registry table differs: $(printf '%s' "$reg" | tr '\t\n' ' |')"
-ca="$(table CustomAction | sort)"
-# 種類: 18 = 入れたファイルの EXE、+1024 deferred、+2048 no-impersonate、+64 戻り値を見ない。
-want="$(printf '%s\n' \
-  "DisableForUser	1106	SetupExe	disable	" \
-  "EnableForUser	1106	SetupExe	enable	" \
-  "RegisterProfile	3090	SetupExe	register	" \
-  "UnregisterProfile	3154	SetupExe	unregister	" | sort)"
-[ "$ca" = "$want" ] || ng "MSI CustomAction table differs: $(printf '%s' "$ca" | tr '\t\n' ' |')"
-
-# 8. 「インストールされているアプリ」のアイコン
-table Property | grep -qx "ARPPRODUCTICON	fluentim.ico" || ng "MSI ARPPRODUCTICON is not fluentim.ico"
-[ "$(table Icon | cut -f1)" = fluentim.ico ] || ng "MSI Icon table is not exactly fluentim.ico"
+# 6. インストーラーに入るもの
+app="$PAYLOAD/app"
+want="$( { echo fluentim.ico; echo "app/$(basename "$DLL")"; echo app/fluentim-setup.exe
+  printf 'app/mitsume-v1-nano/%s\n' "${BUNDLE[@]}"; printf 'app/licenses/%s\n' "${LICENSES[@]}"; } | sort)"
+files="$(cd "$PAYLOAD" && find . -mindepth 1 \( -type f -o -type l \) | sed 's|^\./||' | sort)"
+[ "$files" = "$want" ] || ng "PAYLOAD: files differ: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$files") | grep '^[<>]' | tr '\n' ' ')"
+cmp -s "$app/$(basename "$DLL")" "$DLL" || ng "PAYLOAD: $(basename "$DLL") differs from TSF_OUT"
+cmp -s "$app/fluentim-setup.exe" "$EXE" || ng "PAYLOAD: fluentim-setup.exe differs from TSF_OUT"
+for b in "${BUNDLE[@]}"; do
+  cmp -s "$app/mitsume-v1-nano/$b" "$TSF/bin/mitsume-v1-nano/$b" || ng "PAYLOAD: mitsume-v1-nano/$b differs from TSF_OUT"
+done
+for l in "${LICENSES[@]}"; do
+  [ -s "$app/licenses/$l" ] || ng "PAYLOAD: licenses/$l is missing or empty"
+done
 
 finish
