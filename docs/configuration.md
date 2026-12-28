@@ -1,6 +1,18 @@
 # fluentim の設定（config.txt）
 
-fluentim の設定は `$XDG_CONFIG_HOME/fluentim/config.txt`（既定 `~/.config/fluentim/config.txt`）の 1 ファイルだけです。設定画面はありません。エディタで書きます。fluentim はこのファイルを読むだけで、書きません。ファイルがなければ、すべて既定値で動きます。
+fluentim の設定は `$XDG_CONFIG_HOME/fluentim/config.txt`（既定 `~/.config/fluentim/config.txt`）の 1 ファイルだけです。普段使う key は[設定アプリ](#設定アプリ)で変えられます。ほかの key はエディタで書きます。入力メソッドの fluentim はこのファイルを読むだけで、書きません。ファイルがなければ、すべて既定値で動きます。
+
+## 設定アプリ
+
+「fluentim の設定」は、このファイルのうち普段使う key を画面で変えるアプリです。
+
+- **開き方（Linux）**：fcitx5 の設定ツールで fluentim の設定ボタンを押すか、アプリの一覧から「fluentim の設定」を開きます。コマンドは `fluentim-settings` です。
+- **開き方（Windows）**：タスクバーの「あ」か「A」を右クリックして「fluentim の設定…」を選ぶか、スタートメニューから開きます。
+- **変えられる key**：`hold`・`comma`・`edit`・`learn`・`log_exclude`・`log_unknown_apps`。Linux ではほかに `log`・`log_english`・`log_xim`、Windows ではほかに `pending`。
+- 変えるとすぐ保存し、次の打鍵から効きます。書き換えるのは変えた key の行だけで、注釈・ほかの key・並びは残します。
+- ページの右上のボタンは、そのページの key の行を消して既定値に戻します。
+- ファイルが symlink のとき（Home Manager で置いたときなど）と、書けないときは、表示だけになります。元のファイルを書き換えてください。
+- 通信はしません。「GitHub を開く」を押すと、ブラウザでこのリポジトリのページを開きます。
 
 ## 書き方
 

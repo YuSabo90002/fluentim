@@ -1,11 +1,13 @@
 # What the Windows installer packs, laid out as it is installed: app/ holds the
-# text service DLL (fluentim-tsf-<version>.dll), fluentim-setup.exe, the
-# mitsume-v1-nano bundle and the licence notices; fluentim.ico is the icon of
-# setup.exe. The installer itself is made from it on Windows by Inno Setup
+# text service DLL (fluentim-tsf-<version>.dll), fluentim-setup.exe,
+# fluentim-settings.exe (the settings app), the mitsume-v1-nano bundle and the
+# licence notices; fluentim.ico is the icon of setup.exe. The installer itself is made from it on Windows by Inno Setup
 # (installer/fluentim.iss, .github/workflows/release.yml).
 {
   pkgs,
   tsf,
+  settings,
+  settingsLicenses,
   fluentim,
   icon,
 }:
@@ -58,10 +60,11 @@ in
 pkgs.runCommand "fluentim-windows-payload-${version}" { } ''
   app="$out/app"
   mkdir -p "$app/mitsume-v1-nano" "$app/licenses"
-  cp ${tsf}/bin/${dll} ${tsf}/bin/fluentim-setup.exe "$app/"
+  cp ${tsf}/bin/${dll} ${tsf}/bin/fluentim-setup.exe ${settings}/bin/fluentim-settings.exe "$app/"
   ${lib.concatMapStrings (f: "cp ${tsf}/bin/mitsume-v1-nano/${f} \"$app/mitsume-v1-nano/\"\n  ") bundleFiles}
   ${lib.concatMapStrings (f: "cp ${fluentim}/share/fluentim/licenses/${f} \"$app/licenses/\"\n  ") licenseFiles}
   cp ${modelNotice} "$app/licenses/mitsume-v1-nano.txt"
+  cp ${settingsLicenses} "$app/licenses/settings-crates.txt"
   cp ${../LICENSE} "$app/licenses/fluentim.txt"
   cp ${icon}/fluentim.ico "$out/fluentim.ico"
 ''

@@ -27,7 +27,7 @@ jobs:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build the addon and fetch the model
         run: |
-          addon=$(nix build .#fluentim --print-build-logs --no-link --print-out-paths)
+          addon=$(nix build .#addon --print-build-logs --no-link --print-out-paths)
           bundle=$(nix build .#mitsume-v1-nano --no-link --print-out-paths)
           {
             echo "FLUENTIM_TEST_MITSUME=$bundle"
@@ -36,6 +36,7 @@ jobs:
       - name: Privacy check
         run: |
           nix develop -c cargo fetch --locked
+          nix develop -c cargo fetch --locked --manifest-path settings/Cargo.toml --target x86_64-unknown-linux-gnu --target x86_64-pc-windows-msvc
           nix develop -c bash scripts/check-privacy.sh
       - name: Unit and integration tests
         run: nix develop -c cargo test --workspace --locked
@@ -51,7 +52,7 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build the addon
-        run: nix build .#fluentim --print-build-logs --out-link "$RUNNER_TEMP/addon"
+        run: nix build .#addon --print-build-logs --out-link "$RUNNER_TEMP/addon"
       - name: Run the addon in a private fcitx5
         run: nix develop -c sh crates/fcitx5/tests/run-dbus-harness.sh "$RUNNER_TEMP/addon"
 
@@ -66,3 +67,20 @@ jobs:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build
         run: nix build .#tsf-windows --print-build-logs --no-link
+
+  # The settings app (settings/, a workspace of its own). The Linux build runs
+  # its tests.
+  settings:
+    name: Settings app (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [settings, settings-windows]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build
+        run: nix build .#${{ matrix.package }} --print-build-logs --no-link

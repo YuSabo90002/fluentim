@@ -7,6 +7,7 @@ mod field;
 mod guard;
 mod indicator;
 mod service;
+mod settings;
 mod sta;
 mod wake;
 

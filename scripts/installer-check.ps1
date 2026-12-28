@@ -3,7 +3,7 @@
 #   pwsh scripts/installer-check.ps1 -Setup <setup.exe> -Payload <windows-payload> -OldMsi <0.2.1 以前の MSI>
 #
 # 使い捨ての Windows（GitHub Actions の windows ランナー）で、管理者として走らせる。順に:
-#   1. 入れる: ファイルが Payload と同じ、COM のキー、TSF のプロファイル、利用者の入力方式の一覧
+#   1. 入れる: ファイルが Payload と同じ、スタートメニューの設定アプリ、COM のキー、TSF のプロファイル、利用者の入力方式の一覧
 #   2. ほかの版のフォルダーを置いて入れ直す: それが消え、1 と同じ状態になる
 #   3. より新しい版が入っていることにして入れる: 断る
 #   4. 外す: 登録とファイルが残らない
@@ -49,8 +49,19 @@ function UserHasProfile {
   $names = @(Get-Item $userKey; Get-ChildItem $userKey -Recurse) | ForEach-Object { $_.GetValueNames() }
   [bool] ($names -like "0411:$clsid$profileGuid")
 }
+$shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\fluentim の設定.lnk'
+# WScript.Shell は名前をシステムの文字コードで扱い、英語の Windows では日本語の名前の .lnk を読めない。写して読む。
+function ShortcutTarget {
+  $copy = Join-Path ([IO.Path]::GetTempPath()) 'fluentim-shortcut.lnk'
+  Copy-Item $shortcut $copy -Force
+  (New-Object -ComObject WScript.Shell).CreateShortcut($copy).TargetPath
+  Remove-Item $copy
+}
 function AssertInstalled([string] $when) {
   $dir = Join-Path $target $version
+  Assert (Test-Path $shortcut) "${when}: the Start menu has the settings app"
+  $opens = ShortcutTarget
+  Assert ($opens -eq "$dir\fluentim-settings.exe") "${when}: the Start menu entry opens '$opens'"
   $server = Get-Item "$clsidKey\InprocServer32"
   Assert ($server.GetValue('') -eq "$dir\fluentim-tsf-$version.dll") "${when}: InprocServer32 is the installed DLL"
   Assert ($server.GetValue('ThreadingModel') -eq 'Apartment') "${when}: ThreadingModel"
@@ -72,6 +83,7 @@ function Uninstall([string] $when) {
   Assert (-not (Test-Path $tipKey)) "${when}: TSF registration removed"
   Assert (-not (UserHasProfile)) "${when}: removed from the user's input methods"
   Assert ((Entries).Count -eq 0) "${when}: no entry in Installed apps"
+  Assert (-not (Test-Path $shortcut)) "${when}: the Start menu entry removed"
   if (Test-Path $target) { Get-ChildItem $target -Recurse | ForEach-Object { Write-Host "left: $($_.FullName)" } }
   Assert (-not (Test-Path $target)) "${when}: $target removed"
 }

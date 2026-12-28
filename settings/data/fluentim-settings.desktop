@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=fluentim settings
+Name[ja]=fluentim の設定
+Comment=Change the settings of the fluentim input method
+Comment[ja]=日本語入力 fluentim の設定を変える
+Exec=fluentim-settings
+Icon=fluentim
+Terminal=false
+Categories=Settings;
+Keywords=fluentim;input method;ime;
+Keywords[ja]=fluentim;日本語入力;かな漢字変換;

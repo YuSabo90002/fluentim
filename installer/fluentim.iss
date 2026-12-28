@@ -55,6 +55,9 @@ FinishedLabelNoIcons=[name] のインストールが完了しました。Windows
 [Files]
 Source: "{#PayloadDir}\app\*"; DestDir: "{app}\{#AppVersion}"; Flags: recursesubdirs ignoreversion restartreplace uninsrestartdelete
 
+[Icons]
+Name: "{commonprograms}\fluentim の設定"; Filename: "{app}\{#AppVersion}\fluentim-settings.exe"; WorkingDir: "{app}\{#AppVersion}"
+
 [Registry]
 Root: HKLM64; Subkey: "SOFTWARE\Classes\CLSID\{{#Clsid}"; ValueType: string; ValueData: "fluentim"; Flags: uninsdeletekey
 Root: HKLM64; Subkey: "SOFTWARE\Classes\CLSID\{{#Clsid}\InprocServer32"; ValueType: string; ValueData: "{app}\{#AppVersion}\fluentim-tsf-{#AppVersion}.dll"

@@ -4,10 +4,10 @@
 # the pinned mitsume-engine with its ggml is built into the IME).
 #
 # Run inside the devShell from the repository root, with the output of
-# `nix build .#fluentim`:
-#   nix develop -c bash scripts/check-inference-libs.sh "$(nix build .#fluentim --no-link --print-out-paths)"
+# `nix build .#addon`:
+#   nix develop -c bash scripts/check-inference-libs.sh "$(nix build .#addon --no-link --print-out-paths)"
 #
-# Search space (exactly INTENT E10): `Cargo.lock` and the `.#fluentim` Nix
+# Search space (exactly INTENT E10): `Cargo.lock` and the `.#addon` Nix
 # closure. Check: no `candle`/`onnxruntime`/`llama`/`tract` package, and ggml
 # present only as built by mitsume-ggml at the pinned revision. Absent = zero
 # other inference libraries. In detail:
@@ -34,7 +34,7 @@ PINNED_REV=2eb502377e1b4fcb04fdd3fa20f801dca2b86772
 PINNED_SOURCE="git+https://github.com/sizumita/mitsume-engine?rev=$PINNED_REV#$PINNED_REV"
 
 if [ "$#" -ne 1 ]; then
-  echo "usage: check-inference-libs.sh <out of nix build .#fluentim>" >&2
+  echo "usage: check-inference-libs.sh <out of nix build .#addon>" >&2
   exit 2
 fi
 out="${1%/}"

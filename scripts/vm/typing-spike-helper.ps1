@@ -25,7 +25,8 @@
 #          -WaitMs for the engine, type the keys of ime-keys.txt next to this script
 #          (a-z, A-Z with Shift, space, '-', ',', '.', "\n" for Enter, "\b" for Backspace, "\J" Ctrl+J, "\K" Ctrl+K,
 #          "\L" "\R" "\U" "\D" the arrows, "\E" Escape, "\w" a 2-second pause, "\C" a click on the last
-#          row of the candidate window, "\S" a screenshot screen-N.png next to this script, "\Z"
+#          row of the candidate window, "\S" a screenshot screen-N.png next to this script, "\X" the settings
+#          app from the menu of the taskbar's mode indicator (field settings_app; last key), "\Z"
 #          Hankaku/Zenkaku, "\A" Alt+` of a US keyboard (scan codes only), "\Q" Kanji, "\M" Muhenkan, "\H" Henkan) with
 #          SendInput, read the
 #          text back through UI Automation before each Enter and at the end, record the candidate
@@ -771,8 +772,8 @@ public static class ImeNative {
   [DllImport("user32.dll")] static extern uint SendInput(uint n, MINPUT[] inputs, int size);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
 
-  // Moves the mouse to (x, y) (physical pixels) and clicks the left button.
-  public static void Click(int x, int y) {
+  // Moves the mouse to (x, y) (physical pixels) and clicks a button (the left one).
+  public static void Click(int x, int y, bool right = false) {
     int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
     var m = new MINPUT[3];
     for (int i = 0; i < 3; i++) {
@@ -781,8 +782,8 @@ public static class ImeNative {
       m[i].mi.dy = (int)(((long)(y - vy) * 65535) / Math.Max(1, vh - 1));
     }
     m[0].mi.flags = 0x0001 | 0x8000 | 0x4000; // MOVE|ABSOLUTE|VIRTUALDESK
-    m[1].mi.flags = 0x0002 | 0x8000 | 0x4000; // LEFTDOWN
-    m[2].mi.flags = 0x0004 | 0x8000 | 0x4000; // LEFTUP
+    m[1].mi.flags = (right ? 0x0008u : 0x0002u) | 0x8000 | 0x4000; // RIGHTDOWN or LEFTDOWN
+    m[2].mi.flags = (right ? 0x0010u : 0x0004u) | 0x8000 | 0x4000; // RIGHTUP or LEFTUP
     SendInput(1, new MINPUT[] { m[0] }, Marshal.SizeOf(typeof(MINPUT)));
     System.Threading.Thread.Sleep(150);
     SendInput(2, new MINPUT[] { m[1], m[2] }, Marshal.SizeOf(typeof(MINPUT)));
@@ -805,7 +806,8 @@ foreach ($c in $scans.Keys) { $ImeKeyMap[$c] = @([int][char]$c.ToUpper(), $scans
 $ImeEscapes = [ordered]@{ J = [char]0xE001; K = [char]0xE002; L = [char]0xE003; R = [char]0xE004
                           U = [char]0xE005; D = [char]0xE006; E = [char]0xE007; w = [char]0xE008
                           C = [char]0xE009; S = [char]0xE00A; Z = [char]0xE00B; Q = [char]0xE00C
-                          M = [char]0xE00D; H = [char]0xE00E; A = [char]0xE00F }
+                          M = [char]0xE00D; H = [char]0xE00E; A = [char]0xE00F
+                          X = [char]0xE010 }
 $ImeWait = $ImeEscapes['w']
 $ImeKeyMap[[string]$ImeEscapes['J']] = @(0x4A, 0x24, 'ctrl')
 $ImeKeyMap[[string]$ImeEscapes['K']] = @(0x4B, 0x25, 'ctrl')
@@ -824,6 +826,8 @@ $ImeShot = $ImeEscapes['S']
 $ImeKeyMap[[string]$ImeShot] = @(0, 0)
 $ImeClick = $ImeEscapes['C']
 $ImeKeyMap[[string]$ImeClick] = @(0, 0)
+$ImeSettings = $ImeEscapes['X']
+$ImeKeyMap[[string]$ImeSettings] = @(0, 0)
 # After these keys the candidate window is recorded.
 $ImeWatched = @('J', 'K', 'L', 'R', 'U', 'D', 'E', 'C', 'H') | ForEach-Object { [string]$ImeEscapes[$_] }
 
@@ -857,6 +861,47 @@ function Click-LastCandidate([IntPtr]$targetHwnd) {
     }
   }
   return 'no candidate window'
+}
+
+# Right-clicks the taskbar's mode indicator (its name has the tooltip of the text service),
+# chooses the first entry of the menu (screen-menu.png) and waits for a window of
+# fluentim-settings.exe (screen-settings.png). Closes the app: "<title> | <path> | exit <code>".
+function Open-SettingsApp {
+  $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children,
+    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')))
+  if (-not $bar) { return 'no taskbar' }
+  $names = @()
+  $found = $null
+  foreach ($el in $bar.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+    $name = $el.Current.Name
+    if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button) { $names += $name }
+    if ($name -like '*fluentim:*' -and -not $el.Current.IsOffscreen) { $found = $el; break }
+  }
+  if (-not $found) { return 'no indicator among: ' + ($names -join ' / ') }
+  Add-Field 'indicator' ($found.Current.Name -replace '\s+', ' ')
+  $before = @(Get-Process -Name 'fluentim-settings' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+  $r = $found.Current.BoundingRectangle
+  [ImeNative]::Click([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2), $true)
+  Start-Sleep -Milliseconds 1200
+  [void](Save-Screen (Join-Path $Dir 'screen-menu.png'))
+  [void][SpikeNative]::Key(0x28, 0x50)
+  Start-Sleep -Milliseconds 200
+  [void][SpikeNative]::Key(0x0D, 0x1C)
+  for ($i = 0; $i -lt 40; $i++) {
+    Start-Sleep -Milliseconds 250
+    $p = Get-Process -Name 'fluentim-settings' -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Select-Object -First 1
+    if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero) {
+      [void]$p.Handle
+      Start-Sleep -Milliseconds 1500
+      [void](Save-Screen (Join-Path $Dir 'screen-settings.png'))
+      $p.Refresh()
+      $seen = "$($p.MainWindowTitle) | $($p.Path)"
+      [void]$p.CloseMainWindow()
+      if (-not $p.WaitForExit(5000)) { Stop-Process -Id $p.Id -Force; return "$seen | did not close" }
+      return "$seen | exit $($p.ExitCode)"
+    }
+  }
+  return 'did not start'
 }
 
 # The candidate window of the text service, as UI Automation sees it: an element with the
@@ -1031,6 +1076,10 @@ function Invoke-Ime {
         $shots++
         Add-Field "screenshot_$shots" (Save-Screen (Join-Path $Dir "screen-$shots.png"))
         continue
+      }
+      if ($ch -eq $ImeSettings) {
+        Add-Field 'settings_app' (Open-SettingsApp)
+        break
       }
       $k = $ImeKeyMap[[string]$ch]
       if ($ch -eq $ImeClick) {

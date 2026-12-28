@@ -5,7 +5,8 @@
 //! value and both are trimmed. When a key appears twice, the later line wins.
 //!
 //! [`parse_config`] is a pure function from the file's text to the settings
-//! and the warnings; it reads no file (the addon reads the file).
+//! and the warnings; it reads no file (the addon reads the file). [`edit`]
+//! changes one key of the text for the settings app; it writes no file either.
 //! An unknown key is ignored with one warning, and a key whose value is
 //! invalid falls back to its default with one warning while the other keys
 //! keep their values. An empty text gives
@@ -49,10 +50,15 @@
 //! removed). The four flags accept `on`/`off` and `true`/`false` and are shown as
 //! `on`/`off`; the summary shows the whole exclusion list.
 
+pub mod edit;
+
 use std::num::NonZeroU32;
 
 use fluentim_input::{Comma, InputConfig, Punct, parse_comma};
 use fluentim_rule::{Conditions, Judgment, RuleConfig, check_hold, check_nats, parse_punct, parse_stable_k};
+
+/// The version of fluentim (the workspace version), for the settings app, which is a workspace of its own.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The measured `stable_k` default (counting `eng`).
 pub const DEFAULT_STABLE_K: NonZeroU32 = NonZeroU32::MIN;

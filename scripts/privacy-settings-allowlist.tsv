@@ -1,0 +1,145 @@
+# check-privacy.sh 検査 6 の許可リスト（設定アプリ settings/ の依存のソースの外部コマンド起動・ソケット通信・動的ロードの箇所）。
+# 書き方は privacy-allowlist.tsv と同じ: UTF-8、タブ区切り、列は role crate version path pattern count reason。1 行 1 ファイル 1 パターン。
+# 2026-12-28 に Linux の設定アプリを strace で見た（起動・ページの切り替え・入力と保存）: 開いたソケットは X11 と D-Bus への Unix ソケットだけで、待ち受けと外部コマンドの起動はなかった。
+build	anyhow	1.0.105	build.rs	exec_cmd	2	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	cpufeatures	0.3.2	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	crc32fast	1.5.6	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	getrandom	0.3.4	build.rs	exec_cmd	2	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	inotify-sys	0.1.8	build.rs	exec_cmd	1	ビルド時に build.rs が pkg-config で libinotify の場所を調べるだけで、実行時のバイナリには入らない
+build	libc	0.2.192	build.rs	exec_cmd	5	ビルド時に build.rs が rustc（と RUSTC_WRAPPER）を起動して版を調べるだけで、残りの 2 箇所は freebsd・emscripten 向けだけ。実行時のバイナリには入らない
+build	notify	9.0.1	build.rs	exec_cmd	1	ビルド時に build.rs が FreeBSD 向けのときだけ freebsd-version を起動する。実行時のバイナリには入らない
+build	paste	1.0.15	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	proc-macro2	1.0.113	build.rs	exec_cmd	2	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	quote	1.0.47	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	ref-cast	1.0.27	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	rustix	1.1.7	build.rs	exec_cmd	2	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	rustversion	1.0.23	build/build.rs	exec_cmd	2	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	serde	1.0.230	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	serde_core	1.0.230	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	thiserror	1.0.69	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	thiserror	2.0.27	build.rs	exec_cmd	2	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	wgpu	31.0.1	build.rs	exec_cmd	1	ビルド時に build.rs が文書の URL に使う版を git rev-parse で調べるだけで、実行時のバイナリには入らない
+build	zerocopy	0.8.66	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+build	zmij	1.0.23	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
+lib	ash	0.38.0+1.3.281	src/entry.rs	dlopen	1	Vulkan のローダー（libvulkan）を開く。GPU で描くために要り、通信はしない
+lib	ashpd	0.13.13	src/desktop/secret.rs	socket	2	デスクトップポータルの Secret の口が、自分のプロセスの中で使う UnixStream::pair。設定アプリは秘密の保存を使わない
+lib	ashpd	0.14.3	src/desktop/secret.rs	socket	2	デスクトップポータルの Secret の口が、自分のプロセスの中で使う UnixStream::pair。設定アプリは秘密の保存を使わない
+lib	async-io	2.7.0	src/lib.rs	socket	56	標準のソケットの型を非同期で包む型と trait の実装。接続先を決めるのは使う側で、設定アプリと GPUI は TCP・UDP を開かない（使うのは D-Bus の Unix ソケット）
+lib	async-net	2.0.0	src/lib.rs	socket	3	smol が再公開する TCP・UDP・Unix ソケットの型。組み込まれる crate で smol::net を使うのは無効な hot_reload だけで、呼ばれない
+lib	async-net	2.0.0	src/tcp.rs	socket	75	smol が再公開する TCP・UDP・Unix ソケットの型。組み込まれる crate で smol::net を使うのは無効な hot_reload だけで、呼ばれない
+lib	async-net	2.0.0	src/udp.rs	socket	30	smol が再公開する TCP・UDP・Unix ソケットの型。組み込まれる crate で smol::net を使うのは無効な hot_reload だけで、呼ばれない
+lib	async-net	2.0.0	src/unix.rs	socket	106	smol が再公開する TCP・UDP・Unix ソケットの型。組み込まれる crate で smol::net を使うのは無効な hot_reload だけで、呼ばれない
+lib	async-process	2.6.0	src/lib.rs	exec_cmd	3	子プロセスを起動する型。使うのは GPUI の「フォルダーを開く」「GitHub を開く」（open の起動）と zbus の特別なアドレスだけ
+lib	async-signal	0.2.15	src/pipe.rs	socket	4	シグナルを受けるための、自分のプロセスの中の UnixStream::pair
+lib	calloop	0.14.5	src/io.rs	socket	7	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	calloop	0.14.5	src/sources/generic.rs	socket	6	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	dlib	0.5.3	src/lib.rs	dlopen	1	libwayland-client などを開くマクロの中の 1 か所。画面の表示に要り、通信はしない
+lib	gethostname	1.1.0	src/lib.rs	exec_cmd	2	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	gpui	0.3.0	src/hot_reload.rs	socket	2	開発用の hot reload（TCP でつないだ先のコードを当てる）。機能 hot-reload と debug ビルドの両方が要り、検査 6 が機能の無効を確かめる
+lib	gpui-kit	1.2.0	src/driver/runtime.rs	socket	8	開発用の操作ドライバー（ソケットか標準入力で操作を受ける）。機能 driver が要り、検査 6 が機能の無効を確かめる
+lib	gpui_platform_linux	0.3.0	src/linux/platform.rs	exec_cmd	1	その crate 自身のテストが自分の実行ファイルを起こすだけで、アプリには入らない
+lib	gpui_platform_linux	0.3.0	src/linux/platform.rs	socket	1	WAYLAND_SOCKET で渡された Waylandの接続（画面サーバーへの Unix ソケット）を受け取るだけ
+lib	gpui_platform_linux	0.3.0	src/linux/wayland/client.rs	socket	5	WAYLAND_SOCKET で渡された Waylandの接続（画面サーバーへの Unix ソケット）を受け取るだけ
+lib	gpui_util	0.3.0	src/lib.rs	exec_cmd	2	子プロセスを作る共通の関数。GPUI が使うのは xdg-open・再起動などで、設定アプリから届くのは押したときにフォルダーか GitHub のページを開く所だけ
+lib	khronos-egl	6.0.0	src/lib.rs	dlopen	2	libEGL を開く。Vulkan がないときに OpenGL で描くためで、通信はしない
+lib	libloading	0.8.9	src/safe.rs	dlopen	1	動的ライブラリを開く共通の関数。使うのは Vulkan・EGL・X11 を開く crate で、設定アプリは呼ばない
+lib	mio	1.2.6	src/net/mod.rs	socket	6	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/net/tcp/listener.rs	socket	39	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/net/tcp/mod.rs	socket	2	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/net/tcp/stream.rs	socket	40	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/net/udp.rs	socket	35	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/net/uds/datagram.rs	socket	32	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/net/uds/listener.rs	socket	28	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/net/uds/mod.rs	socket	3	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/net/uds/stream.rs	socket	34	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/shell/tcp.rs	socket	6	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/shell/udp.rs	socket	2	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/shell/uds.rs	socket	11	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/unix/tcp.rs	socket	8	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/unix/udp.rs	socket	3	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/unix/uds/datagram.rs	socket	5	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/unix/uds/listener.rs	socket	8	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/unix/uds/stream.rs	socket	4	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/wasip1/mod.rs	socket	2	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/windows/net.rs	socket	1	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/windows/tcp.rs	socket	5	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	mio	1.2.6	src/sys/windows/udp.rs	socket	3	mio の機能 net の中の型で、その機能は無効なのでコンパイルされない（notify が使うのは os-poll と os-ext だけ）
+lib	notify	9.0.1	src/kqueue.rs	socket	2	BSD・macOS 向けの kqueue のファイルで、配る対象ではコンパイルされない
+lib	notify	9.0.1	src/lib.rs	exec_cmd	1	FreeBSD 向けの版の確かめ。配る対象ではコンパイルされない
+lib	open	5.4.5	src/haiku.rs	exec_cmd	2	ほかの OS 向けのファイルで、open を組み込むのは Linux だけなのでコンパイルされない
+lib	open	5.4.5	src/ios.rs	exec_cmd	2	ほかの OS 向けのファイルで、open を組み込むのは Linux だけなのでコンパイルされない
+lib	open	5.4.5	src/lib.rs	exec_libc	1	開くコマンドを切り離して起動するための fork。設定アプリから届くのは、押したときにフォルダーか GitHub のページを開く所だけ
+lib	open	5.4.5	src/macos.rs	exec_cmd	2	ほかの OS 向けのファイルで、open を組み込むのは Linux だけなのでコンパイルされない
+lib	open	5.4.5	src/redox.rs	exec_cmd	2	ほかの OS 向けのファイルで、open を組み込むのは Linux だけなのでコンパイルされない
+lib	open	5.4.5	src/unix.rs	exec_cmd	2	xdg-open などでフォルダーか URL を開く。設定アプリは「フォルダーを開く」と「GitHub を開く」を押したときだけ使い、URL は REPOSITORY の 1 つ（検査 6）
+lib	open	5.4.5	src/windows.rs	exec_cmd	5	ほかの OS 向けのファイルで、open を組み込むのは Linux だけなのでコンパイルされない
+lib	open	5.4.5	src/wsl.rs	exec_cmd	1	WSL の中で動くときだけ、フォルダーか URL を Windows 側で開く。押したときだけ
+lib	polling	3.12.0	src/kqueue.rs	socket	4	BSD・macOS 向けの kqueue のファイルで、配る対象ではコンパイルされない
+lib	proc-macro-crate	3.5.0	src/lib.rs	exec_cmd	1	ビルド時に手続きマクロが cargo locate-project を起動するだけで、実行時のバイナリには入らない
+lib	wayland-backend	0.3.17	src/client_api.rs	socket	2	Waylandの接続（画面サーバーへの Unix ソケット）
+lib	wayland-backend	0.3.17	src/rs/client_impl/mod.rs	socket	2	Waylandの接続（画面サーバーへの Unix ソケット）
+lib	wayland-backend	0.3.17	src/rs/server_impl/client.rs	socket	3	Wayland のサーバー側の実装。設定アプリは利用側だけで、使わない
+lib	wayland-backend	0.3.17	src/rs/server_impl/handle.rs	socket	4	Wayland のサーバー側の実装。設定アプリは利用側だけで、使わない
+lib	wayland-backend	0.3.17	src/rs/socket.rs	socket	8	Waylandの接続（画面サーバーへの Unix ソケット）
+lib	wayland-backend	0.3.17	src/server_api.rs	socket	2	Wayland のサーバー側の実装。設定アプリは利用側だけで、使わない
+lib	wayland-backend	0.3.17	src/sys/client_impl/mod.rs	socket	2	Waylandの接続（画面サーバーへの Unix ソケット）
+lib	wayland-backend	0.3.17	src/sys/server_impl/mod.rs	socket	4	Wayland のサーバー側の実装。設定アプリは利用側だけで、使わない
+lib	wayland-backend	0.3.17	src/test/destroy_object.rs	socket	4	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	wayland-backend	0.3.17	src/test/destructors.rs	socket	3	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	wayland-backend	0.3.17	src/test/many_args.rs	socket	1	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	wayland-backend	0.3.17	src/test/object_args.rs	socket	5	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	wayland-backend	0.3.17	src/test/protocol_error.rs	socket	6	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	wayland-backend	0.3.17	src/test/server_created_objects.rs	socket	1	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	wayland-backend	0.3.17	src/test/sync.rs	socket	3	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	wayland-client	0.31.15	src/conn.rs	socket	4	Waylandの接続（画面サーバーへの Unix ソケット）
+lib	wgpu-hal	31.0.1	src/auxil/dyn_lib.rs	dlopen	1	DirectX 向け（cfg(dxgi)）の部分。wgpu を組み込むのは Linux だけなのでコンパイルされない
+lib	wgpu-hal	31.0.1	src/metal/surface.rs	dlopen	1	macOS 向けのファイルで、配る対象ではコンパイルされない
+lib	x11rb	0.13.2	src/rust_connection/stream.rs	socket	7	X11 の接続。普段は Unix ソケットで、TCP は利用者が DISPLAY に別のホストを書いたときだけ
+lib	x11rb	0.13.2	src/xcb_ffi/raw_ffi/ffi.rs	dlopen	1	機能 dl-libxcb のときだけ libxcb を動的に開く。その機能は無効で、libxcb は普通にリンクする
+lib	zbus	5.19.1	src/abstractions/process.rs	exec_cmd	3	子プロセスの共通の部分。使うのは launchd・ibus・unixexec のアドレスのときだけで、普段の D-Bus（Unix ソケット）では届かない
+lib	zbus	5.19.1	src/address/mod.rs	socket	2	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/address/transport/mod.rs	socket	11	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/address/transport/tcp.rs	socket	7	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/blocking/connection/builder.rs	socket	12	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/blocking/connection/mod.rs	socket	5	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/connection/builder.rs	socket	16	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/connection/handshake/mod.rs	socket	3	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/connection/mod.rs	socket	13	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/connection/socket/tcp.rs	socket	9	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/connection/socket/unix.rs	socket	12	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.1	src/win32.rs	socket	5	Windows 向けのファイル。zbus を組み込むのは Linux だけなのでコンパイルされない
+lib	zbus	6.9.0	src/address/mod.rs	socket	4	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/address/transport/ibus.rs	exec_cmd	1	機能 ibus のときだけの部分で、その機能は無効なのでコンパイルされない
+lib	zbus	6.9.0	src/address/transport/launchd.rs	exec_cmd	1	macOS 向けのファイルで、配る対象ではコンパイルされない
+lib	zbus	6.9.0	src/address/transport/unixexec.rs	exec_cmd	1	機能 unixexec のときだけの部分で、その機能は無効なのでコンパイルされない
+lib	zbus	6.9.0	src/connection/builder.rs	socket	17	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/connection/handover.rs	socket	141	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/connection/handshake/mod.rs	socket	6	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/connection/names/tests.rs	socket	2	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.9.0	src/connection/p2p_tests.rs	socket	4	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.9.0	src/connection/socket_write.rs	socket	9	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/connection/test_utils.rs	socket	5	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.9.0	src/fdo/credentials.rs	socket	7	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/runtime/io/connect.rs	socket	5	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/runtime/io/mod.rs	socket	5	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/runtime/io/tcp.rs	socket	1	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/runtime/io/tests.rs	socket	41	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.9.0	src/runtime/io_source.rs	socket	2	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/runtime/tests.rs	exec_cmd	1	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.9.0	src/runtime/tests.rs	socket	2	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.9.0	src/runtime/tokio_rt.rs	exec_cmd	1	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.9.0	src/runtime/tokio_rt.rs	socket	21	tokio で動かすときの部分で、機能 tokio は無効（既定の実行時を使う）
+lib	zbus	6.9.0	src/runtime/zruntime.rs	socket	2	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.9.0	src/win32.rs	socket	2	Windows 向けのファイル。zbus を組み込むのは Linux だけなのでコンパイルされない
+lib	zocket	0.2.2	src/connect/mod.rs	socket	9	zbus の下で D-Bus の手元のソケットにつなぐ部分と、相手の確かめ（とそのテスト）
+lib	zocket	0.2.2	src/connect/windows.rs	socket	6	Windows 向けのファイル。zocket を組み込むのは Linux だけなのでコンパイルされない
+lib	zocket	0.2.2	src/peer.rs	socket	4	zbus の下で D-Bus の手元のソケットにつなぐ部分と、相手の確かめ（とそのテスト）
+lib	zruntime	0.2.5	src/net/connect.rs	socket	7	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zruntime	0.2.5	src/net/mod.rs	socket	3	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zruntime	0.2.5	src/net/tcp.rs	socket	38	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zruntime	0.2.5	src/net/udp.rs	socket	14	UDP の型。機能 udp は無効なのでコンパイルされない
+lib	zruntime	0.2.5	src/net/unix.rs	socket	58	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zruntime	0.2.5	src/poll/windows.rs	socket	6	Windows 向けのファイル。zruntime を組み込むのは Linux だけなのでコンパイルされない
+lib	zruntime	0.2.5	src/process/mod.rs	exec_cmd	1	子プロセスを起動する型。使うのは zbus の launchd・ibus・unixexec のアドレスのときだけ
+lib	zruntime	0.2.5	src/reactor.rs	socket	6	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+proc-macro	windows-implement	0.60.2	src/tests.rs	exec_cmd	1	windows-implement 自身のテストが rustfmt を起動するだけで、ビルドで使う手続きマクロにも実行時のバイナリにも入らない
