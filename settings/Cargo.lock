@@ -1608,7 +1608,7 @@ dependencies = [
 
 [[package]]
 name = "fluentim-config"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "fluentim-input",
  "fluentim-rule",
@@ -1616,21 +1616,21 @@ dependencies = [
 
 [[package]]
 name = "fluentim-input"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "fluentim-rule",
 ]
 
 [[package]]
 name = "fluentim-paths"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "fluentim-rule"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "serde",
