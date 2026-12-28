@@ -12,6 +12,8 @@
 // out / reset are reported even with an empty preedit. Rust decides whether
 // anything is recorded; this file writes nothing.
 
+#include <fcitx-config/configuration.h>
+#include <fcitx-config/option.h>
 #include <fcitx-utils/event.h>
 #include <fcitx-utils/eventdispatcher.h>
 #include <fcitx-utils/key.h>
@@ -94,6 +96,12 @@ private:
     NotifyTarget target_;
 };
 
+// fcitx5 keeps no settings of fluentim: they are in config.txt. The one entry
+// here is a program, and the config tool starts it (found on PATH) instead of
+// showing a dialog.
+FCITX_CONFIGURATION(FluentimConfig,
+                    fcitx::ExternalOption settings{this, "Settings", "設定アプリを開く", "fluentim-settings"};);
+
 class FluentimEngine : public fcitx::InputMethodEngineV2 {
 public:
     explicit FluentimEngine(fcitx::Instance *instance)
@@ -126,6 +134,8 @@ public:
     }
 
     ~FluentimEngine() override { dispatcher_.detach(); }
+
+    const fcitx::Configuration *getConfig() const override { return &config_; }
 
     void keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &event) override {
         if (event.isRelease()) {
@@ -238,6 +248,7 @@ private:
     void scheduleReanchor(fcitx::InputContext *ic);
     void reanchor(fcitx::InputContext *ic);
 
+    FluentimConfig config_;
     fcitx::Instance *instance_;
     fcitx::FactoryFor<FluentimState> factory_;
     fcitx::EventDispatcher dispatcher_;

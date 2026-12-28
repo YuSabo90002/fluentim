@@ -4,14 +4,49 @@
   pkgs,
   rustPlatform,
   windowsToolchain,
+  icon,
 }:
 
 let
   inherit (pkgs) lib;
+  inherit ((lib.importTOML ../Cargo.toml).workspace.package) version;
+  # The icon (GPUI takes the window's from resource 1) and the VERSIONINFO, with
+  # the values of crates/tsf/build.rs.
+  resources = pkgs.writeText "fluentim-settings.rc" ''
+    1 ICON "${icon}/fluentim.ico"
+    1 VERSIONINFO
+    FILEVERSION ${lib.replaceStrings [ "." ] [ "," ] version},0
+    PRODUCTVERSION ${lib.replaceStrings [ "." ] [ "," ] version},0
+    FILEFLAGSMASK 0x3F
+    FILEFLAGS 0x0
+    FILEOS 0x40004
+    FILETYPE 1
+    FILESUBTYPE 0x0
+    BEGIN
+      BLOCK "StringFileInfo"
+      BEGIN
+        BLOCK "040904B0"
+        BEGIN
+          VALUE "CompanyName", "fluentim\0"
+          VALUE "FileDescription", "fluentim の設定\0"
+          VALUE "FileVersion", "${version}\0"
+          VALUE "InternalName", "fluentim-settings.exe\0"
+          VALUE "LegalCopyright", "MIT License\0"
+          VALUE "OriginalFilename", "fluentim-settings.exe\0"
+          VALUE "ProductName", "fluentim\0"
+          VALUE "ProductVersion", "${version}\0"
+        END
+      END
+      BLOCK "VarFileInfo"
+      BEGIN
+        VALUE "Translation", 0x409, 1200
+      END
+    END
+  '';
 in
 pkgs.stdenv.mkDerivation {
   pname = "fluentim-settings-windows";
-  version = (lib.importTOML ../Cargo.toml).workspace.package.version;
+  inherit version;
 
   src = lib.fileset.toSource {
     root = ../.;
@@ -51,7 +86,9 @@ pkgs.stdenv.mkDerivation {
           -o "$GPUI_SHADERS_DIR/''${module}_''${stage#*:}.cso" "$hlsl"
       done
     done
-    (cd settings && cargo build --release --locked --offline)
+    res="$NIX_BUILD_TOP/fluentim-settings.res"
+    ${windowsToolchain.tools}/bin/llvm-rc /nologo /no-preprocess /c 65001 /fo "$res" ${resources}
+    (cd settings && cargo rustc --release --locked --offline -- -C link-arg="$res")
     runHook postBuild
   '';
 

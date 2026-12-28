@@ -2,7 +2,8 @@
 //! that Windows shows in the taskbar next to the language, "あ" while the
 //! keyboard is open and "A" while it is closed. A left click toggles the
 //! thread's open/close compartment, which the text service follows as it
-//! follows the toggle keys.
+//! follows the toggle keys. A right click shows a menu that opens the settings
+//! app.
 //!
 //! The text service adds one per thread at activation, tells it every change
 //! of the open state ([`Indicator::set_open`]) and removes it at deactivation.
@@ -19,7 +20,7 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegG
 use windows::Win32::System::Variant::VT_I4;
 use windows::Win32::UI::TextServices::{
     GUID_LBI_INPUTMODE, ITfCompartment, ITfLangBarItem_Impl, ITfLangBarItemButton, ITfLangBarItemButton_Impl,
-    ITfLangBarItemSink, ITfMenu, ITfSource, ITfSource_Impl, TF_LANGBARITEMINFO, TF_LBI_CLK_LEFT, TF_LBI_ICON,
+    ITfLangBarItemSink, ITfMenu, ITfSource, ITfSource_Impl, TF_LANGBARITEMINFO, TF_LBI_CLK_LEFT, TF_LBI_CLK_RIGHT, TF_LBI_ICON,
     TF_LBI_STYLE_BTN_BUTTON, TF_LBI_STYLE_SHOWNINTRAY, TF_LBI_TEXT, TF_LBI_TOOLTIP, TfLBIClick,
 };
 use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, GetSystemMetrics, HICON, ICONINFO, SM_CXSMICON};
@@ -171,7 +172,10 @@ impl ITfLangBarItem_Impl for Indicator_Impl {
 }
 
 impl ITfLangBarItemButton_Impl for Indicator_Impl {
-    fn OnClick(&self, click: TfLBIClick, _pt: &POINT, _prcarea: *const RECT) -> Result<()> {
+    fn OnClick(&self, click: TfLBIClick, pt: &POINT, _prcarea: *const RECT) -> Result<()> {
+        if click == TF_LBI_CLK_RIGHT {
+            return super::settings::menu(*pt);
+        }
         if click != TF_LBI_CLK_LEFT {
             return Ok(());
         }

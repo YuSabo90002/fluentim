@@ -41,7 +41,21 @@
       # The settings app (GPUI). It loads the system's graphics driver, so its
       # glibc must not be older than the system's: on NixOS take it from the
       # overlay (the system's nixpkgs). docs/settings-ui-plan.md.
-      settingsFor = pkgs: pkgs.callPackage ./nix/settings.nix { inherit (rustToolchainFor pkgs) rustPlatform; };
+      settingsFor =
+        pkgs:
+        pkgs.callPackage ./nix/settings.nix {
+          inherit (rustToolchainFor pkgs) rustPlatform;
+          licenses = settingsLicensesFor pkgs;
+        };
+      settingsLicensesFor =
+        pkgs:
+        let
+          rustToolchain = rustToolchainFor pkgs;
+        in
+        pkgs.callPackage ./nix/settings-licenses.nix {
+          inherit (rustToolchain) rustPlatform;
+          cargo = rustToolchain.build;
+        };
       # The pinned Mitsume engine (with its ggml) and mitsume-v1-nano bundle,
       # built into and installed with .#fluentim (charter correction
       # 2026-12-16) and used by .#eval.
@@ -82,11 +96,12 @@
           settings-windows = import ./nix/settings-windows.nix {
             inherit pkgs rustPlatform;
             windowsToolchain = windowsToolchainFor [ ];
+            icon = icon-windows;
           };
           # deb and rpm packages built inside the distribution's disk image
           # (docs/linux-packages-plan.md).
           # Run: nix build .#deb-ubuntu2404
-          inherit (import ./nix/linux-packages.nix { inherit pkgs rustToolchain fluentim mitsume; }) deb-ubuntu2404 deb-ubuntu2404-check rpm-fedora43 rpm-fedora43-check;
+          inherit (import ./nix/linux-packages.nix { inherit pkgs rustToolchain fluentim mitsume; settingsLicenses = settingsLicensesFor pkgs; }) deb-ubuntu2404 deb-ubuntu2404-check rpm-fedora43 rpm-fedora43-check;
           eval-data = pkgs.callPackage ./nix/eval-data.nix { };
           # The Mitsume bundle: config.json, vocab.json, lexicon.dict and
           # model.safetensors at the pinned revision (FLUENTIM_TEST_MITSUME;
@@ -132,6 +147,8 @@
           windows-payload = import ./nix/windows-payload.nix {
             inherit pkgs fluentim;
             tsf = tsf-windows;
+            settings = settings-windows;
+            settingsLicenses = settingsLicensesFor pkgs;
             icon = icon-windows;
           };
         }

@@ -28,6 +28,8 @@
 #                         \Z は半角/全角、\A は US キーボードの Alt+`（スキャンコードで送る）、
 #                         \Q は漢字、\M は無変換、\H は変換、\w は 2 秒待つ、
 #                         \C は候補の窓の最後の行をクリック、\S は画面を screen-N.png に保存。
+#                         \X はタスクバーの「あ/A」の右クリックのメニューから設定アプリを開いて閉じる
+#                         （最後に置く。settings-check.sh が使う）。
 #                         \J・\K・矢印・\E・\H・\C の後は候補の窓を cand_N に記録する）
 #   FLUENTIM_TSF_WAIT_MS  入力方式を切り替えてから打ち始めるまでの待ち（既定 8000）
 #   FLUENTIM_TSF_TARGETS  打つ先（既定 "notepad edge"。edge は新しいプロファイルの Edge で

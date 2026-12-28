@@ -11,6 +11,7 @@
   libxkbcommon,
   vulkan-loader,
   wayland,
+  licenses,
 }:
 
 let
@@ -51,6 +52,12 @@ rustPlatform.buildRustPackage {
   ++ loaded;
 
   stripAllList = [ "bin" ];
+
+  # Its icon, fluentim, is the addon's (crates/fcitx5/CMakeLists.txt).
+  postInstall = ''
+    install -Dm644 settings/data/fluentim-settings.desktop -t "$out/share/applications"
+    install -Dm644 ${licenses} "$out/share/licenses/fluentim-settings/crates.txt"
+  '';
 
   # After the fixup, which drops the paths of libraries that are not linked.
   postFixup = ''

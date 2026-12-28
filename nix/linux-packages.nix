@@ -9,6 +9,7 @@
   rustToolchain,
   fluentim,
   mitsume,
+  settingsLicenses,
 }:
 
 let
@@ -23,6 +24,7 @@ let
       ../Cargo.lock
       ../LICENSE
       ../crates
+      ../settings
       ../assets/licenses
       ../docs/logo
     ];
@@ -32,6 +34,27 @@ let
     lockFile = ../Cargo.lock;
     outputHashes = mitsume.cargoOutputHashes;
   };
+
+  # The settings app (settings/) is a Cargo workspace of its own.
+  settingsCargoDeps = rustPlatform.importCargoLock { lockFile = ../settings/Cargo.lock; };
+
+  # Builds the settings app into /tmp/root. It links the distribution's glibc,
+  # so the system's graphics driver loads into it (docs/settings-ui-plan.md).
+  buildSettings = ''
+    mkdir -p settings/.cargo
+    cat > settings/.cargo/config.toml <<EOF
+    [source.crates-io]
+    replace-with = "settings-vendor"
+    [source.settings-vendor]
+    directory = "${settingsCargoDeps}"
+    EOF
+    (cd settings && CARGO_TARGET_DIR=/tmp/settings-target cargo build --release --locked --offline)
+    install -Dm755 /tmp/settings-target/release/fluentim-settings /tmp/root/usr/bin/fluentim-settings
+    install -Dm644 settings/data/fluentim-settings.desktop -t /tmp/root/usr/share/applications
+    install -Dm644 ${settingsLicenses} /tmp/root/usr/share/fluentim/licenses/settings-crates.txt
+    echo "build: fluentim-settings needs:"
+    ldd /tmp/root/usr/bin/fluentim-settings
+  '';
 
   # Builds the addon with CMake into $DESTDIR (prefix /usr, the data in
   # /usr/share/fluentim, the addon where the distribution's fcitx5 loads
@@ -94,7 +117,7 @@ let
     } > /tmp/root/usr/share/doc/fluentim/copyright
     mkdir -p /tmp/shlib/debian
     printf 'Source: fluentim\n\nPackage: fluentim\nArchitecture: amd64\n' > /tmp/shlib/debian/control
-    deps=$(cd /tmp/shlib && dpkg-shlibdeps -O -e/tmp/root/usr/lib/x86_64-linux-gnu/fcitx5/fluentim.so | sed 's/^shlibs:Depends=//')
+    deps=$(cd /tmp/shlib && dpkg-shlibdeps -O -e/tmp/root/usr/lib/x86_64-linux-gnu/fcitx5/fluentim.so -e/tmp/root/usr/bin/fluentim-settings | sed 's/^shlibs:Depends=//')
     mkdir -p /tmp/root/DEBIAN
     {
       echo 'Package: fluentim'
@@ -103,6 +126,8 @@ let
       echo 'Maintainer: fluentim <https://github.com/YuSabo90002/fluentim>'
       echo "Installed-Size: $(du -sk --exclude=DEBIAN /tmp/root | cut -f1)"
       echo "Depends: fcitx5, $deps"
+      # Opened by the settings app at run time.
+      echo 'Recommends: libvulkan1, mesa-vulkan-drivers, libegl1, libwayland-client0, libwayland-cursor0, libwayland-egl1'
       echo 'Section: utils'
       echo 'Priority: optional'
       echo 'Homepage: https://github.com/YuSabo90002/fluentim'
@@ -161,9 +186,15 @@ let
             "libfcitx5utils-dev"
             "fcitx5-modules-dev"
             "dpkg-dev"
+            # The settings app.
+            "libfontconfig-dev"
+            "libfreetype-dev"
+            "libxcb1-dev"
+            "libxkbcommon-dev"
+            "libxkbcommon-x11-dev"
           ];
         };
-        buildPhase = buildAddon "lib/x86_64-linux-gnu" + debPackage;
+        buildPhase = buildAddon "lib/x86_64-linux-gnu" + buildSettings + debPackage;
         installPhase = ''
           mkdir -p $out
           cp /tmp/fluentim_${version}_amd64.deb $out/
@@ -189,6 +220,13 @@ let
     License: MIT
     URL: https://github.com/YuSabo90002/fluentim
     Requires: fcitx5
+    # Opened by the settings app at run time.
+    Recommends: vulkan-loader
+    Recommends: mesa-vulkan-drivers
+    Recommends: libglvnd-egl
+    Recommends: libwayland-client
+    Recommends: libwayland-cursor
+    Recommends: libwayland-egl
     %description
     fluentim converts romaji to Japanese with a small local language model
     (Mitsume) and commits the stable part of the text while you keep typing.
@@ -198,6 +236,8 @@ let
     cp %{_sourcedir}/LICENSE %{buildroot}%{_datadir}/licenses/fluentim/LICENSE
     %files
     %license %{_datadir}/licenses/fluentim/LICENSE
+    %{_bindir}/fluentim-settings
+    %{_datadir}/applications/fluentim-settings.desktop
     %{_libdir}/fcitx5/fluentim.so
     %{_datadir}/fcitx5/addon/fluentim.conf
     %{_datadir}/fcitx5/inputmethod/fluentim.conf
@@ -223,9 +263,15 @@ let
             "fcitx5-devel"
             "cmake-rpm-macros"
             "binutils"
+            # The settings app.
+            "fontconfig-devel"
+            "freetype-devel"
+            "libxcb-devel"
+            "libxkbcommon-devel"
+            "libxkbcommon-x11-devel"
           ];
         };
-        buildPhase = buildAddon "lib64" + rpmPackage;
+        buildPhase = buildAddon "lib64" + buildSettings + rpmPackage;
         installPhase = ''
           mkdir -p $out
           cp /tmp/rpm/RPMS/x86_64/fluentim-${version}-1.fc43.x86_64.rpm $out/

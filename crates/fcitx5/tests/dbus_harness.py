@@ -467,6 +467,13 @@ for sentence in PENDING_SENTENCES:
         break
     key("Return", wait=False)
     pump(0.3)
+# The config tool opens the settings app: the addon's description has one entry,
+# an external program.
+_values, description = controller.GetConfig("fcitx://config/addon/fluentim")
+options = [option for _type, entries in description for option in entries]
+check("settings: the addon offers the settings app and nothing else",
+      [(str(o[1]), str(o[4].get("External"))) for o in options], [("External", "fluentim-settings")])
+
 check("pending display: a held segment shown as its judged surface inside 〔 〕", pending_scene is not None, True)
 if pending_scene is not None:
     sentence, shown, formats = pending_scene
