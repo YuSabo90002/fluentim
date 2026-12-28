@@ -42,6 +42,7 @@ const K: usize = 3;
 pub struct KeysFinder {
     rt: Mutex<GgmlRuntime>,
     cache: Mutex<VecDeque<(String, Option<Vec<EnglishSpan>>)>>,
+    starts: Mutex<VecDeque<(String, Option<Vec<usize>>)>>,
 }
 
 impl KeysFinder {
@@ -55,7 +56,7 @@ impl KeysFinder {
         if rt.engine.english().is_none() {
             bail!("the Mitsume bundle {} has no english.dat", dir.display());
         }
-        Ok(KeysFinder { rt: Mutex::new(rt), cache: Mutex::new(VecDeque::new()) })
+        Ok(KeysFinder { rt: Mutex::new(rt), cache: Mutex::new(VecDeque::new()), starts: Mutex::new(VecDeque::new()) })
     }
 
     fn lookup(&self, run: &str) -> Option<Vec<EnglishSpan>> {
@@ -112,7 +113,33 @@ pub fn spans(lower: &str, text: &str) -> Option<Vec<EnglishSpan>> {
     Some(out)
 }
 
+impl KeysFinder {
+    /// Where the words of the best `open` conversion of `reading` start (character
+    /// positions of the reading).
+    fn starts_of(&self, reading: &str) -> Option<Vec<usize>> {
+        let mut rt = self.rt.lock().unwrap_or_else(|e| e.into_inner());
+        let conv = rt.engine.open("", reading, K).ok()?;
+        let path = &conv.candidates().first()?.path;
+        Some(path.iter().map(|&e| conv.edge_info(e).0).collect())
+    }
+}
+
 impl EnglishFinder for KeysFinder {
+    fn word_starts(&self, reading: &str) -> Option<Vec<usize>> {
+        let cache = self.starts.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, hit)) = cache.iter().find(|(r, _)| r == reading) {
+            return hit.clone();
+        }
+        drop(cache);
+        let found = self.starts_of(reading);
+        let mut cache = self.starts.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.len() >= CACHE {
+            cache.pop_front();
+        }
+        cache.push_back((reading.to_string(), found.clone()));
+        found
+    }
+
     fn find(&self, run: &str) -> Option<Vec<EnglishSpan>> {
         let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, hit)) = cache.iter().find(|(r, _)| r == run) {

@@ -131,17 +131,18 @@ fn held_segments_left_of_the_word_flush_first() {
     assert!(!m.is_active());
 }
 
-/// The word flushes as typed; a capital does not make
-/// romaji English.
+/// The word flushes as typed. A capital marks English (owner ruling 2026-12-28 「2」,
+/// docs/capital-english-plan.md): romaji typed with a capital flushes as typed too;
+/// in lowercase it stays Japanese.
 #[test]
-fn case_is_restored_and_not_used() {
-    for word in ["Test", "KeyBoard", "TEST", "keyBOARD"] {
+fn case_is_restored_and_capitals_mark_english() {
+    for word in ["Test", "KeyBoard", "TEST", "keyBOARD", "Kyou", "KYOU", "Made"] {
         let mut m = machine();
         type_keys(&mut m, word);
         assert!(m.handle(Key::Space));
         assert_eq!(m.take_commit(), format!("{word} "), "{word}");
     }
-    for word in ["Kyou", "KYOU", "Made"] {
+    for word in ["kyou", "made"] {
         let mut m = machine();
         type_keys(&mut m, word);
         assert!(m.handle(Key::Space));

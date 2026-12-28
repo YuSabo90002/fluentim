@@ -3,9 +3,10 @@
 //! ([`is_known_word`], [`split_words`]): no typo correction and no learning, and no
 //! other word table (`english.tsv`, `tech_terms.tsv`, `vrchat.tsv` are not read).
 //! The class depends on the lowercase spelling of the
-//! keystrokes only, never on their case or on a modifier.
+//! keystrokes only, never on their case or on a modifier; capitals mark English on
+//! their own ([`capital_spans`]).
 
-use crate::kana::to_hiragana;
+use crate::kana::{Composer, to_hiragana};
 use crate::words::{is_known_word, split_words};
 
 /// The class of one word of keystrokes.
@@ -84,6 +85,129 @@ pub fn english_word(run: &str) -> Option<(usize, WordClass)> {
     Some((at, WordClass::English))
 }
 
+/// Readings a Japanese part after a capitalized word starts with (particles, and
+/// `です` `する` after a noun).
+const PARTICLES: [&str; 15] = ["は", "が", "を", "に", "で", "の", "へ", "と", "も", "や", "から", "まで", "より", "です", "する"];
+
+/// Without word starts from the conversion, fewest kana of a Japanese part after a
+/// capitalized word that is not a particle alone (`Tokyo|nisumu`; not `Taka|hashi`).
+const PARTICLE_REST: usize = 3;
+
+/// The kana of `keys` (lowercase), with unfinished romaji at the end resolved unless
+/// `open`.
+fn kana_of(keys: &str, open: bool) -> String {
+    let mut c = Composer::new();
+    c.push_str(keys);
+    if !open {
+        c.flush();
+    }
+    c.kana().to_string()
+}
+
+/// The English words that capitals mark in one letter run (owner ruling 2026-12-28
+/// 「2」, docs/capital-english-plan.md): byte ranges of `run`, ascending, apart.
+///
+/// A word starts at a capital at the head of the run or right after a lowercase letter,
+/// a digit or `-` (`Kyouha`, `kyouhaA`), and runs up to the next such capital. It ends
+/// earlier where Japanese starts again:
+///
+/// - right after two or more capitals (`AI|nituite`, `OK|desu`);
+/// - unless the whole word is a listed English word (`Plan`, `Snake`): right after a
+///   single capital that does not compose with the next key (`M|saizu`, `T|shatsu`);
+///   right after a single capital that follows an English word, before a particle
+///   (`TypeA|nohou`); at the end of a lowercase English word of `english` that starts
+///   with the capital, before a particle (`Github|nipushsuru`); or before a particle where the best conversion of the word's
+///   reading (`word_starts`) starts a word (`Takahashi|ha`, `Tanaka|gahashitta`; not
+///   `Ki|noshita`, 木下). Without word starts: the first place where only a particle
+///   is left, else the first particle followed by at least [`PARTICLE_REST`] kana.
+///
+/// `english` are the run's English words found from its lowercase spelling, as byte
+/// ranges. The Japanese part must have no capital and, apart from those words, read
+/// without leftover letters. Words that meet are one word (`Key` + `Board`). With `open`, the run's end may be
+/// unfinished romaji.
+pub fn capital_spans(
+    run: &str,
+    open: bool,
+    english: &[(usize, usize)],
+    word_starts: &dyn Fn(&str) -> Option<Vec<usize>>,
+) -> Vec<(usize, usize)> {
+    let b = run.as_bytes();
+    let starts: Vec<usize> = (0..b.len())
+        .filter(|&i| {
+            b[i].is_ascii_uppercase()
+                && (i == 0 || b[i - 1].is_ascii_lowercase() || b[i - 1].is_ascii_digit() || b[i - 1] == b'-')
+        })
+        .collect();
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for (k, &s) in starts.iter().enumerate() {
+        let t = starts.get(k + 1).copied().unwrap_or(b.len());
+        let open = open && t == b.len();
+        let lc = run[s..t].to_ascii_lowercase();
+        // The kana of the Japanese part from `p` up to the next lowercase English word
+        // (`english`), when it is not empty, has no capital, and it and the Japanese
+        // between the later English words read without leftover letters.
+        let rest = |p: usize| -> Option<String> {
+            if run[s + p..t].bytes().any(|c| c.is_ascii_uppercase()) {
+                return None;
+            }
+            let mut gaps = Vec::new();
+            let mut at = s + p;
+            for &(a, z) in english.iter().filter(|&&(a, _)| a >= s + p && a < t) {
+                gaps.push((at, a));
+                at = z.min(t);
+            }
+            gaps.push((at, t));
+            let mut first = None;
+            for (a, z) in gaps.iter().copied().filter(|(a, z)| a < z || *a == s + p) {
+                let kana = kana_of(&run[a..z].to_ascii_lowercase(), open && z == t);
+                if (a == s + p && kana.is_empty()) || has_letters(&kana) {
+                    return None;
+                }
+                first.get_or_insert(kana);
+            }
+            first
+        };
+        let caps = b[s..t].iter().take_while(|c| c.is_ascii_uppercase()).count();
+        let end = if caps == lc.len() {
+            t
+        } else if caps >= 2 && rest(caps).is_some() {
+            s + caps
+        } else if is_known_word(&lc) {
+            t
+        } else if caps == 1 && to_hiragana(&lc).starts_with(|c: char| c.is_ascii_alphabetic()) && rest(1).is_some() {
+            s + 1
+        } else {
+            // Cuts before a particle: (cut, the particle alone is left, kana left with
+            // unfinished romaji resolved).
+            let cuts: Vec<(usize, bool, usize)> = (caps.max(1)..lc.len())
+                .filter(|&p| lc.is_char_boundary(p))
+                .filter_map(|p| {
+                    let kana = rest(p)?;
+                    let q = PARTICLES.iter().find(|q| kana.starts_with(**q))?;
+                    Some((p, kana == *q, to_hiragana(&lc[p..]).chars().count()))
+                })
+                .collect();
+            let after_word = out.last().is_some_and(|l| l.1 == s);
+            let listed = english.iter().find(|&&(a, z)| a == s && z < t).map(|&(_, z)| z - s);
+            let cut = if after_word && caps == 1 && cuts.iter().any(|c| c.0 == 1) {
+                Some(1)
+            } else if let Some(z) = listed.filter(|&z| cuts.iter().any(|c| c.0 == z)) {
+                Some(z)
+            } else if let Some(words) = word_starts(&kana_of(&lc, open)) {
+                cuts.iter().find(|c| words.contains(&kana_of(&lc[..c.0], false).chars().count())).map(|c| c.0)
+            } else {
+                cuts.iter().find(|c| c.1).or_else(|| cuts.iter().find(|c| c.2 >= PARTICLE_REST)).map(|c| c.0)
+            };
+            cut.map_or(t, |p| s + p)
+        };
+        match out.last_mut() {
+            Some(last) if last.1 == s => last.1 = end,
+            _ => out.push((s, end)),
+        }
+    }
+    out
+}
+
 /// One English segment of a letter run that an [`EnglishFinder`] found: the byte range
 /// `[start, end)` of its keystrokes in the run, and how the word is written
 /// (`Google` for `google`) when the finder knows it.
@@ -104,4 +228,12 @@ pub struct EnglishSpan {
 /// keystroke with the same run, so an implementation should keep its recent answers.
 pub trait EnglishFinder: Send + Sync {
     fn find(&self, run: &str) -> Option<Vec<EnglishSpan>>;
+
+    /// Where the words of the best conversion of `reading` (hiragana, maybe with
+    /// letters left as typed) start, as character positions; `None` when it cannot
+    /// tell. [`capital_spans`] cuts a capitalized word at a particle only where a word
+    /// starts (`Takahashi|ha`, not `Taka|hashiha`).
+    fn word_starts(&self, _reading: &str) -> Option<Vec<usize>> {
+        None
+    }
 }

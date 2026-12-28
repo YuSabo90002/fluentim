@@ -215,7 +215,7 @@ pub mod kana;
 mod log;
 pub mod words;
 
-pub use english::{EnglishFinder, EnglishSpan, WordClass, classify, english_word};
+pub use english::{EnglishFinder, EnglishSpan, WordClass, capital_spans, classify, english_word};
 pub use log::{BoundaryCause, FlushPiece, FlushTrigger, LogEvent};
 
 use std::collections::BTreeSet;
@@ -2305,7 +2305,44 @@ impl InputMachine {
     }
 
     /// The English segments of the letter run that ends at the keystroke position `ke`,
-    /// left to right. The run starts at the start of the keystrokes, after a Space or a
+    /// left to right: the words its capitals mark ([`capital_spans`], owner ruling
+    /// 2026-12-28 「2」), and the segments of [`InputMachine::lower_spans`] apart from them.
+    fn english_spans(&self, ke: usize) -> Vec<Eng> {
+        let lower = self.lower_spans(ke);
+        let Some(keys) = self.keys.get(..ke) else { return lower };
+        let start = keys.len() - keys.chars().rev().take_while(|&c| c.is_ascii_alphanumeric() || c == '-').map(char::len_utf8).sum::<usize>();
+        let Some(w) = keys[start..].find(|c: char| c.is_ascii_alphabetic()).map(|f| start + f) else { return lower };
+        let mut caps: Vec<Eng> = Vec::new();
+        let starts = |reading: &str| self.finder.as_ref()?.word_starts(reading);
+        let english: Vec<(usize, usize)> = lower.iter().filter(|l| l.ks >= w).map(|l| (l.ks - w, l.ke - w)).collect();
+        for (a, b) in capital_spans(&keys[w..], ke == self.keys.len(), &english, &starts) {
+            let (mut ks, e) = (w + a, w + b);
+            // Lowercase letters right before the capital that do not read as kana
+            // belong to the word (`keyBOARD`, not けyBOARD).
+            if let Some(l) = lower.iter().find(|l| l.ks < ks && ks < l.ke)
+                && {
+                    let mut c = compose(&self.keys[l.ks..ks]);
+                    c.flush();
+                    c.kana().bytes().any(|b| b.is_ascii_alphabetic())
+                }
+            {
+                ks = l.ks;
+            }
+            if let (Some(rs), Some(_)) = (self.clean_cut(ks), self.clean_cut(e)) {
+                caps.push(Eng { ks, ke: e, rs, class: WordClass::English, surface: self.keys[ks..e].to_string() });
+            }
+        }
+        if caps.is_empty() {
+            return lower;
+        }
+        let mut out: Vec<Eng> = lower.into_iter().filter(|l| !caps.iter().any(|c| l.ks < c.ke && c.ks < l.ke)).collect();
+        out.extend(caps);
+        out.sort_by_key(|e| e.ks);
+        out
+    }
+
+    /// [`InputMachine::english_spans`] from the lowercase spelling only.
+    /// The run starts at the start of the keystrokes, after a Space or a
     /// punctuation key (any key that is not a letter, a digit or `-`) or at the end of a
     /// segment decided by a judgment (not one decided for the English spelling after it,
     /// `Seg::spelled_cut`), and begins with a letter. Classes come from the lowercase
@@ -2315,7 +2352,7 @@ impl InputMachine {
     /// clean cuts, then the run's last word by the built-in rule when that is a word
     /// readable both ways ([`WordClass::Both`]) after them. Otherwise the built-in rule:
     /// the run's last English word ([`english_word`]).
-    fn english_spans(&self, ke: usize) -> Vec<Eng> {
+    fn lower_spans(&self, ke: usize) -> Vec<Eng> {
         let Some(keys) = self.keys.get(..ke) else { return Vec::new() };
         let Some(mut start) = keys
             .char_indices()
