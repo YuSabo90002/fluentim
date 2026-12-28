@@ -21,7 +21,7 @@ fluentim は以前 sekkai という名前でした。
 - Windows 11・10 の x86_64（TSF。[Windows 版の導入](docs/windows-install.md)）。
 - IBus・macOS・Android と、ARM64 の Windows には対応しません。
 - AVX2・FMA・F16C のある x86_64 の CPU。
-- Nix（flake）でビルドします。
+- Nix（flake）でビルドします。Ubuntu 24.04 と Fedora 43 には、Nix なしで入れられるパッケージもあります。
 
 ## 入れ方
 
@@ -37,6 +37,8 @@ i18n.inputMethod = {
 
 その後、fcitx5 の入力メソッドの一覧に `fluentim` を足します。`nix profile` で入れる方法を含め、詳しくは[導入](docs/install.md)を見てください。
 
+Nix を使わない Ubuntu 24.04 と Fedora 43 では、[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) の deb・rpm のパッケージ（`fluentim_<版>_amd64.deb`・`fluentim-<版>-1.fc43.x86_64.rpm`）を入れます。詳しくは [Linux のパッケージでの導入](docs/linux-packages.md) を見てください。
+
 Windows では、[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) からインストーラー（`fluentim-<版>-x64.msi`）をダウンロードして入れます。署名がないので SmartScreen の警告が出ます。詳しくは [Windows 版の導入](docs/windows-install.md) を見てください。
 
 ## ドキュメント
@@ -44,6 +46,7 @@ Windows では、[GitHub の Releases](https://github.com/YuSabo90002/fluentim/r
 | 文書 | 内容 |
 |------|------|
 | [導入](docs/install.md) | 動作環境・ビルド・NixOS と `nix profile` での入れ方・有効にする手順 |
+| [Linux のパッケージでの導入](docs/linux-packages.md) | Ubuntu 24.04 の deb・Fedora 43 の rpm の入手と入れ方・外し方・自分で作る方法 |
 | [Windows 版の導入](docs/windows-install.md)・[使い方と設定](docs/windows-usage.md) | インストーラーの入手と入れ方・外し方・学習・知られている制限 |
 | [操作マニュアル](docs/manual.md) | 打ち方・preedit の見方・確定・候補の選び直し・直し方・英単語・キーの一覧・困ったとき |
 | [設定（config.txt）](docs/configuration.md) | key と値・既定値・読み直しの時機・書き間違えたとき |
