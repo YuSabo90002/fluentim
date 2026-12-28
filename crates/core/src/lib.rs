@@ -16,13 +16,13 @@
 //! when a judgment is ready. Nothing here depends on an operating system or
 //! an input framework.
 
-pub mod config;
 pub mod learning;
 pub mod logging;
 pub mod session;
 pub mod worker;
 
-pub use config::{
+pub use fluentim_config as config;
+pub use fluentim_config::{
     Converter, DEFAULT_JUDGMENT, LogSettings, MARGINAL_RHO, MITSUME_STRONG_NATS, MITSUME_THRESHOLD_NATS, PREVIOUS_STRONG_NATS, PREVIOUS_THRESHOLD_NATS, Pending, Settings,
     converter_thresholds, parse_config,
 };

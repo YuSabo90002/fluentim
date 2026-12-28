@@ -10,6 +10,8 @@ name = "fluentim_core"
 path = "src/lib.rs"
 
 [dependencies]
+# config.txt; a crate of its own so that the settings app can use it without the engine.
+fluentim-config = { path = "../config" }
 # Read-only per-user paths (config.txt, the data directory).
 fluentim-paths = { path = "../paths" }
 fluentim-rule = { path = "../rule" }

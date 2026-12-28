@@ -5,7 +5,8 @@
 //! value and both are trimmed. When a key appears twice, the later line wins.
 //!
 //! [`parse_config`] is a pure function from the file's text to the settings
-//! and the warnings; it reads no file (the addon reads the file).
+//! and the warnings; it reads no file (the addon reads the file). [`edit`]
+//! changes one key of the text for the settings app; it writes no file either.
 //! An unknown key is ignored with one warning, and a key whose value is
 //! invalid falls back to its default with one warning while the other keys
 //! keep their values. An empty text gives
@@ -48,6 +49,8 @@
 //! (application names added to [`DEFAULT_LOG_EXCLUDE`]; the defaults cannot be
 //! removed). The four flags accept `on`/`off` and `true`/`false` and are shown as
 //! `on`/`off`; the summary shows the whole exclusion list.
+
+pub mod edit;
 
 use std::num::NonZeroU32;
 

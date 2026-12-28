@@ -1,0 +1,103 @@
+# 設定アプリの設計（開発者向け、案）
+
+`config.txt` を手で書かずに fluentim の設定を変えるための、設定アプリの設計の案です。利用者向けの案内ではありません。
+
+## 決めたこと
+
+- **所有者、2026-12-28、原文「1a,2a」**
+  - 1a：Linux と Windows で共通の、小さな設定アプリを egui で作る（fcitx5 標準の設定画面と Windows 専用の画面を別々には作らない）。
+    - **同日に変更**：原文「そしたらGPUIにすべきだな」。egui をやめて GPUI で作る。Linux と Windows で共通の 1 つのアプリにすることは変えない。
+  - 2a：最初の範囲は下の「画面」の項目だけ。学習データの一覧と削除は入れない。
+
+## 他の IME の作り（調べたこと、2026-12-28）
+
+ソースを読んだだけで、動かしてはいません。Meltype は GPL-3.0 なので、コードは持ち込みません。
+
+| | Meltype v1.9.0 | 上流（README の「出典とライセンス」）の v2.4.0 |
+|---|---|---|
+| 技術 | C#・Avalonia | Rust・egui（OpenGL で描画） |
+| 設定アプリの大きさ（Linux） | 約 56 MB と描画ライブラリ約 14 MB | 約 24 MB |
+| 保存 | 変えるたびに、読み直した設定へ変えた項目だけを重ねる | 変えるたびに、設定の節を丸ごと書く |
+| fcitx5 からの入口 | `ExternalOption` でアプリを起動 | 同じ |
+
+どちらも IME とは別のプロセスで、ファイルを通して設定を渡します。fluentim もこの形にします。IME は今も `config.txt` の更新時刻を見て次の打鍵で読み直すので、IME との通信は作りません。
+
+## 設計
+
+### config.txt の書き方
+
+- IME は今までどおり読むだけです。書くのは設定アプリだけです。
+- 変えるたびに、そのときのファイルを読み直し、**変えた key の行の値だけ**を書き換えます。注釈・空行・知らない key・並びは残します。
+- 同じ key が 2 回あれば、効いている後の行を書き換えます。key がなければ末尾に足します。「既定に戻す」は、その key の行を消します。
+- 同じフォルダーの一時ファイルに書いてから置き換えます。IME が書きかけを読むことはありません。
+- ファイルが symlink（Home Manager など）か、書けないときは、置き換えずに表示だけにし、理由を出します。
+- 窓に焦点が戻ったときに読み直し、エディタで変えた値を画面に出します。
+
+### 画面
+
+| ページ | 項目 |
+|---|---|
+| 入力 | `hold`（確定の早さ）・`comma`・`edit` |
+| 表示（Windows だけ） | `pending` |
+| 学習とプライバシー | `learn`・`log_exclude`・`log_unknown_apps`。Linux ではほかに `log_xim`・`log`・`log_english` |
+| 情報 | 版・ライセンス・設定ファイルを開く・既定に戻す |
+
+`judgment`・`threshold_nats`・`strong_nats`・`homophones`・`reselected`・`disagreement`・`unknown_word`・`punct`・`stable_k` は、測って決めた値と実験用の key なので画面に出しません。`judgment = marginal` のときは `hold` が効かないので、そのことを画面に出します。
+
+`log_unknown_apps` は学習と入力ログの両方に効きます。画面の説明にもそう書きます。
+
+### 開き方
+
+- Linux：fcitx5 の設定ツール（`ExternalOption`）と、アプリの一覧（`.desktop`）。
+- Windows：スタートメニューと、タスクバーの「あ/A」の右クリック。左クリックは今までどおりオンとオフの切り替え。
+
+### 描画と部品
+
+`gpui` 0.3.0 と、部品集の `gpui-kit` 1.2.0（どちらも Apache-2.0）を使います。GPU のドライバーで描き、Linux は Vulkan か OpenGL、Windows は Direct3D 11 です。窓を開けなかったときは GPUI が返すエラーを受け取り、理由を出して終わります。
+
+### 作り方と配布
+
+- **Rust**：1.100 以上が要ります（`drop_guard` と `trim_prefix_suffix`）。IME と同じ `nix/rust-toolchain.nix` の 1.101.0 で作ります。利用者の nixpkgs の Rust には頼りません（NixOS 26.11 は 1.99.1 で足りません）。
+- **ワークスペース**：設定アプリは IME と別の Cargo ワークスペースにし、`Cargo.lock` も分けます。GPUI の crate（約 800 個）を IME の `Cargo.lock` に入れると、IME だけを作るときも全部の取得が要るためです。`crates/config` と `crates/paths` はパスで参照します。
+- **Linux の glibc**：GPU のドライバーは OS のものを読み込むので、アプリの glibc が OS より古いと開きません。
+  - NixOS：`overlays.default` から入れ、利用者の nixpkgs の stdenv とライブラリで作る形を標準にします。`packages` から直接入れると、flake の nixpkgs が OS より古いときに開きません。
+  - deb・rpm：今のパッケージと同じく、配布先の glibc で作ります。
+- **Windows のシェーダー**：release ビルドは `fxc.exe`（Windows 専用）を求めますが、`GPUI_SHADERS_DIR` に作成済みの `.cso` を渡せます。`vkd3d-compiler` で Linux の上で作ります。
+
+## 段階
+
+0. **空の窓**：Linux・Windows とも済み。GPUI で進める。
+1. **Rust と Nix**：overlay・Windows のクロスビルド・シェーダーを flake に入れる。
+2. **設定の読み書きと秘匿検査**
+   - 済み：`config.txt` の読み取りを `crates/config`（変換エンジンに依存しない）に分け、行を残して 1 つの key だけを書き換える関数（`edit`）とテストを足した。この crate もファイルに書かないことを秘匿検査で見る。
+   - 残り：ファイルへの書き込み（設定アプリの側に置く）と、下の節の秘匿検査。
+3. **画面**：上の表の項目。明るい・暗いテーマ、キーボードだけでの操作。
+4. **Linux の入口と配布**：`ExternalOption`・`.desktop`・Nix・deb・rpm。
+5. **Windows の入口と配布**：右クリック・スタートメニュー・インストーラー・アイコンと版の情報。
+6. **文書**：README の「設定画面はありません」、configuration.md、install.md（overlay を標準にする）、windows-usage.md、ライセンスの文書。
+
+PR は全部まとめて 1 つにします。
+
+## 段階 0 の結果（2026-12-28）
+
+使い捨ての試作（スイッチ・チェックボックス・入力欄）を Rust 1.101 で作って調べました。試作はリポジトリに入れていません。
+
+- **Linux**：Hyprland で、ドライバーと glibc の版が合っていれば Wayland と X11（XWayland）の両方で開き、日本語が出ました。CPU で描く Mesa（lavapipe）でも開きました。5 秒の待機で CPU 時間は増えず、メモリは約 104 MB でした。
+- **版が合わないとき**：flake の glibc 2.42 に対して、システムのドライバーが 2.44 を求め、`No GPU adapters found` になりました。glibc だけを 2.44 に替えると開きました。egui の OpenGL・wgpu が開かなかったのも同じずれです。
+- **Windows**：exe は Linux で作れました（約 24 MB、リポジトリの Rust 1.101.0）。Windows 11 の VM（RDP の画面）で、起動から約 0.4 秒で窓が開き、`vkd3d-compiler` のシェーダーで文字と部品が正しく出ました。使用メモリは fluentim のエンジンを読み込んだ状態で約 214 MB でした。UI Automation から、スイッチ・チェックボックス・入力欄の名前と、入力欄の値が読めました。
+- **Windows の日本語入力**：fluentim で「今日はいい天気です」と打て、変換中の下線も出ました。
+- **変換中に別の欄へ移ると、前の変換が続く**：`asita` の途中で次の欄をクリックして `ame` と打つと、「雨」でなく「朝雨」になりました（longbridge/gpui-kit の 4181 番）。入力欄の `Blur` で `ImmNotifyIME(…, CPS_CANCEL, …)` を呼ぶと、前の欄に「明日」が残り、次の欄は「雨」になりました。GPUI は変えずに済みます。この呼び出しは App を借りている間を避け、`cx.spawn` の中で行います。
+- **依存**：Linux 500、Windows 366 の crate（egui の案は 219 と 110）。
+
+まだ確かめていないこと：Linux の入力欄での日本語入力、キーボードだけの操作、GNOME・KDE、画面の読み上げソフト、Ubuntu 24.04 と Fedora 43 での起動、実機の Windows（GPU あり）。
+
+## 秘匿検査（scripts/check-privacy.sh）との関係
+
+- **`crates/settings/` のパス**：上流の設定アプリを外したときの禁止が残っています。中身は別物なので、このパスの禁止を外し、代わりに「設定アプリが書くのは `config.txt` だけ」を検査に足す案です。
+- **HTTP クライアント**：検査が禁じる `reqwest`・`hyper` などは、対象の OS の依存には入っていません（`Cargo.lock` には載ります）。設定アプリはワークスペースが別なので、今の検査は見に行きません。設定アプリのワークスペースにも同じ検査をかけます。`gpui_http_client` は入りますが、通信の実装は渡しません。
+- **依存の中の箇所**：画面・D-Bus・クリップボード・動的ロードなどを 1 件ずつ読み、理由を付けて許可リストに足します。件数はまだ数えていません。egui の案（57 件）より増える見込みです。
+
+## 残る点
+
+- `gpui` は 0.x で、版を上げると作り直しが要ることがあります。`gpui-kit` は `gpui` の版を固定しているので、2 つを一緒に上げます。
+- `fluentim.so` と TSF の DLL は、これらに依存させません。

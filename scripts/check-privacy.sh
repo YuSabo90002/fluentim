@@ -32,7 +32,7 @@
 #        URLDownloadTo*・WSAStartup・WSASocket*・getaddrinfo・GetAddrInfo*・Win32_Networking_*・
 #        Win32_NetworkManagement_*）もない。
 #      - Command::new は下の CODE_COMMAND_ALLOW（ファイル・箇所数・理由）の外にない。
-#      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）、共通の core（crates/core/src）、
+#      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）、共通の core（crates/core/src）、設定（crates/config/src）、
 #        Windows の文字入力サービス（crates/tsf/src）、状態機械（crates/input/src）、
 #        規則の共有クレート（crates/rule/src）に ZenzReranker・with_reranker・with_history・
 #        with_user_dict・correct_with_gain・note_typed_word・UndoCommit の参照がない（ZenzReranker を持っていた
@@ -60,7 +60,7 @@
 #            crates/log/src/paths.rs だけで、`env::var("XDG_STATE_HOME")`・`env::var_os("HOME")` の
 #            ように名前を文字列で書いた XDG_STATE_HOME と HOME だけ。
 #        (c) fcitx5 クレート・共通の core・状態機械・規則のクレート（crates/fcitx5/src・crates/fcitx5/cpp・
-#            crates/core/src・crates/input/src・crates/rule/src）に、ログの読み戻しの口（parse_line）、書き先を
+#            crates/core/src・crates/config/src・crates/input/src・crates/rule/src）に、ログの読み戻しの口（parse_line）、書き先を
 #            選べる口（Writer::at(）、JSON を読む関数（serde_json::from_str・from_slice・
 #            from_reader・from_value と、それを `use serde_json::{…}` で取り込む行）の参照がない（N2。
 #            製品のコードが使うのは Writer::at_default だけ）。
@@ -401,7 +401,7 @@ if want code; then
   # 英日の判別の経路に打ち間違いの補正（correct_with_gain）と、
   # 打った語を入力をまたいで覚える口（note_typed_word。判別の直し方の学習）がない。
   ref_re='\b(ZenzReranker|with_reranker|with_history|with_user_dict|correct_with_gain|note_typed_word|UndoCommit|File::create|OpenOptions|fopen|ofstream)\b|\bfs::(write|create_dir|create_dir_all|rename|remove_file|copy|hard_link|set_permissions)\b|\b(CreateFile[AW2]?|WriteFile(Ex|Gather)?|CopyFile[A-Za-z]*|MoveFile[A-Za-z]*|DeleteFile[AW]?|CreateDirectory[A-Za-z]*|SetFileInformationByHandle)\b'
-  ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/tsf/src/ crates/input/src/ crates/rule/src/ || true)"
+  ref_hits="$(grep_sources "$ref_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/config/src/ crates/tsf/src/ crates/input/src/ crates/rule/src/ || true)"
   if [ -n "$ref_hits" ]; then
     bad "code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートに禁止の部分（再順位付け・学習・補正・取り消し・ファイルへの書き込み）の参照があります:"
     printf '%s\n' "$ref_hits" >&2
@@ -473,7 +473,7 @@ if want code; then
 
   # N2: fluentim の製品のコードはログを読み戻さず、書き先も選ばない。
   log_read_re='\bparse_line\b|\bWriter::at\(|\bserde_json::(from_str|from_slice|from_reader|from_value)\b|\buse[[:space:]]+serde_json::\{[^}]*\b(from_str|from_slice|from_reader|from_value)\b'
-  log_read_hits="$(grep_sources "$log_read_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/tsf/src/ crates/input/src/ crates/rule/src/ || true)"
+  log_read_hits="$(grep_sources "$log_read_re" crates/fcitx5/src/ crates/fcitx5/cpp/ crates/core/src/ crates/config/src/ crates/tsf/src/ crates/input/src/ crates/rule/src/ || true)"
   if [ -n "$log_read_hits" ]; then
     bad "code: fcitx5 クレート・共通の core・文字入力サービス・状態機械・規則のクレートにログの読み戻し・書き先の選択・JSON を読む関数の参照があります:"
     printf '%s\n' "$log_read_hits" >&2
