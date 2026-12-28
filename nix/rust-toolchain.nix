@@ -17,13 +17,13 @@
 }:
 
 let
-  version = "1.95.0";
+  version = "1.101.0";
 
   # builtins.fetchurl, not fenix's toolchainOf: that one reads the manifest
   # out of a derivation (import from derivation).
   manifest = builtins.fetchurl {
     url = "https://static.rust-lang.org/dist/channel-rust-${version}.toml";
-    sha256 = "sha256-gh/xTkxKHL4eiRXzWv8KP7vfjSk61Iq48x47BEDFgfk=";
+    sha256 = "sha256-t1CsQqHaN+T3yycrJ5JtzP14MqXFAuxXBqS7nG4fRB8=";
   };
 
   host = fenix.fromManifestFile manifest;
