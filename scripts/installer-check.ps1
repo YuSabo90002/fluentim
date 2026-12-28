@@ -50,9 +50,18 @@ function UserHasProfile {
   [bool] ($names -like "0411:$clsid$profileGuid")
 }
 $shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\fluentim の設定.lnk'
+# WScript.Shell は名前をシステムの文字コードで扱い、英語の Windows では日本語の名前の .lnk を読めない。写して読む。
+function ShortcutTarget {
+  $copy = Join-Path ([IO.Path]::GetTempPath()) 'fluentim-shortcut.lnk'
+  Copy-Item $shortcut $copy -Force
+  (New-Object -ComObject WScript.Shell).CreateShortcut($copy).TargetPath
+  Remove-Item $copy
+}
 function AssertInstalled([string] $when) {
   $dir = Join-Path $target $version
-  Assert ((Test-Path $shortcut) -and (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath -eq "$dir\fluentim-settings.exe") "${when}: the Start menu has the settings app"
+  Assert (Test-Path $shortcut) "${when}: the Start menu has the settings app"
+  $opens = ShortcutTarget
+  Assert ($opens -eq "$dir\fluentim-settings.exe") "${when}: the Start menu entry opens '$opens'"
   $server = Get-Item "$clsidKey\InprocServer32"
   Assert ($server.GetValue('') -eq "$dir\fluentim-tsf-$version.dll") "${when}: InprocServer32 is the installed DLL"
   Assert ($server.GetValue('ThreadingModel') -eq 'Apartment') "${when}: ThreadingModel"
