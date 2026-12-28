@@ -7,6 +7,7 @@ fcitx5 版 fluentim を、Nix を使わない Linux の利用者にも配るた�
 - **所有者、2026-12-28、原文「1a、2a」**
   - 1a：配布先は、まず Ubuntu 24.04（deb）と Fedora 43（rpm）の 2 つ。作り方を固めてから増やす。
   - 2a：この PC の Nix（nixpkgs の `vmTools`）で組み、GitHub の Release に添える。GitHub Actions は使わない。
+  - 2a は同じ日に置き換えた：Release のファイルは、同じ Nix の定義のまま GitHub Actions で作る（[release.md](release.md)）。
 
 ## 調べたこと（2026-12-28）
 

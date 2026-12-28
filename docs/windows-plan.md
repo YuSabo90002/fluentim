@@ -7,6 +7,7 @@ fluentim を Windows（TSF）でも動かすための計画と、ここまでに
 ## 目指す形
 
 - Linux（fcitx5）と Windows（TSF）の両方で、同じ暗黙確定の日本語 IME として動く。判定・入力の状態機械・変換（固定版の Mitsume）・ローカル学習は Rust の共通 crate にし、同じ打ち方で同じ候補が出る。fcitx5 版は今のまま動き続ける。
+- （2026-12-28 から、インストーラーは MSI ではなく Inno Setup で、GitHub Actions が作る。[release.md](release.md)。下の MSI・wixl・`msi-check.sh` の記述は、0.2.1 までの記録。）
 - Windows 版は Linux の Nix からクロスビルドし、インストーラー（MSI）で他の人にも配れる形にする。
 
 ## 決めたこと（所有者の判断）

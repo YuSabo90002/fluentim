@@ -10,33 +10,40 @@ fluentim の Windows 版を、インストーラーで入れる手順と外し�
 
 ## インストーラーを手に入れる
 
-[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) から `fluentim-<版>-x64.msi` をダウンロードします。
+[GitHub の Releases](https://github.com/YuSabo90002/fluentim/releases) から `fluentim-<版>-x64-setup.exe` をダウンロードします（0.2.1 までの版は MSI の `fluentim-<版>-x64.msi` でした）。
 
 Release には、ファイルの SHA256 も書いてあります。PowerShell で次を実行すると、ダウンロードしたファイルの値が出ます。Release に書いてある値と同じなら、壊れたり差し替えられたりしていません。
 
 ```powershell
-Get-FileHash .\fluentim-0.2.1-x64.msi -Algorithm SHA256
+Get-FileHash .\fluentim-<版>-x64-setup.exe -Algorithm SHA256
 ```
 
 ### 自分で作る
 
-インストーラーは Linux の Nix で作れます（Microsoft の Visual Studio のライセンスへの同意を含むビルドです。[windows-plan.md](windows-plan.md) の「決めたこと」）。
+中に入れるファイルは Linux の Nix で作ります（Microsoft の Visual Studio のライセンスへの同意を含むビルドです。[windows-plan.md](windows-plan.md) の「決めたこと」）。
 
 ```sh
-nix build .#msi-windows
+nix build .#windows-payload
+cp -rL result payload
 ```
 
-`result/fluentim-0.2.1-x64.msi` ができます。これを Windows に写します。
+できた `payload` とこのリポジトリを Windows に写し、[Inno Setup](https://jrsoftware.org/isinfo.php) 6 でインストーラーにします。
+
+```powershell
+ISCC.exe /DAppVersion=<版> "/DPayloadDir=<payload の絶対パス>" installer\fluentim.iss
+```
 
 ## 入れる
 
-1. `fluentim-0.2.1-x64.msi` を開きます。
+1. `fluentim-<版>-x64-setup.exe` を開きます。
 2. インストーラーには署名がないので、ダウンロードしたファイルでは SmartScreen が「Windows によって PC が保護されました」と出します。Release の SHA256 と同じファイル（または自分で作ったファイル）だと確かめたうえで、「詳細情報」→「実行」を選びます。
 3. コンピューター全体に入れるので、ユーザー アカウント制御（管理者の確認）が出ます。「はい」を選びます。
 
-入れたファイルは `C:\Program Files\fluentim` の下に置かれます。
+前の版が入っていれば、そのまま上から入れます。0.2.1 までの MSI の版は、インストーラーが先に外します。設定と学習は残ります。
 
-- `fluentim-tsf-0.2.1.dll`: 文字入力サービス（TSF）。
+入れたファイルは `C:\Program Files\fluentim\<版>` の下に置かれます。前の版のフォルダーは消えます。使っているアプリがあれば、Windows の再起動のときに消えます。再起動を求められることがあります。開いているアプリは、起動し直すまで前の版の fluentim を使います。
+
+- `fluentim-tsf-<版>.dll`: 文字入力サービス（TSF）。
 - `fluentim-setup.exe`: インストーラーが登録に使う補助のプログラム。
 - `mitsume-v1-nano\`: 変換の辞書とモデル（Mitsume）。
 - `licenses\`: fluentim と、Mitsume のエンジンとモデル・ggml・SCOWL・Mozc の辞書・SudachiDict・Unicode のデータのライセンスと帰属表示。
@@ -61,7 +68,7 @@ nix build .#msi-windows
 
 ## 外す
 
-「設定」→「アプリ」→「インストールされているアプリ」で fluentim の「…」→「アンインストール」を選びます。登録と、外した人の入力方式の一覧から fluentim が消えます。そのとき fluentim を読み込んでいるアプリがあれば、そのファイルは Windows の再起動のあとで消えます。外した人のほかの利用者の一覧には、fluentim の項目が残ることがあります。
+「設定」→「アプリ」→「インストールされているアプリ」で fluentim の「…」→「アンインストール」を選びます。登録と、外した人の入力方式の一覧から fluentim が消えます。そのとき fluentim を読み込んでいるアプリがあれば、そのファイルとフォルダーは Windows の再起動のあとで消えます。外した人のほかの利用者の一覧には、fluentim の項目が残ることがあります。
 
 学習のファイル（`%LOCALAPPDATA%\fluentim\learn`）と config.txt（`%APPDATA%\fluentim`）は、外しても残ります。要らなければフォルダーごと消してください。
 

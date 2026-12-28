@@ -1,0 +1,194 @@
+name: Release
+
+# A v* tag builds the packages and the Windows installer and makes a draft
+# GitHub Release with them. The owner tries the draft's files (docs/release.md),
+# writes the notes and publishes it by hand.
+# Pull requests that touch the packaging, and manual runs, build and check the
+# same files and publish nothing.
+#
+# The Windows binaries are cross-built with the Microsoft SDK
+# (nix/windows-toolchain.nix). It must not be redistributed: do not cache or
+# upload the Nix store here.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "flake.nix"
+      - "flake.lock"
+      - "nix/**"
+      - "installer/**"
+      - "scripts/installer-check.ps1"
+      - "scripts/check-windows-*.sh"
+      - "crates/fcitx5/CMakeLists.txt"
+      - "crates/tsf/src/setup.rs"
+      - "crates/tsf/src/bin/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version, and compare it with the tag
+        id: version
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])")
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the Cargo.toml version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  windows-payload:
+    name: Windows binaries (Nix cross build)
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build
+        run: |
+          nix build .#tsf-windows --print-build-logs --out-link "$RUNNER_TEMP/tsf"
+          nix build .#windows-payload --print-build-logs --out-link "$RUNNER_TEMP/payload"
+      - name: Check the binaries and the files
+        run: bash scripts/check-windows-tsf.sh "$RUNNER_TEMP/tsf" "$RUNNER_TEMP/payload"
+      - name: Copy out of the Nix store
+        run: cp -rL "$RUNNER_TEMP/payload" payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-payload
+          path: payload
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-installer:
+    name: Windows installer (Inno Setup)
+    needs: [version, windows-payload]
+    runs-on: windows-latest
+    env:
+      INNO_SETUP_VERSION: 6.5.4
+      VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-payload
+          path: payload
+      - name: Install Inno Setup
+        run: |
+          choco install innosetup --version=$env:INNO_SETUP_VERSION --allow-downgrade -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # ISCC.exe carries no version: read the one of its uninstall entry.
+          $installed = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1').DisplayVersion
+          if ($installed -ne $env:INNO_SETUP_VERSION) { throw "Inno Setup is $installed, not $env:INNO_SETUP_VERSION" }
+      - name: Build setup.exe
+        run: |
+          $payload = (Resolve-Path payload).Path
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" "/DPayloadDir=$payload" "/O$PWD\dist" installer\fluentim.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Download the last MSI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.2.1 --repo $env:GITHUB_REPOSITORY --pattern fluentim-0.2.1-x64.msi --dir old
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install, upgrade and uninstall
+        run: ./scripts/installer-check.ps1 -Setup "dist\fluentim-$env:VERSION-x64-setup.exe" -Payload payload -OldMsi old\fluentim-0.2.1-x64.msi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/*.exe
+          if-no-files-found: error
+
+  linux-package:
+    name: Linux package (${{ matrix.package }})
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package: [deb-ubuntu2404, rpm-fedora43]
+    steps:
+      - uses: actions/checkout@v4
+      # Its default enable_kvm lets the builds use /dev/kvm (nixpkgs vmTools).
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build
+        run: nix build ".#${{ matrix.package }}" --print-build-logs --out-link "$RUNNER_TEMP/package"
+      - name: Install into a fresh image and run the D-Bus harness
+        run: nix build ".#${{ matrix.package }}-check" --print-build-logs --no-link
+      - name: Copy out of the Nix store
+        run: |
+          mkdir dist
+          find -L "$RUNNER_TEMP/package" -maxdepth 1 -type f \( -name '*.deb' -o -name '*.rpm' \) -exec cp {} dist/ \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.package }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Draft Release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [version, windows-installer, linux-package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Write SHA256SUMS and the notes
+        working-directory: dist
+        run: |
+          test "$(ls | wc -l)" -eq 3
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+          {
+            echo '（下書き：この版の説明を書く）'
+            echo
+            echo '## SHA256'
+            echo
+            echo 'パッケージにもインストーラーにも、署名はありません。ダウンロードしたファイルの値が下と同じか確かめてください（Linux は `sha256sum`、Windows は `Get-FileHash <ファイル> -Algorithm SHA256`）。'
+            echo
+            echo '| ファイル | SHA256 |'
+            echo '|---|---|'
+            while read -r sum name; do echo "| \`$name\` | \`$sum\` |"; done < SHA256SUMS
+          } > ../notes.md
+      - name: Create the draft, or replace the files of an existing draft
+        run: |
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != true ]; then
+              echo "::error::the Release $TAG is already published; its files are not replaced"
+              exit 1
+            fi
+            gh release upload "$TAG" dist/* --clobber
+            echo "::warning::the draft already existed: update the SHA256 values in its notes from SHA256SUMS"
+          else
+            gh release create "$TAG" dist/* --draft --verify-tag --title "fluentim $VERSION" --notes-file notes.md
+          fi

@@ -19,7 +19,7 @@
 # 結果: 読み戻しが空でなく ASCII の英字を含まなければ tsf-check: ok と記録の項目を出し、0。
 #       それ以外は tsf-check: FAIL <理由>、1。
 #
-# scripts/vm/msi-check.sh と scripts/vm/edit-check.sh はこのファイルを source して使う。
+# scripts/vm/setup-check.sh と scripts/vm/edit-check.sh はこのファイルを source して使う。
 #
 # 環境変数:
 #   FLUENTIM_VM_SSH       ssh の宛先（既定 fluentim-vm）
