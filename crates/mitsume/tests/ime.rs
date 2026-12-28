@@ -629,9 +629,12 @@ fn homophone_gap_of_the_last_segment() {
         assert_eq!(r.segments[0].homophone_gap.to_bits(), want.to_bits(), "{ctx:?}");
         assert_eq!(j.take_calls(), 2, "{ctx:?}");
     }
-    // `KeyBoard` typed as far as `Ke`: the reading `け` with its context.
-    let (reading, spellings) = typed("Ke");
+    // `keyboard` typed as far as `ke`: the reading `け` with its context. (A capital
+    // marks English from its key on: `Ke` is a last spelling, owner ruling 2026-12-28
+    // 「2」.)
+    let (reading, spellings) = typed("ke");
     assert_eq!(reading, "け");
+    assert!(spellings.is_empty(), "{spellings:?}");
     let r = j.judge_spelled(&request("私は", &reading, &[]), &spellings).unwrap();
     assert_eq!(r.segments.last().unwrap().homophone_gap.to_bits(), want.to_bits());
     j.take_calls();

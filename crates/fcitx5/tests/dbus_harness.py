@@ -50,6 +50,8 @@ the right context and Enter flush it. Their pass/fail checks look only at the
 text committed around the word, the U+0020 after it, the preedit being empty
 or kept, and the typed letters surviving as letters or kana; whether `made`
 flushes as letters or kana depends on the model and is printed as a finding.
+Capitals mark English last (`MsaizunoTshatsu`, `Tanakaga`, `Kyou`): the check
+looks only at the letters in the text committed at Enter.
 They support, and do not replace, the walkthrough by hand recorded per path.
 
 Mitsume is the only converter (M008 T012): at start the addon opens the
@@ -897,12 +899,25 @@ def english_scenes():
     # (32) Ctrl+J on a word readable both ways lists its spelling as
     # typed among the candidates.
     fresh_focus()
-    type_cased("Made")
+    type_cased(BOTH)
     check("both ways: Ctrl+J eaten", key("j", CTRL), True)
-    check("both ways: Ctrl+J lists the spelling as typed", "Made" in state["candidates"], True)
+    check("both ways: Ctrl+J lists the spelling",
+          any(c.lower() == BOTH for c in state["candidates"]), True)
     print(f"     finding: both ways: Ctrl+J: {len(state['candidates'])} candidate(s)")
     key("Escape")
     flush_with_return()
+
+    # (33) Capitals mark English (owner ruling 2026-12-28 「2」,
+    # docs/capital-english-plan.md): a single capital before Japanese is the
+    # letter alone, a capitalized word before a particle is the word, and
+    # romaji typed with a capital is not turned into kana.
+    for keys, words in [("MsaizunoTshatsu", ["M", "T"]), ("Tanakaga", ["Tanaka"]), ("Kyou", ["Kyou"])]:
+        fresh_focus()
+        check(f"capitals ({keys}): every key eaten", type_cased(keys), True)
+        check(f"capitals ({keys}): Enter not eaten", key("Return"), False)
+        total = state["commit"]
+        check(f"capitals ({keys}): the English words are {words}", re.findall(r"[A-Za-z]+", total), words)
+        print(f"     finding: capitals ({keys}): committed {total!r}")
 
 
 english_scenes()
