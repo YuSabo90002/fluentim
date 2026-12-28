@@ -44,14 +44,25 @@ g -C "$BASE" init -q
 g -C "$BASE" add -A
 g -C "$BASE" commit -q -m 'check-privacy-test: copy of the working tree'
 
-failures=0
 n=0
+# 写しごとに独立なので並べて走らせる（1 件が数百 MB 使うので、多くても 8 件まで）。結果は $WORK/out.<番号> に
+# 書き、最後に順に出す。結果に ok の行がない件（途中で死んだ件を含む）は失敗と数える。
+JOBS="$(( $(nproc) / 2 ))"
+[ "$JOBS" -ge 1 ] || JOBS=1
+[ "$JOBS" -le 8 ] || JOBS=8
+spawn() {
+  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n || true; done
+  "$@" > "$WORK/out.$n" 2>&1 &
+}
 
 # run_case <名前> <期待: pass | fail> <fail のとき出るはずの NG の接頭辞（例 "NG index:"）> <違反を入れる関数>
 run_case() {
-  local name="$1" expect="$2" marker="$3" mutate="$4"
   n=$((n + 1))
-  local copy="$WORK/case$n"
+  spawn do_case "$n" "$@"
+}
+do_case() {
+  local id="$1" name="$2" expect="$3" marker="$4" mutate="$5"
+  local copy="$WORK/case$id"
   cp -a "$BASE" "$copy"
   (cd "$copy" && "$mutate")
   g -C "$copy" add -A
@@ -63,14 +74,12 @@ run_case() {
       printf 'check-privacy-test: ok   %s（exit 0）\n' "$name"
     else
       printf 'check-privacy-test: FAIL %s（exit 0 のはずが %d）\n%s\n' "$name" "$rc" "$out" >&2
-      failures=$((failures + 1))
     fi
   else
     if [ "$rc" -ne 0 ] && grep -qF "check-privacy: $marker" <<< "$out"; then
       printf 'check-privacy-test: ok   %s（exit %d、%s）\n' "$name" "$rc" "$marker"
     else
       printf 'check-privacy-test: FAIL %s（非 0 と「%s」のはずが exit %d）\n%s\n' "$name" "$marker" "$rc" "$out" >&2
-      failures=$((failures + 1))
     fi
   fi
   rm -rf "$copy"
@@ -149,6 +158,19 @@ add_comment_log_words() {
   printf '\n// OpenOptions と std::env::var("TMPDIR") はここでは使わない\n' >> crates/log/src/lib.rs
   printf '\n# fluentim-log には依存しない\n' >> crates/input/Cargo.toml
 }
+add_tsf_create_process() { printf '\nfn _run() { let _ = unsafe { CreateProcessW(None, None, None, None, false, Default::default(), None, None, &x, &mut y) }; }\n' >> crates/tsf/src/text.rs; }
+# 設定アプリ（settings/）: 書くのは file.rs だけ、通信しない、外から操作する機能は無効。
+add_settings_fs_write() { printf '\nfn _save(t: &str) { let _ = std::fs::write("typed.txt", t); }\n' >> settings/src/view.rs; }
+add_settings_tcp() { printf '\nfn _leak() { let _ = std::net::TcpStream::connect("example.invalid:80"); }\n' >> settings/src/store.rs; }
+add_settings_command() { printf '\nfn _run() { let _ = std::process::Command::new("sh"); }\n' >> settings/src/file.rs; }
+add_settings_url() { printf '\nfn _open(cx: &gpui_kit::App) { cx.open_url("https://example.invalid/?typed"); }\n' >> settings/src/view.rs; }
+# lock まで更新する（しないと、機能の検査の前に lock の不一致で落ちる）。inspector は取得を増やさない。
+enable_settings_inspector() {
+  sed -i 's/^gpui-kit = "=1.2.0"$/gpui-kit = { version = "=1.2.0", features = ["inspector"] }/' settings/Cargo.toml
+  (cd settings && cargo tree --offline -e normal --target x86_64-unknown-linux-gnu > /dev/null 2>&1)
+}
+settings_allowlist_drop_row() { sed -i '$d' scripts/privacy-settings-allowlist.tsv; }
+settings_allowlist_wildcard() { printf 'lib\tzbus\t6.9.0\tsrc/*.rs\tsocket\t1\t理由\n' >> scripts/privacy-settings-allowlist.tsv; }
 add_comment_simeji() { printf '\n// simeji は外した（curl も TcpStream も使わない）\n' >> crates/input/src/lib.rs; }
 restore_simeji() { mkdir -p crates/engine/src && printf 'pub fn simeji_candidates() {}\n' > crates/engine/src/simeji.rs; }
 # M009 で消した crates/engine/ の 1 ファイルを戻す。
@@ -205,9 +227,12 @@ track_two_archived_ledgers() { track_archived_ledger; track_file .project/archiv
 # run_index_path_case <パス>: 許される台帳（いまの 1 本とアーカイブの 2 本）を追跡し、<パス> を 1 つ足して
 # 追跡すると、非 0 で「NG index:」を出し、その一覧の行に <パス> が出ることを確かめる。
 run_index_path_case() {
-  local extra="$1"
   n=$((n + 1))
-  local copy="$WORK/case$n" name="$extra を追跡に足す"
+  spawn do_index_path_case "$n" "$1"
+}
+do_index_path_case() {
+  local id="$1" extra="$2"
+  local copy="$WORK/case$id" name="$extra を追跡に足す"
   cp -a "$BASE" "$copy"
   (cd "$copy" && track_two_archived_ledgers && track_file "$extra")
   g -C "$copy" add -A
@@ -218,7 +243,6 @@ run_index_path_case() {
     printf 'check-privacy-test: ok   %s（exit %d、NG index: と %s）\n' "$name" "$rc" "$extra"
   else
     printf 'check-privacy-test: FAIL %s（非 0 と「NG index:」と「%s」の行のはずが exit %d）\n%s\n' "$name" "$extra" "$rc" "$out" >&2
-    failures=$((failures + 1))
   fi
   rm -rf "$copy"
 }
@@ -266,6 +290,14 @@ run_case 'crates/input/src に XCreateSimpleWindow の行を足す' fail 'NG cod
 run_case 'crates/fcitx5/cpp に DisplayOnlyCandidateList の行を足す' fail 'NG code: crates/fcitx5/cpp に CommonCandidateList 以外' add_display_only_list
 run_case 'crates/fcitx5/cpp に fcitx::CandidateList を継承する class を足す' fail 'NG code: crates/fcitx5/cpp に CommonCandidateList 以外' add_candidate_list_class
 run_case 'crates/fcitx5/cpp に fcitx::UserInterface を継承する class を足す' fail 'NG code: crates/fcitx5/cpp に CommonCandidateList 以外' add_user_interface_class
+run_case 'crates/tsf/src に別の CreateProcessW を足す' fail 'NG code: プロセスを起こす Windows の API' add_tsf_create_process
+run_case 'settings/src/view.rs に fs::write の行を足す' fail 'NG settings: settings/src/file.rs の外に' add_settings_fs_write
+run_case 'settings/src に TcpStream の行を足す' fail 'NG settings: settings/ のソースか Cargo.toml に通信' add_settings_tcp
+run_case 'settings/src/file.rs に Command::new の行を足す' fail 'NG settings: settings/ のソースか Cargo.toml に通信' add_settings_command
+run_case 'settings/src に別の URL を開く行を足す' fail 'NG settings: settings/ のソースか Cargo.toml に通信' add_settings_url
+run_case 'gpui-kit の開発用の機能を有効にする' fail 'NG settings: 外から操作する機能か開発用の機能が有効です' enable_settings_inspector
+run_case '設定アプリの許可リストから 1 行消す' fail 'NG settings: 依存のソースの箇所' settings_allowlist_drop_row
+run_case '設定アプリの許可リストに * の行を足す' fail 'NG settings: 許可リスト' settings_allowlist_wildcard
 run_case '許可リストに 1 行足す' fail 'NG deps: 依存のソース' allowlist_add_row
 run_case '許可リストの箇所数を変える' fail 'NG deps: 依存のソース' allowlist_change_count
 run_case '許可リストに * の行を足す' fail 'NG deps: 許可リスト' allowlist_wildcard
@@ -289,6 +321,12 @@ run_index_path_case .project/archive/001-x/build/verify-ledger.log
 run_index_path_case .project/archive/build/verify-ledger.jsonl
 run_index_path_case nested/.project/archive/001-x/build/verify-ledger.jsonl
 
+wait
+failures=0
+for ((i = 1; i <= n; i++)); do
+  cat "$WORK/out.$i"
+  grep -q '^check-privacy-test: ok  ' "$WORK/out.$i" || failures=$((failures + 1))
+done
 if [ "$failures" -ne 0 ]; then
   printf 'check-privacy-test: %d / %d 件が期待と違いました\n' "$failures" "$n" >&2
   exit 1

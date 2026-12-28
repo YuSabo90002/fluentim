@@ -18,7 +18,7 @@
 #        出荷でアーカイブに移った台帳 .project/archive/NNN-slug/build/verify-ledger.jsonl（NNN は
 #        数字 3 桁、slug は小文字・数字・- の 1 文字以上）。パス全体で、大文字と小文字を区別して当てる
 #        （ほかの .project/ の下や別の場所の *.jsonl・深さや名前の違う台帳は落ちる）。
-#      - *.tsv は scripts/privacy-tsv-allowlist.tsv に名指しした同梱データと、2 つの許可リスト
+#      - *.tsv は scripts/privacy-tsv-allowlist.tsv に名指しした同梱データと、3 つの許可リスト
 #        自身だけ。名指しの行が追跡されていなければ（古い行）それも落ちる。
 #      - 範囲外のクレートと通信の部分のパスに追跡ファイルが 0 件: crates/{tsf-shim,macos,
 #        android,installer,settings,ui}/・android/・macos/・crates/engine/（M009 で消した）・
@@ -32,6 +32,8 @@
 #        URLDownloadTo*・WSAStartup・WSASocket*・getaddrinfo・GetAddrInfo*・Win32_Networking_*・
 #        Win32_NetworkManagement_*）もない。
 #      - Command::new は下の CODE_COMMAND_ALLOW（ファイル・箇所数・理由）の外にない。
+#      - Windows でプロセスを起こす API（CreateProcess*・ShellExecute*・WinExec）は、タスクバーのメニューから
+#        設定アプリを開く crates/tsf/src/tip/settings.rs の 1 か所だけ。
 #      - fcitx5 クレート（crates/fcitx5/src・crates/fcitx5/cpp）、共通の core（crates/core/src）、設定（crates/config/src）、
 #        Windows の文字入力サービス（crates/tsf/src）、状態機械（crates/input/src）、
 #        規則の共有クレート（crates/rule/src）に ZenzReranker・with_reranker・with_history・
@@ -97,6 +99,19 @@
 #      完全に一致すること。新しい箇所・箇所数の変化・もう見つからない許可の行はどれも落ち、
 #      差分を出す。
 #
+#   6. settings — 設定アプリ（settings/、IME とは別の Cargo のワークスペース。docs/settings-ui-plan.md）:
+#      - settings/ のソースに検査 3 と同じ通信の語・Windows の通信の API がなく、http_client・
+#        Command::new・環境変数を読む語もない。開く URL は open_url(REPOSITORY) の 1 つだけ。
+#      - ファイルに書く API は settings/src/file.rs の外にない（書くのは config.txt だけ）。
+#      - 配る 2 つの対象に組み込まれる crate（cargo tree -e normal --target <対象>）に、検査 4 の
+#        HTTP クライアントがない。Cargo.lock には載るので、対象ごとの木で見る。
+#      - 外から操作する機能が無効: gpui-kit・gpui などの driver・driver-in-release（ソケットで操作を
+#        受ける）・hot-reload（TCP で受けたコードを当てる）・test-support・inspector・profiler。
+#      - 依存のソースの箇所が scripts/privacy-settings-allowlist.tsv と完全に一致する（検査 5 と同じ
+#        走査と書き方。cargo metadata は組み込まれない任意の依存も数えるので、上の木にある crate に絞る）。
+#      取得: (cd settings && cargo fetch --locked --target x86_64-unknown-linux-gnu
+#      --target x86_64-pc-windows-msvc) を一度。
+#
 # 静的な走査の限界: ソースの文字列を読むだけなので、マクロ展開・別名の import
 # （`use std::process::Command as C` の後の `C::new`）・行をまたぐパス・build script が
 # 生成するコードを通る呼び出しは見えない。/* */ のブロックコメントの中の語は数える。
@@ -111,13 +126,14 @@
 #     role crate version path pattern count reason。照合は reason を除く 6 列の完全一致。
 #     依存を更新して差分が出たら、増えた・変わった箇所のソースを読んで届くかを確かめ、
 #     理由を書いた行に直して、その理由を書いたコミットで更新する。
+#   - scripts/privacy-settings-allowlist.tsv（検査 6）: 上と同じ列と書き方。
 #   - scripts/privacy-tsv-allowlist.tsv（検査 2）: タブ区切り 2 列 path reason。追跡してよい
 #     *.tsv を 1 ファイルずつ名指しする。
 #   - CODE_COMMAND_ALLOW（検査 3、この台本の中）: "path<TAB>count<TAB>reason" の配列。
 #     いまは 1 件（crates/tsf/build.rs: ビルドのときに llvm-rc で版の情報を作る）。
 #
 # 環境変数:
-#   CHECK_PRIVACY_ONLY       tree,index,code,crates,deps のカンマ区切りの部分集合（既定はすべて）
+#   CHECK_PRIVACY_ONLY       tree,index,code,crates,deps,settings のカンマ区切りの部分集合（既定はすべて）
 #   CHECK_PRIVACY_SCOPE      all | generated（検査 1、上を見る）
 #   CHECK_PRIVACY_ALLOWLIST  検査 5 の許可リスト（既定は scripts/privacy-allowlist.tsv）
 set -euo pipefail
@@ -136,19 +152,20 @@ case "$SCOPE" in
   *) printf 'check-privacy: error: CHECK_PRIVACY_SCOPE は all か generated です（%s）\n' "$SCOPE" >&2; exit 2 ;;
 esac
 
-ONLY="${CHECK_PRIVACY_ONLY:-tree,index,code,crates,deps}"
+ONLY="${CHECK_PRIVACY_ONLY:-tree,index,code,crates,deps,settings}"
 declare -A RUN=()
 IFS=',' read -r -a _only <<< "$ONLY"
 for c in "${_only[@]}"; do
   case "$c" in
-    tree | index | code | crates | deps) RUN[$c]=1 ;;
-    *) printf 'check-privacy: error: CHECK_PRIVACY_ONLY は tree・index・code・crates・deps のカンマ区切りです（%s）\n' "$c" >&2; exit 2 ;;
+    tree | index | code | crates | deps | settings) RUN[$c]=1 ;;
+    *) printf 'check-privacy: error: CHECK_PRIVACY_ONLY は tree・index・code・crates・deps・settings のカンマ区切りです（%s）\n' "$c" >&2; exit 2 ;;
   esac
 done
 want() { [ -n "${RUN[$1]:-}" ]; }
 
 ALLOWLIST="${CHECK_PRIVACY_ALLOWLIST:-$REPO/scripts/privacy-allowlist.tsv}"
 TSV_ALLOWLIST="scripts/privacy-tsv-allowlist.tsv"
+SETTINGS_ALLOWLIST="scripts/privacy-settings-allowlist.tsv"
 
 fail=0
 bad() { printf 'check-privacy: NG %s\n' "$*" >&2; fail=1; }
@@ -285,7 +302,7 @@ if want index; then
   if ! tsv_named="$(read_tsv_allowlist "$TSV_ALLOWLIST")"; then
     bad "index: 許可リスト $TSV_ALLOWLIST の書き方が正しくありません（上の行番号を見てください）"
   else
-    declare -A tsv_ok=([scripts/privacy-allowlist.tsv]=1 [scripts/privacy-tsv-allowlist.tsv]=1)
+    declare -A tsv_ok=([scripts/privacy-allowlist.tsv]=1 [scripts/privacy-settings-allowlist.tsv]=1 [scripts/privacy-tsv-allowlist.tsv]=1)
     declare -A is_tracked=()
     for path in "${tracked_all[@]}"; do is_tracked[$path]=1; done
     stale=()
@@ -339,8 +356,12 @@ grep_sources() {
     | drop_comment_lines
 }
 
+# 通信の語（検査 3 と 6）。
+net_re='\b(curl|simeji|TcpStream|UdpSocket|TcpListener|reqwest|ureq|hyper|isahc|deleteSurroundingText|delete_surrounding_text|surroundingText)\b|std::net\b'
+# Windows の通信の API と、windows クレートの通信の機能。
+win_net_re='\b(WinHttp[A-Za-z]*|Internet(Open|Connect|ReadFile|OpenUrl)[A-Za-z]*|HttpOpenRequest[A-Za-z]*|HttpSendRequest[A-Za-z]*|URLDownloadTo[A-Za-z]*|WSAStartup|WSASocket[A-Za-z]*|getaddrinfo|GetAddrInfo[A-Za-z]*|Win32_Networking[A-Za-z_]*|Win32_NetworkManagement[A-Za-z_]*)\b'
+
 if want code; then
-  net_re='\b(curl|simeji|TcpStream|UdpSocket|TcpListener|reqwest|ureq|hyper|isahc|deleteSurroundingText|delete_surrounding_text|surroundingText)\b|std::net\b'
   net_hits="$(grep_sources "$net_re" crates/ || true)"
   if [ -n "$net_hits" ]; then
     bad "code: crates/ のソースに通信・HTTP クライアント・surrounding text の語があります:"
@@ -349,8 +370,7 @@ if want code; then
     ok "code: crates/ のソースに curl・simeji・std::net・ソケット・HTTP クライアント・surrounding text の語はない"
   fi
 
-  # Windows の通信の API と、windows クレートの通信の機能（Cargo.toml も見る）。
-  win_net_re='\b(WinHttp[A-Za-z]*|Internet(Open|Connect|ReadFile|OpenUrl)[A-Za-z]*|HttpOpenRequest[A-Za-z]*|HttpSendRequest[A-Za-z]*|URLDownloadTo[A-Za-z]*|WSAStartup|WSASocket[A-Za-z]*|getaddrinfo|GetAddrInfo[A-Za-z]*|Win32_Networking[A-Za-z_]*|Win32_NetworkManagement[A-Za-z_]*)\b'
+  # Windows の通信の API と機能は Cargo.toml も見る。
   win_net_hits="$( { grep_sources "$win_net_re" crates/; git ls-files -z -- 'crates/*Cargo.toml' | xargs -0 -r grep -nHE -- "$win_net_re"; } || true)"
   if [ -n "$win_net_hits" ]; then
     bad "code: crates/ のソースか Cargo.toml に Windows の通信の API・機能があります:"
@@ -395,6 +415,17 @@ if want code; then
     else
       ok "code: crates/ のソースの Command::new は許可（${#CODE_COMMAND_ALLOW[@]} 件）の外にない"
     fi
+  fi
+
+  # プロセスを起こす Windows の API は、設定アプリを開く crates/tsf/src/tip/settings.rs だけ。
+  proc_re='\b(CreateProcess[A-Za-z]*|ShellExecute[A-Za-z]*|WinExec)\b'
+  proc_hits="$(grep_sources "$proc_re" crates/ settings/ | grep -v '^crates/tsf/src/tip/settings\.rs:' || true)"
+  proc_exe="$(grep -cF '.join("fluentim-settings.exe")' crates/tsf/src/tip/settings.rs || true)"
+  if [ -n "$proc_hits" ] || [ "$(grep_sources '\bCreateProcess[A-Za-z]*\(' crates/tsf/src/tip/settings.rs | wc -l)" -ne 1 ] || [ "$proc_exe" -ne 1 ]; then
+    bad "code: プロセスを起こす Windows の API が、crates/tsf/src/tip/settings.rs の fluentim-settings.exe の 1 か所の外にあります:"
+    printf '%s\n' "$proc_hits" >&2
+  else
+    ok "code: CreateProcess・ShellExecute は crates/tsf/src/tip/settings.rs の 1 か所（DLL の隣の fluentim-settings.exe）だけ"
   fi
 
   # ファイルへの書き込みの API も禁止の参照に含める（許可の行は置かない）。
@@ -539,6 +570,8 @@ DEPS_SCAN='
 import json, os, re, sys
 
 allow_path = sys.argv[1]
+# 省ける第 2 引数: 組み込まれる crate の一覧（1 行に「名前 vX.Y.Z」）。あれば、ほかの crate は見ない。
+built = {tuple(l.split()[:2]) for l in open(sys.argv[2], encoding="utf-8") if l.strip()} if len(sys.argv) > 2 else None
 metas = json.load(sys.stdin)
 
 # 許可リストを読む（N11: 1 行 1 ファイル 1 パターン、箇所数と理由つき、ワイルドカードなし）。
@@ -611,6 +644,8 @@ for meta in metas:
     for p in meta["packages"]:
         if p["source"] is None or p["id"] not in reach:
             continue
+        if built is not None and (p["name"], "v" + p["version"]) not in built:
+            continue
         root = os.path.dirname(p["manifest_path"])
         for t in p["targets"]:
             kinds = t["kind"]
@@ -678,6 +713,72 @@ if want deps; then
         0) ok "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所は許可リストと一致（x86_64-unknown-linux-gnu と x86_64-pc-windows-msvc の和、${count} 件）" ;;
         3) bad "deps: 許可リスト $ALLOWLIST の書き方が正しくありません（上の行番号を見てください）" ;;
         *) bad "deps: 依存のソースの外部コマンド・通信・動的ロードの箇所が許可リスト $ALLOWLIST と一致しません（x86_64-unknown-linux-gnu と x86_64-pc-windows-msvc の和。- は許可リストだけ、+ は実測だけ）" ;;
+      esac
+    fi
+  fi
+fi
+
+# --- 6. 設定アプリ（settings/） ------------------------------------------------------
+
+if want settings; then
+  s_bad_re="$net_re"'|\b(http_client|HttpClient|Command::new|env::(var|var_os|vars|vars_os))\b'
+  s_hits="$( { grep_sources "$s_bad_re" settings/; grep_sources "$win_net_re" settings/; git ls-files -z -- settings/Cargo.toml | xargs -0 -r grep -nHE -- "$win_net_re"; } || true)"
+  s_urls="$(grep_sources '\bopen_url\(' settings/ | grep -vF 'open_url(REPOSITORY)' || true)"
+  if [ -n "$s_hits$s_urls" ]; then
+    bad "settings: settings/ のソースか Cargo.toml に通信・コマンドの起動・環境変数・REPOSITORY 以外の URL を開く所があります:"
+    printf '%s\n' "$s_hits" "$s_urls" >&2
+  else
+    ok "settings: settings/ のソースに通信・HTTP クライアント・Command::new・環境変数の語はなく、開く URL は REPOSITORY だけ"
+  fi
+
+  s_write_re='\b(File::(create|create_new|options)|OpenOptions|DirBuilder)\b|\bfs::(write|create_dir|create_dir_all|rename|remove_file|remove_dir|remove_dir_all|copy|hard_link|set_permissions)\b|\b(CreateFile[AW2]?|WriteFile(Ex|Gather)?|CopyFile[A-Za-z]*|MoveFile[A-Za-z]*|DeleteFile[AW]?|CreateDirectory[A-Za-z]*|SetFileInformationByHandle)\b'
+  s_write_hits="$(grep_sources "$s_write_re" settings/ | grep -v '^settings/src/file\.rs:' || true)"
+  if [ -n "$s_write_hits" ]; then
+    bad "settings: settings/src/file.rs の外にファイルへ書く API があります:"
+    printf '%s\n' "$s_write_hits" >&2
+  else
+    ok "settings: ファイルへ書く API は settings/src/file.rs（config.txt を書く所）の中だけ"
+  fi
+
+  s_built=""
+  s_metas=()
+  s_ok=1
+  for platform in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+    if ! tree="$(cd settings && cargo tree --locked --offline -e normal --target "$platform" --prefix none -f '{p} [{f}]' 2>/dev/null)" \
+      || ! m="$(cd settings && cargo metadata --format-version 1 --locked --offline --filter-platform "$platform" 2>/dev/null)"; then
+      bad "settings: $platform: settings/ の cargo tree か cargo metadata が失敗しました（devShell の中で実行してください。取得は (cd settings && cargo fetch --locked --target x86_64-unknown-linux-gnu --target x86_64-pc-windows-msvc) を一度）"
+      s_ok=0
+      continue
+    fi
+    s_built+="$tree"$'\n'
+    s_metas+=("$m")
+  done
+  if [ "$s_ok" -eq 1 ]; then
+    s_http="$(printf '%s' "$s_built" | grep -E '^(reqwest|ureq|hyper|curl|isahc)[A-Za-z0-9_-]* v[0-9]' | sort -u || true)"
+    if [ -n "$s_http" ]; then
+      bad "settings: 設定アプリに組み込まれる crate に HTTP クライアントがあります:"
+      printf '%s\n' "$s_http" >&2
+    else
+      ok "settings: 設定アプリに組み込まれる crate に reqwest・ureq・hyper・curl・isahc はない"
+    fi
+
+    s_feat="$(printf '%s' "$s_built" | grep -E '^gpui[A-Za-z0-9_-]* v.*[[,](driver|driver-in-release|hot-reload|test-support|inspector|profiler)[],]' | sort -u || true)"
+    if [ -n "$s_feat" ]; then
+      bad "settings: 外から操作する機能か開発用の機能が有効です:"
+      printf '%s\n' "$s_feat" >&2
+    else
+      ok "settings: gpui・gpui-kit の driver・hot-reload・test-support・inspector・profiler は無効"
+    fi
+
+    if ! command -v python3 > /dev/null 2>&1; then
+      bad "settings: python3 がありません（devShell の中で実行してください）"
+    else
+      rc=0
+      count="$(printf '[%s,%s]' "${s_metas[0]}" "${s_metas[1]}" | python3 -I -c "$DEPS_SCAN" "$SETTINGS_ALLOWLIST" <(printf '%s' "$s_built"))" || rc=$?
+      case "$rc" in
+        0) ok "settings: 依存のソースの外部コマンド・通信・動的ロードの箇所は $SETTINGS_ALLOWLIST と一致（2 つの対象の和、${count} 件）" ;;
+        3) bad "settings: 許可リスト $SETTINGS_ALLOWLIST の書き方が正しくありません（上の行番号を見てください）" ;;
+        *) bad "settings: 依存のソースの箇所が許可リスト $SETTINGS_ALLOWLIST と一致しません（- は許可リストだけ、+ は実測だけ）" ;;
       esac
     fi
   fi
