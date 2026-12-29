@@ -39,6 +39,8 @@
 //! gets the new values through [`InputMachine::set_config`] (the preedit is
 //! neither flushed nor cleared; the next judgment uses them). Every read
 //! prints the values in effect on one line and each warning on its own line.
+//! The words the user registered (`words.tsv` beside it, [`crate::config::words`])
+//! are read the same way, once for the whole process.
 //!
 //! The input log: after every call that changes the state the session drains
 //! the machine's events ([`InputMachine::take_log_events`]) and hands them to
@@ -65,6 +67,7 @@ use fluentim_log::{Cause, LearnStore, Record, Writer};
 use fluentim_paths as paths;
 use fluentim_rule::Response;
 
+use crate::config::words::parse_words;
 use crate::config::{LogSettings, Pending, Settings, parse_config};
 use crate::learning;
 use crate::logging::{self, FieldInfo, Recorder, Sink};
@@ -207,6 +210,39 @@ fn load_learned(judge: &mut fluentim_mitsume::ImeJudge) {
     }
     let (h, i) = judge.learned_sizes();
     eprintln!("fluentim: 学習: 確定の履歴 {h} 件、入力履歴 {i} 件");
+}
+
+/// `words.tsv` as last given to the worker, for the whole process: its mtime
+/// (inner `None`: no file; outer: not read yet).
+static WORDS_STAMP: Mutex<Option<Option<SystemTime>>> = Mutex::new(None);
+
+/// Gives the worker the words of `words.tsv` when its mtime differs from the
+/// last read. A file that cannot be read now keeps the words in use and is
+/// tried again when it changes. Prints counts and line numbers, never a word.
+fn reload_words(worker: &JudgeWorker) {
+    let path = paths::words_file();
+    let stamp = paths::modified(path.clone());
+    let mut last = WORDS_STAMP.lock().unwrap_or_else(|e| e.into_inner());
+    let first = last.is_none();
+    if *last == Some(stamp) {
+        return;
+    }
+    *last = Some(stamp);
+    let (words, warnings) = match path.map(std::fs::read) {
+        Some(Ok(bytes)) => parse_words(&String::from_utf8_lossy(&bytes)),
+        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+            eprintln!("fluentim: words.tsv を読めません: {}", e.kind());
+            return;
+        }
+        // No file at the start is the usual case: nothing to say.
+        _ if first => return,
+        _ => Default::default(),
+    };
+    for w in &warnings {
+        eprintln!("fluentim: {w}");
+    }
+    eprintln!("fluentim: 単語登録: {} 語", words.len());
+    worker.set_user_words(words);
 }
 
 /// The learned histories' files (on the worker thread): read at any time,
@@ -572,6 +608,9 @@ impl Session {
     /// [`RESULT_CONSUMED`] and [`RESULT_MODE_CHANGED`] bits.
     pub fn process_key(&mut self, translate: impl FnOnce(bool) -> Input) -> u32 {
         self.reload_config();
+        if let Some(w) = worker() {
+            reload_words(w);
+        }
         let key = match translate(self.machine.is_active()) {
             Input::Pass => return 0,
             Input::Swallow => return RESULT_CONSUMED,

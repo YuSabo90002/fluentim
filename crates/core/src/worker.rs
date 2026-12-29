@@ -37,7 +37,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use fluentim_input::JudgeTicket;
-use fluentim_rule::{Commit, Judge, Learned, LearnedFiles, Response};
+use fluentim_rule::{Commit, Judge, Learned, LearnedFiles, Response, UserWord};
 
 /// How long the learn queue stays quiet before what was learned is saved.
 pub const SAVE_IDLE: Duration = Duration::from_secs(3);
@@ -84,6 +84,8 @@ impl<F: FnMut(Learned) + Send> LearnStore for Saver<F> {
 enum LearnJob {
     Commit(Commit),
     Enable(bool),
+    /// The words the user registered, all of them.
+    Words(Vec<UserWord>),
     /// Read and write the files now.
     Sync,
 }
@@ -233,6 +235,13 @@ impl JudgeWorker {
         self.queue.ready.notify_one();
     }
 
+    /// Queues replacing the words the user registered
+    /// ([`Judge::set_user_words`]).
+    pub fn set_user_words(&self, words: Vec<UserWord>) {
+        self.queue.lock().learn.push(LearnJob::Words(words));
+        self.queue.ready.notify_one();
+    }
+
     /// Queues bringing the files and what was learned together now
     /// ([`Judge::sync_learned`]): what other processes saved is read, and
     /// what was learned here is saved.
@@ -328,6 +337,7 @@ fn run(mut judge: BoxedJudge, q: &Queue) {
                     unsaved = true;
                 }
                 LearnJob::Enable(on) => judge.set_learning(*on),
+                LearnJob::Words(words) => judge.set_user_words(words),
                 LearnJob::Sync => now = true,
             }));
         }

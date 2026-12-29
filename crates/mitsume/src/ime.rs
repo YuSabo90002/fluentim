@@ -66,7 +66,8 @@
 //! consulted here (INTENT E7, C9). Local learning (issue #4, [`crate::learn`]):
 //! [`Judge::learn`] feeds what the user committed into the engine's confirmed
 //! history and input history, in memory; the caller saves
-//! [`Judge::take_learned`]. No user lexicon is fed.
+//! [`Judge::take_learned`]. [`Judge::set_user_words`] lays the words the user
+//! registered over the engine's lattice, with learning on or off.
 //! Every conversion is counted and added to the running FNV-1a hash with
 //! [`judge::hash_call`] in call order.
 
@@ -75,7 +76,7 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use fluentim_rule::logic;
-use fluentim_rule::{Commit, Judge, Learned, LearnedFiles, Request, Response, SegmentView, SpanCandidate};
+use fluentim_rule::{Commit, Judge, Learned, LearnedFiles, Request, Response, SegmentView, SpanCandidate, UserWord};
 
 use crate::judge::{self, Fnv1a, K, MitsumeConfidence};
 use crate::learn::Learner;
@@ -508,6 +509,10 @@ impl Judge for ImeJudge {
 
     fn set_learning(&mut self, on: bool) {
         self.learner.set_on(&mut self.engine, on);
+    }
+
+    fn set_user_words(&mut self, words: &[UserWord]) {
+        self.engine.set_user_words(words);
     }
 
     fn take_learned(&mut self) -> Option<Learned> {

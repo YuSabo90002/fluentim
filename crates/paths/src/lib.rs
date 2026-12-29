@@ -52,6 +52,11 @@ pub fn config_file() -> Option<PathBuf> {
     Some(config_dir()?.join("config.txt"))
 }
 
+/// The words the user registered: `words.tsv` in [`config_dir`].
+pub fn words_file() -> Option<PathBuf> {
+    Some(config_dir()?.join("words.tsv"))
+}
+
 /// The settings directory (Windows): `fluentim` in the roaming application
 /// data folder.
 #[cfg(windows)]

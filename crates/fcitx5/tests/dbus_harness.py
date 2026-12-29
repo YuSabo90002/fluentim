@@ -414,6 +414,36 @@ check("Return with preedit: commit arrives", state["commit"] != "", True)
 check("Return with preedit: not eaten", eaten, False)
 check("Return with preedit: preedit cleared", state["preedit"], "")
 
+# (5a) Words registered in words.tsv beside config.txt are used from the next
+# key on, a bad line is skipped with a warning that shows no word, and without
+# the file they are gone.
+WORDS = os.path.join(os.path.dirname(CONFIG), "words.tsv")
+
+
+def words_lines():
+    return [l for l in log_lines() if l.startswith(("fluentim: words.tsv", "fluentim: 単語登録"))]
+
+
+def committed(keys):
+    clear()
+    for ch in keys:
+        key(ch)
+    key("Return")
+    return state["commit"]
+
+
+check("words.tsv: no line without the file", words_lines(), [])
+with open(WORDS, "w", encoding="utf-8") as f:
+    f.write("# mine\nふるえんと\tfluentim\nharness-secret\n")
+check("words.tsv: the word converts", committed("furuentowotukau"), "fluentimを使う")
+lines = words_lines()
+check("words.tsv: one count and one warning, without the text",
+      len(lines) == 2 and lines[0].startswith("fluentim: words.tsv:3: ") and lines[1] == "fluentim: 単語登録: 1 語"
+      and "harness-secret" not in "".join(log_lines()), True)
+os.remove(WORDS)
+check("words.tsv removed: the word is gone", "fluentim" in committed("furuentowotukau"), False)
+check("words.tsv removed: logged", words_lines()[2:], ["fluentim: 単語登録: 0 語"])
+
 # (6) Focus out flushes unresolved romaji by the last rule.
 for typed, want in (("n", "ん"), ("k", "k")):
     clear()

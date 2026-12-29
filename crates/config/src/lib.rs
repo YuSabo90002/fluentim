@@ -51,6 +51,7 @@
 //! `on`/`off`; the summary shows the whole exclusion list.
 
 pub mod edit;
+pub mod words;
 
 use std::num::NonZeroU32;
 

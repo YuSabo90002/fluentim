@@ -17,7 +17,7 @@ fn key_value(line: &str) -> Option<(&str, std::ops::Range<usize>)> {
 }
 
 /// `line` without its `\n` or `\r\n`.
-fn without_ending(line: &str) -> &str {
+pub(crate) fn without_ending(line: &str) -> &str {
     let line = line.strip_suffix('\n').unwrap_or(line);
     line.strip_suffix('\r').unwrap_or(line)
 }

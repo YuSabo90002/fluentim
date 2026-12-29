@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use fluentim_paths::{config_dir, config_file, data_dir, modified};
+use fluentim_paths::{config_dir, config_file, data_dir, modified, words_file};
 
 const VARS: [&str; 3] = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"];
 
@@ -50,6 +50,7 @@ fn per_user_paths_are_the_m008_paths() {
         )
     );
     assert_eq!(config_dir(), under(&home, ".config/fluentim"));
+    assert_eq!(words_file(), under(&home, ".config/fluentim/words.tsv"));
 
     // Absolute XDG variables: `<x>/fluentim`.
     let x = std::env::temp_dir().join(format!("fluentim-paths-xdg-{}", std::process::id()));
