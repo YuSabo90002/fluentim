@@ -102,7 +102,7 @@
 #   6. settings — 設定アプリ（settings/、IME とは別の Cargo のワークスペース。docs/settings-ui-plan.md）:
 #      - settings/ のソースに検査 3 と同じ通信の語・Windows の通信の API がなく、http_client・
 #        Command::new・環境変数を読む語もない。開く URL は open_url(REPOSITORY) の 1 つだけ。
-#      - ファイルに書く API は settings/src/file.rs の外にない（書くのは config.txt だけ）。
+#      - ファイルに書く API は settings/src/file.rs の外にない（書くのは config.txt と words.tsv だけ）。
 #      - 配る 2 つの対象に組み込まれる crate（cargo tree -e normal --target <対象>）に、検査 4 の
 #        HTTP クライアントがない。Cargo.lock には載るので、対象ごとの木で見る。
 #      - 外から操作する機能が無効: gpui-kit・gpui などの driver・driver-in-release（ソケットで操作を
@@ -737,7 +737,7 @@ if want settings; then
     bad "settings: settings/src/file.rs の外にファイルへ書く API があります:"
     printf '%s\n' "$s_write_hits" >&2
   else
-    ok "settings: ファイルへ書く API は settings/src/file.rs（config.txt を書く所）の中だけ"
+    ok "settings: ファイルへ書く API は settings/src/file.rs（config.txt と words.tsv を書く所）の中だけ"
   fi
 
   s_built=""

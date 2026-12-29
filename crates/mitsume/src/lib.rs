@@ -27,7 +27,9 @@ pub use ime::{ImeJudge, MarginalCounts, MarginalSource};
 use std::path::Path;
 
 use anyhow::{Context, bail};
+use fluentim_rule::UserWord;
 use mitsume_core::Conversion;
+use mitsume_core::user_lexicon::{Entry, Kind, UserLexicon};
 use mitsume_ggml::{DeviceMode, GgmlRuntime, RuntimeOptions};
 
 /// The environment variable that would override Mitsume's ggml thread count.
@@ -182,6 +184,25 @@ impl Mitsume {
             .map_err(anyhow::Error::msg)
             .with_context(|| format!("cannot open the Mitsume bundle {}", dir.display()))?;
         Ok(Mitsume { rt })
+    }
+
+    /// Replaces the words the user registered (the engine's user lexicon). A
+    /// word that stays keeps how often it was chosen since the IME started;
+    /// that is not saved. One the engine refuses is left out.
+    pub fn set_user_words(&mut self, words: &[UserWord]) {
+        let old = self.rt.engine.user_lexicon();
+        let mut new = UserLexicon::new();
+        for word in words {
+            let used = old.get(&word.reading, &word.surface);
+            let _ = new.add(Entry {
+                reading: word.reading.clone(),
+                surface: word.surface.clone(),
+                kind: if word.adjective { Kind::Adjective } else { Kind::Noun },
+                count: used.map_or(0, |e| e.count),
+                last_selected: used.and_then(|e| e.last_selected),
+            });
+        }
+        self.rt.set_user_lexicon(new);
     }
 
     /// The runtime's backend summary (`GgmlRuntime::backend_summary`).

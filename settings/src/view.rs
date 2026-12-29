@@ -15,6 +15,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::ime;
 use crate::store::{self, Store};
+use crate::words::Words;
 
 const SAVE_AFTER: Duration = Duration::from_millis(800);
 const REPOSITORY: &str = "https://github.com/YuSabo90002/fluentim";
@@ -26,6 +27,7 @@ pub struct SettingsWindow {
     exclude: Entity<InputState>,
     /// Saves `exclude` after a pause; a new change replaces it.
     save_later: Task<()>,
+    words: Entity<Words>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -88,12 +90,13 @@ impl SettingsWindow {
             }),
             cx.observe_window_appearance(window, |_, window, cx| Theme::sync_system_appearance(Some(window), cx)),
         ];
+        let words = cx.new(|cx| Words::new(window, cx));
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             let _ = this.update(cx, |this, cx| this.save_exclude(window, cx));
             true
         });
-        SettingsWindow { exclude, save_later: Task::ready(()), _subscriptions: subscriptions }
+        SettingsWindow { exclude, save_later: Task::ready(()), words, _subscriptions: subscriptions }
     }
 
     /// Puts the saved value into the field.
@@ -163,6 +166,13 @@ impl SettingsWindow {
             ),
         ]));
 
+        let words = self.words.clone();
+        let words = SettingPage::new("単語登録")
+            .resettable(false)
+            .icon(IconName::CaseSensitive)
+            .description("登録した単語を変換に使います。次に打つ文字から効きます。")
+            .group(SettingGroup::new().item(SettingItem::render(move |_: &RenderOptions, _: &mut Window, _: &mut App| words.clone())));
+
         let exclude = self.exclude.clone();
         let exclude_field = SettingField::render(move |options: &RenderOptions, _: &mut Window, _: &mut App| {
             Input::new(&exclude).aria_label("覚えないアプリ").disabled(options.is_disabled()).with_size(options.size()).w_full()
@@ -214,7 +224,7 @@ impl SettingsWindow {
         }
 
         #[allow(unused_mut)]
-        let mut pages = vec![input];
+        let mut pages = vec![input, words];
         #[cfg(windows)]
         pages.push(SettingPage::new("表示").resettable(!locked).icon(IconName::Palette).group(SettingGroup::new().item(row(
             "確定前の文字の見え方",

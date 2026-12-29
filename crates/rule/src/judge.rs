@@ -86,6 +86,16 @@ pub struct Commit {
     pub pieces: Vec<CommitPiece>,
 }
 
+/// A word the user registered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UserWord {
+    /// Hiragana (and ー).
+    pub reading: String,
+    pub surface: String,
+    /// It inflects; the reading ends in い.
+    pub adjective: bool,
+}
+
 /// The files of what a judge has learned: `(file name, contents)`.
 pub type Learned = Vec<(&'static str, String)>;
 
@@ -119,6 +129,12 @@ pub trait Judge {
     /// default does nothing.
     fn set_learning(&mut self, on: bool) {
         let _ = on;
+    }
+
+    /// Replaces the words the user registered. They are used also while
+    /// learning is off. The default ignores them.
+    fn set_user_words(&mut self, words: &[UserWord]) {
+        let _ = words;
     }
 
     /// What has been learned, when it changed since the last call (`None`

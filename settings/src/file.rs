@@ -1,4 +1,4 @@
-//! Reads and writes `config.txt`: the only place of the app that writes a file.
+//! Reads and writes `config.txt` and `words.tsv`: the only place of the app that writes a file.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -12,9 +12,15 @@ pub struct Contents {
     pub locked: Option<String>,
 }
 
+/// The file's name, for messages.
+fn name(path: &Path) -> std::borrow::Cow<'_, str> {
+    path.file_name().unwrap_or_default().to_string_lossy()
+}
+
 /// Reads `path`. A missing file is an empty one.
 pub fn read(path: &Path) -> Contents {
-    let failed = |e: std::io::Error| Contents { text: String::new(), locked: Some(format!("設定ファイルを読めません（{e}）")) };
+    let name = name(path);
+    let failed = |e: std::io::Error| Contents { text: String::new(), locked: Some(format!("{name} を読めません（{e}）")) };
     let meta = match fs::symlink_metadata(path) {
         Ok(meta) => meta,
         Err(e) if e.kind() == ErrorKind::NotFound => return Contents { text: String::new(), locked: None },
@@ -30,30 +36,36 @@ pub fn read(path: &Path) -> Contents {
     };
     let locked = if meta.is_symlink() {
         // Replacing it would cut it off from what manages it.
-        Some("設定ファイルがシンボリックリンクなので、ここでは変えられません。リンク元（Home Manager など）で変えてください")
+        Some("がシンボリックリンクなので、ここでは変えられません。リンク元（Home Manager など）で変えてください")
     } else if meta.permissions().readonly() {
-        Some("設定ファイルが読み取り専用なので、ここでは変えられません")
+        Some("が読み取り専用なので、ここでは変えられません")
     } else if !utf8 {
-        Some("設定ファイルが UTF-8 ではないので、ここでは変えられません")
+        Some("が UTF-8 ではないので、ここでは変えられません")
     } else {
         None
     };
-    Contents { text, locked: locked.map(str::to_string) }
+    Contents { text, locked: locked.map(|reason| format!("{name} {reason}")) }
 }
 
 /// Reads the file again and changes only `key`: to `value`, or back to its
 /// default (no line) for `None`. Returns the new text.
 pub fn change(path: &Path, key: &str, value: Option<&str>) -> Result<String, String> {
+    update(path, |text| match value {
+        Some(value) => set_key(text, key, value),
+        None => Ok(remove_key(text, key)),
+    })
+}
+
+/// Reads the file again, and writes what `edit` makes of it when that is
+/// another text. Returns the new text.
+pub fn update(path: &Path, edit: impl FnOnce(&str) -> Result<String, String>) -> Result<String, String> {
     let Contents { text, locked } = read(path);
     if let Some(reason) = locked {
         return Err(reason);
     }
-    let new = match value {
-        Some(value) => set_key(&text, key, value)?,
-        None => remove_key(&text, key),
-    };
+    let new = edit(&text)?;
     if new != text {
-        replace(path, &new).map_err(|e| format!("設定ファイルに書けません（{e}）"))?;
+        replace(path, &new).map_err(|e| format!("{} に書けません（{e}）", name(path)))?;
     }
     Ok(new)
 }
@@ -63,7 +75,7 @@ pub fn change(path: &Path, key: &str, value: Option<&str>) -> Result<String, Str
 fn replace(path: &Path, text: &str) -> std::io::Result<()> {
     let dir = path.parent().ok_or(ErrorKind::InvalidInput)?;
     fs::create_dir_all(dir)?;
-    let tmp: PathBuf = dir.join(format!(".config.txt.{}.tmp", std::process::id()));
+    let tmp: PathBuf = dir.join(format!(".{}.{}.tmp", name(path), std::process::id()));
     let written = (|| {
         let mut file = fs::File::create(&tmp)?;
         if let Ok(meta) = fs::metadata(path) {
@@ -125,6 +137,17 @@ mod tests {
         assert_eq!(change(&path, "hold", None).unwrap(), "# mine\nedit = on\n");
         assert!(change(&path, "hold", Some("9")).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "# mine\nedit = on\n");
+    }
+
+    #[test]
+    fn updates_another_file_beside_it() {
+        let dir = Dir::new("words");
+        let path = dir.0.join("words.tsv");
+        assert_eq!(update(&path, |text| Ok(format!("{text}a\n"))).unwrap(), "a\n");
+        assert_eq!(update(&path, |text| Ok(format!("{text}b\n"))).unwrap(), "a\nb\n");
+        assert_eq!(update(&path, |_| Err("no".to_string())), Err("no".to_string()));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "a\nb\n");
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1, "the temporary file is left");
     }
 
     #[test]
