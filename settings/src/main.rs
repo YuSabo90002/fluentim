@@ -1,5 +1,6 @@
 //! The settings app of fluentim: shows the everyday keys of `config.txt` and
-//! writes the one that is changed. The IME reads the file again at the next
+//! writes the one that is changed, and registers words in `words.tsv`. The IME
+//! reads the files again at the next
 //! key, so the two do not talk to each other. docs/settings-ui-plan.md.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -8,6 +9,7 @@ mod file;
 mod ime;
 mod store;
 mod view;
+mod words;
 
 use gpui_kit::component::{TitleBar, set_locale};
 use gpui_kit::{AppContext as _, WindowBounds, WindowOptions, px, size};
@@ -16,7 +18,7 @@ fn main() {
     gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(|cx| {
         gpui_kit::init(cx);
         set_locale("ja");
-        cx.set_global(store::Store::new(fluentim_paths::config_file()));
+        cx.set_global(store::Store::new(fluentim_paths::config_file(), fluentim_paths::words_file()));
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();

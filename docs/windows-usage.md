@@ -36,7 +36,7 @@ config.txt に `edit = on` と書くと、候補の窓で `BackSpace` を押し�
 
 ## 設定（config.txt）
 
-設定は `%APPDATA%\fluentim\config.txt`（ふつうは `C:\Users\<名前>\AppData\Roaming\fluentim\config.txt`）の 1 ファイルだけです。ファイルがなければ、すべて既定値で動きます。
+設定は `%APPDATA%\fluentim\config.txt`（ふつうは `C:\Users\<名前>\AppData\Roaming\fluentim\config.txt`）の 1 ファイルです。設定アプリの「単語登録」で足した語は、同じフォルダーの `words.tsv` に入ります（[単語登録](configuration.md#単語登録)）。ファイルがなければ、すべて既定値で動きます。
 
 普段使う項目は「fluentim の設定」で変えられます。タスクバーの「あ」か「A」を右クリックして「fluentim の設定…」を選ぶか、スタートメニューから開きます。一部の保護されたアプリ（ストアアプリなど）を使っている間は、右クリックから開けないことがあります。そのときはスタートメニューから開いてください。
 
