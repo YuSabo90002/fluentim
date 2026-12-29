@@ -45,6 +45,43 @@ fn whole_words() {
     }
 }
 
+/// A capital X or N does not take the consonant of the Japanese after it (issue #41).
+#[test]
+fn a_capital_does_not_take_the_next_consonant() {
+    for (keys, kana) in [
+        ("Xnitoukou", "xにとうこう"),
+        ("Xnotoukou", "xのとうこう"),
+        ("kyouhaXni", "きょうはxに"),
+        ("Xkara", "xから"),
+        ("Xyori", "xより"),
+        ("Nnitoukou", "んにとうこう"),
+        // Lowercase, all capitals and a vowel after the capital: the table as it is.
+        ("xni", "んい"),
+        ("XN", "ん"),
+        ("xNi", "んい"),
+        ("nni", "んい"),
+        ("Xtu", "xつ"),
+        ("XTU", "っ"),
+        ("xka", "ゕ"),
+        ("Xa", "ぁ"),
+        ("Nani", "なに"),
+    ] {
+        assert_eq!(to_hiragana(keys), kana, "{keys}");
+    }
+    assert_eq!(states("Xni"), vec![pair("", "x"), pair("x", "n"), pair("xに", "")]);
+    // The case goes with its key.
+    let mut c = Composer::new();
+    c.push_str("xK");
+    assert!(c.pop());
+    c.push('n');
+    assert_eq!((c.kana(), c.pending()), ("ん", ""));
+    let mut c = Composer::new();
+    c.push('X');
+    assert!(c.pop());
+    c.push_str("xn");
+    assert_eq!((c.kana(), c.pending()), ("ん", ""));
+}
+
 #[test]
 fn flush_emits_unfinished_keys_as_typed() {
     let mut c = Composer::new();
