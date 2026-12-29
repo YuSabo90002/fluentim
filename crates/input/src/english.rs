@@ -93,7 +93,7 @@ const PARTICLES: [&str; 15] = ["は", "が", "を", "に", "で", "の", "へ", 
 /// capitalized word that is not a particle alone (`Tokyo|nisumu`; not `Taka|hashi`).
 const PARTICLE_REST: usize = 3;
 
-/// The kana of `keys` (lowercase), with unfinished romaji at the end resolved unless
+/// The kana of `keys`, with unfinished romaji at the end resolved unless
 /// `open`.
 fn kana_of(keys: &str, open: bool) -> String {
     let mut c = Composer::new();
@@ -113,7 +113,8 @@ fn kana_of(keys: &str, open: bool) -> String {
 ///
 /// - right after two or more capitals (`AI|nituite`, `OK|desu`);
 /// - unless the whole word is a listed English word (`Plan`, `Snake`): right after a
-///   single capital that does not compose with the next key (`M|saizu`, `T|shatsu`);
+///   single capital that does not compose with the next key (`M|saizu`, `T|shatsu`,
+///   `X|nitoukou`, `N|nitoukou`);
 ///   right after a single capital that follows an English word, before a particle
 ///   (`TypeA|nohou`); at the end of a lowercase English word of `english` that starts
 ///   with the capital, before a particle (`Github|nipushsuru`); or before a particle where the best conversion of the word's
@@ -142,7 +143,8 @@ pub fn capital_spans(
     for (k, &s) in starts.iter().enumerate() {
         let t = starts.get(k + 1).copied().unwrap_or(b.len());
         let open = open && t == b.len();
-        let lc = run[s..t].to_ascii_lowercase();
+        let typed = &run[s..t];
+        let lc = typed.to_ascii_lowercase();
         // The kana of the Japanese part from `p` up to the next lowercase English word
         // (`english`), when it is not empty, has no capital, and it and the Japanese
         // between the later English words read without leftover letters.
@@ -174,7 +176,10 @@ pub fn capital_spans(
             s + caps
         } else if is_known_word(&lc) {
             t
-        } else if caps == 1 && to_hiragana(&lc).starts_with(|c: char| c.is_ascii_alphabetic()) && rest(1).is_some() {
+        } else if caps == 1
+            && (lc.starts_with("nn") || to_hiragana(typed).starts_with(|c: char| c.is_ascii_alphabetic()))
+            && rest(1).is_some()
+        {
             s + 1
         } else {
             // Cuts before a particle: (cut, the particle alone is left, kana left with
@@ -193,8 +198,8 @@ pub fn capital_spans(
                 Some(1)
             } else if let Some(z) = listed.filter(|&z| cuts.iter().any(|c| c.0 == z)) {
                 Some(z)
-            } else if let Some(words) = word_starts(&kana_of(&lc, open)) {
-                cuts.iter().find(|c| words.contains(&kana_of(&lc[..c.0], false).chars().count())).map(|c| c.0)
+            } else if let Some(words) = word_starts(&kana_of(typed, open)) {
+                cuts.iter().find(|c| words.contains(&kana_of(&typed[..c.0], false).chars().count())).map(|c| c.0)
             } else {
                 cuts.iter().find(|c| c.1).or_else(|| cuts.iter().find(|c| c.2 >= PARTICLE_REST)).map(|c| c.0)
             };

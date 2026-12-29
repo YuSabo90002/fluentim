@@ -34,6 +34,10 @@ fn japanese_starts_after_capitals_and_a_lone_capital() {
     assert_eq!(marked("MsaizunoTshatsu", &none), ["M", "T"]);
     assert_eq!(marked("kyouhaMsaizu", &none), ["M"]);
     assert_eq!(marked("kyouhaA", &none), ["A"]);
+    assert_eq!(marked("Xnitoukousuru", &none), ["X"]);
+    assert_eq!(marked("kyouhaXnitoukousuru", &none), ["X"]);
+    assert_eq!(marked("Xkaratoukousuru", &none), ["X"]);
+    assert_eq!(marked("Nnitoukousuru", &none), ["N"]);
     assert_eq!(marked("PlanBdeiku", &none), ["PlanB"]);
     assert_eq!(marked("TypeAnohou", &none), ["TypeA"]);
 }

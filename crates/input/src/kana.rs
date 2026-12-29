@@ -16,6 +16,12 @@
 //!   output, and its carry plus the rest stay (`n1` -> ん, `1`); with no such part the
 //!   first character is emitted as typed (digits, `'`, letters without a row).
 //!
+//! The case of the keys counts in one place only: a capital that marks an English
+//! letter does not take the consonant of the Japanese after it. After a capital `X`, a
+//! lowercase consonant starts anew (`Xni` -> `x` + に, not んい; `Xkara` -> `x` + から),
+//! and a capital `N` before a lowercase `n` is ん alone, as before other consonants
+//! (`Nni` -> んに, not んい). `xn`, `XN` and `nn` are ん as in the table.
+//!
 //! [`Composer::flush`] resolves the same way, except that a `pending` that only waits
 //! is emitted as typed (`ky`). After a digit key, a 。 or 、 between two digits
 //! becomes `.` or `,` (`5.5`, `1,000`); elsewhere they stay (`5。`).
@@ -114,6 +120,16 @@ fn continues(keys: &str) -> bool {
         .is_some_and(|(input, _)| input.starts_with(keys))
 }
 
+/// Whether the typed `key` starts anew after `pending`, a single key typed as a capital
+/// (module docs).
+fn splits_after_capital(pending: &str, key: char) -> bool {
+    match pending {
+        "x" => key.is_ascii_lowercase() && !"aiueo".contains(key),
+        "n" => key == 'n',
+        _ => false,
+    }
+}
+
 fn is_digit(c: char) -> bool {
     c.is_ascii_digit() || ('０'..='９').contains(&c)
 }
@@ -124,6 +140,8 @@ fn is_digit(c: char) -> bool {
 pub struct Composer {
     kana: String,
     pending: String,
+    /// The first pending key was typed as a capital.
+    capital: bool,
 }
 
 impl Composer {
@@ -133,9 +151,16 @@ impl Composer {
 
     /// Adds one key (lowercased) and composes what it completes.
     pub fn push(&mut self, key: char) {
+        let capital = key.is_ascii_uppercase();
+        if self.capital && splits_after_capital(&self.pending, key) {
+            self.compose(true);
+        }
         let key = key.to_ascii_lowercase();
         self.pending.push(key);
         self.compose(false);
+        if self.pending.len() <= 1 {
+            self.capital = capital && !self.pending.is_empty();
+        }
         if is_digit(key) {
             self.digit_separator();
         }
