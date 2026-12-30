@@ -113,6 +113,7 @@ PR は全部まとめて 1 つにします。
 - **Windows**（VM）：スイッチの保存（CRLF を保つ）、変換中は保存しないこと、欄を離れたときの保存、次の入力への変換の漏れがないこと、暗いテーマ、終了を確かめた。
 - **Ubuntu 24.04・Fedora 43**：deb と rpm を新しいイメージに入れ、Xvfb と配布先の Mesa（CPU で描く）で窓が開くことを確かめた。`*-check` の中で毎回見る。
 - **NixOS**：overlay とシステムの nixpkgs（glibc 2.44）で作ると、システムの Mesa で窓が開いた。
+- **NixOS（`packages` から直接）**：2026-12-30 に flake の nixpkgs を glibc 2.44 の版へ上げた後、glibc 2.44 の NixOS（Hyprland）で Wayland と X11（XWayland）の両方の窓が開いた。上げる前の版は同じ画面で開かなかった。
 - **Windows の右クリック**：VM の「あ/A」のメニューから開き、終了コード 0 で閉じた（`scripts/vm/settings-check.sh`）。
 - **細い字**：gpui 0.3.0 は、Linux で可変フォント（Noto Sans CJK の VF）を一番細い太さで描く。上流では直っている（zed-industries/gpui の 359 番、0.3.0 より後）。次の版を待つ。
 - **小さな残り**：入力欄を編集してすぐページを替えると、戻ったときに末尾のカンマが欄に残ることがある。保存される値は正しい。
