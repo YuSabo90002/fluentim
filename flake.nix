@@ -1,7 +1,7 @@
 {
   description = "fluentim: implicit-commit Japanese input method (fcitx5 addon on Linux)";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/c4761e97a7a1219b83355ea42658cecc5f6d9b40";
   # The Rust toolchain (nix/rust-toolchain.nix sets the version).
   inputs.fenix = {
     url = "github:nix-community/fenix";
