@@ -1,6 +1,7 @@
 # check-privacy.sh 検査 6 の許可リスト（設定アプリ settings/ の依存のソースの外部コマンド起動・ソケット通信・動的ロードの箇所）。
 # 書き方は privacy-allowlist.tsv と同じ: UTF-8、タブ区切り、列は role crate version path pattern count reason。1 行 1 ファイル 1 パターン。
 # 2026-12-28 に Linux の設定アプリを strace で見た（起動・ページの切り替え・入力と保存）: 開いたソケットは X11 と D-Bus への Unix ソケットだけで、待ち受けと外部コマンドの起動はなかった。
+# 2026-12-30 に zbus 5.19.2・6.11.0 への更新の後でもう一度見た（起動・ページの切り替え・入力と保存）: 開いたソケットは X11 と D-Bus への Unix ソケットだけで、待ち受けと外部コマンドの起動はなかった。
 build	anyhow	1.0.105	build.rs	exec_cmd	2	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
 build	cpufeatures	0.3.2	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
 build	crc32fast	1.5.6	build.rs	exec_cmd	1	ビルド時に build.rs が rustc を起動して版か機能を調べるだけで、実行時のバイナリには入らない
@@ -96,50 +97,55 @@ lib	wgpu-hal	31.0.1	src/auxil/dyn_lib.rs	dlopen	1	DirectX 向け（cfg(dxgi)）�
 lib	wgpu-hal	31.0.1	src/metal/surface.rs	dlopen	1	macOS 向けのファイルで、配る対象ではコンパイルされない
 lib	x11rb	0.13.2	src/rust_connection/stream.rs	socket	7	X11 の接続。普段は Unix ソケットで、TCP は利用者が DISPLAY に別のホストを書いたときだけ
 lib	x11rb	0.13.2	src/xcb_ffi/raw_ffi/ffi.rs	dlopen	1	機能 dl-libxcb のときだけ libxcb を動的に開く。その機能は無効で、libxcb は普通にリンクする
-lib	zbus	5.19.1	src/abstractions/process.rs	exec_cmd	3	子プロセスの共通の部分。使うのは launchd・ibus・unixexec のアドレスのときだけで、普段の D-Bus（Unix ソケット）では届かない
-lib	zbus	5.19.1	src/address/mod.rs	socket	2	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/address/transport/mod.rs	socket	11	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/address/transport/tcp.rs	socket	7	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/blocking/connection/builder.rs	socket	12	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/blocking/connection/mod.rs	socket	5	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/connection/builder.rs	socket	16	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/connection/handshake/mod.rs	socket	3	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/connection/mod.rs	socket	13	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/connection/socket/tcp.rs	socket	9	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/connection/socket/unix.rs	socket	12	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	5.19.1	src/win32.rs	socket	5	Windows 向けのファイル。zbus を組み込むのは Linux だけなのでコンパイルされない
-lib	zbus	6.9.0	src/address/mod.rs	socket	4	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/address/transport/ibus.rs	exec_cmd	1	機能 ibus のときだけの部分で、その機能は無効なのでコンパイルされない
-lib	zbus	6.9.0	src/address/transport/launchd.rs	exec_cmd	1	macOS 向けのファイルで、配る対象ではコンパイルされない
-lib	zbus	6.9.0	src/address/transport/unixexec.rs	exec_cmd	1	機能 unixexec のときだけの部分で、その機能は無効なのでコンパイルされない
-lib	zbus	6.9.0	src/connection/builder.rs	socket	17	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/connection/handover.rs	socket	141	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/connection/handshake/mod.rs	socket	6	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/connection/names/tests.rs	socket	2	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
-lib	zbus	6.9.0	src/connection/p2p_tests.rs	socket	4	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
-lib	zbus	6.9.0	src/connection/socket_write.rs	socket	9	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/connection/test_utils.rs	socket	5	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
-lib	zbus	6.9.0	src/fdo/credentials.rs	socket	7	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/runtime/io/connect.rs	socket	5	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/runtime/io/mod.rs	socket	5	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/runtime/io/tcp.rs	socket	1	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/runtime/io/tests.rs	socket	41	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
-lib	zbus	6.9.0	src/runtime/io_source.rs	socket	2	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/runtime/tests.rs	exec_cmd	1	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
-lib	zbus	6.9.0	src/runtime/tests.rs	socket	2	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
-lib	zbus	6.9.0	src/runtime/tokio_rt.rs	exec_cmd	1	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
-lib	zbus	6.9.0	src/runtime/tokio_rt.rs	socket	21	tokio で動かすときの部分で、機能 tokio は無効（既定の実行時を使う）
-lib	zbus	6.9.0	src/runtime/zruntime.rs	socket	2	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zbus	6.9.0	src/win32.rs	socket	2	Windows 向けのファイル。zbus を組み込むのは Linux だけなのでコンパイルされない
-lib	zocket	0.2.2	src/connect/mod.rs	socket	9	zbus の下で D-Bus の手元のソケットにつなぐ部分と、相手の確かめ（とそのテスト）
-lib	zocket	0.2.2	src/connect/windows.rs	socket	6	Windows 向けのファイル。zocket を組み込むのは Linux だけなのでコンパイルされない
-lib	zocket	0.2.2	src/peer.rs	socket	4	zbus の下で D-Bus の手元のソケットにつなぐ部分と、相手の確かめ（とそのテスト）
-lib	zruntime	0.2.5	src/net/connect.rs	socket	7	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zruntime	0.2.5	src/net/mod.rs	socket	3	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zruntime	0.2.5	src/net/tcp.rs	socket	38	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zruntime	0.2.5	src/net/udp.rs	socket	14	UDP の型。機能 udp は無効なのでコンパイルされない
-lib	zruntime	0.2.5	src/net/unix.rs	socket	58	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
-lib	zruntime	0.2.5	src/poll/windows.rs	socket	6	Windows 向けのファイル。zruntime を組み込むのは Linux だけなのでコンパイルされない
-lib	zruntime	0.2.5	src/process/mod.rs	exec_cmd	1	子プロセスを起動する型。使うのは zbus の launchd・ibus・unixexec のアドレスのときだけ
-lib	zruntime	0.2.5	src/reactor.rs	socket	6	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	5.19.2	src/abstractions/process.rs	exec_cmd	3	子プロセスの共通の部分。使うのは launchd・ibus・unixexec のアドレスのときだけで、普段の D-Bus（Unix ソケット）では届かない
+lib	zbus	5.19.2	src/address/mod.rs	socket	2	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/address/transport/mod.rs	socket	11	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/address/transport/tcp.rs	socket	7	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/blocking/connection/builder.rs	socket	12	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/blocking/connection/mod.rs	socket	5	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/connection/builder.rs	socket	16	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/connection/handshake/mod.rs	socket	3	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/connection/mod.rs	socket	13	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/connection/socket/command.rs	exec_cmd	1	その crate 自身のテスト（#[cfg(test)]、cat を起動する）だけの箇所で、アプリには入らない
+lib	zbus	5.19.2	src/connection/socket/tcp.rs	socket	9	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/connection/socket/unix.rs	socket	12	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	5.19.2	src/connection/socket_reader.rs	socket	8	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	5.19.2	src/win32.rs	socket	5	Windows 向けのファイル。zbus を組み込むのは Linux だけなのでコンパイルされない
+lib	zbus	6.11.0	src/address/mod.rs	socket	4	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.11.0	src/address/transport/ibus.rs	exec_cmd	1	機能 ibus のときだけの部分で、その機能は無効なのでコンパイルされない
+lib	zbus	6.11.0	src/address/transport/launchd.rs	exec_cmd	1	macOS 向けのファイルで、配る対象ではコンパイルされない
+lib	zbus	6.11.0	src/address/transport/unixexec.rs	exec_cmd	1	機能 unixexec のときだけの部分で、その機能は無効なのでコンパイルされない
+lib	zbus	6.11.0	src/connection/builder.rs	socket	17	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.11.0	src/connection/handover/mod.rs	socket	143	機能 handover のときだけの部分（接続を別のプロセスに引き継ぐ）で、その機能は無効なのでコンパイルされない
+lib	zbus	6.11.0	src/connection/handshake/mod.rs	socket	9	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.11.0	src/connection/names/tests.rs	socket	2	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.11.0	src/connection/p2p_tests.rs	socket	8	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.11.0	src/connection/socket_reader.rs	socket	3	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.11.0	src/connection/socket_write.rs	socket	9	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.11.0	src/connection/test_utils.rs	socket	5	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.11.0	src/fdo/credentials.rs	socket	7	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.11.0	src/runtime/io/connect.rs	socket	5	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.11.0	src/runtime/io/mod.rs	socket	5	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.11.0	src/runtime/io/tcp.rs	socket	1	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.11.0	src/runtime/io/tests.rs	socket	42	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.11.0	src/runtime/io_source.rs	socket	2	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.11.0	src/runtime/tests.rs	exec_cmd	1	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.11.0	src/runtime/tests.rs	socket	2	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.11.0	src/runtime/tokio_rt.rs	exec_cmd	1	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
+lib	zbus	6.11.0	src/runtime/tokio_rt.rs	socket	21	tokio で動かすときの部分で、機能 tokio は無効（既定の実行時を使う）
+lib	zbus	6.11.0	src/runtime/zruntime.rs	socket	2	D-Bus（デスクトップポータル・画面の読み上げ・通知）の接続とその型・テスト。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zbus	6.11.0	src/win32.rs	socket	2	Windows 向けのファイル。zbus を組み込むのは Linux だけなのでコンパイルされない
+lib	zocket	0.3.0	src/connect/mod.rs	socket	4	zbus の下で D-Bus のソケットにつなぐ部分の型と入り口。普段は手元の Unix ソケットで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zocket	0.3.0	src/connect/posix.rs	socket	2	上の connect/mod.rs が使う libc の socket と connect の呼び出し（0.2.2 では mod.rs にあった）。つなぐ先は D-Bus のアドレスだけ
+lib	zocket	0.3.0	src/connect/windows.rs	socket	5	Windows 向けのファイル。zocket を組み込むのは Linux だけなのでコンパイルされない
+lib	zocket	0.3.0	src/peer.rs	socket	4	zbus の下で D-Bus の手元のソケットにつなぐ部分と、相手の確かめ（とそのテスト）
+lib	zruntime	0.3.1	src/net/connect.rs	socket	7	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zruntime	0.3.1	src/net/mod.rs	socket	3	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zruntime	0.3.1	src/net/tcp/mod.rs	socket	38	zbus の実行時の TCP の型（0.2.5 では net/tcp.rs）。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ。名前を引いてつなぐ connect_host は zbus から呼ばれない
+lib	zruntime	0.3.1	src/net/tcp/split.rs	socket	13	TCP の型を読む側と書く側に分ける型。新しい接続は作らず、zbus からも使われない
+lib	zruntime	0.3.1	src/net/udp.rs	socket	14	UDP の型。機能 udp は無効なのでコンパイルされない
+lib	zruntime	0.3.1	src/net/unix.rs	socket	58	zbus の実行時のソケットの型。使うのは D-Bus の接続だけで、TCP は利用者が D-Bus のアドレスに tcp: を書いたときだけ
+lib	zruntime	0.3.1	src/poll/windows.rs	socket	6	Windows 向けのファイル。zruntime を組み込むのは Linux だけなのでコンパイルされない
+lib	zruntime	0.3.1	src/process/mod.rs	exec_cmd	1	子プロセスを起動する型。使うのは zbus の launchd・ibus・unixexec のアドレスのときだけ
+lib	zruntime	0.3.1	src/reactor.rs	socket	6	その crate 自身のテスト（#[cfg(test)]）だけの箇所で、アプリには入らない
 proc-macro	windows-implement	0.60.2	src/tests.rs	exec_cmd	1	windows-implement 自身のテストが rustfmt を起動するだけで、ビルドで使う手続きマクロにも実行時のバイナリにも入らない

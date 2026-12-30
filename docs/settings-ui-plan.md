@@ -124,7 +124,7 @@ PR は全部まとめて 1 つにします。
 - **書き込み**：ファイルに書く API は `settings/src/file.rs` の外にない。
 - **通信**：`settings/` のソースに通信・HTTP クライアント・コマンドの起動・環境変数の語がない。開く URL は GitHub のページ 1 つだけ。配る 2 つの対象に組み込まれる crate に HTTP クライアントがない（`Cargo.lock` には載るので、対象ごとの木で見る）。
 - **外から操作する機能**：`gpui-kit` の `driver`（ソケットで操作を受ける）と `gpui` の `hot-reload`（TCP で受けたコードを当てる）などが無効であることを見る。
-- **依存の中の箇所**：142 件を読み、理由を `scripts/privacy-settings-allowlist.tsv` に書いた。`gpui` か `gpui-kit` の版を上げるときは、増えた箇所を読み直す。
+- **依存の中の箇所**：147 件を読み、理由を `scripts/privacy-settings-allowlist.tsv` に書いた。`gpui` か `gpui-kit` の版を上げるときは、増えた箇所を読み直す。
 - **実際の動き**：Linux で `strace` を付けて動かすと、開いたソケットは X11 と D-Bus への Unix ソケットだけで、待ち受けと外部コマンドの起動はなかった。
 
 `crates/settings/` のパスの禁止はそのまま残します（設定アプリは `settings/` に置いたので当たりません）。
