@@ -158,7 +158,7 @@ notice() {
 notice mitsume-engine.txt "Apache License" "Version 2.0, January 2004"
 notice mitsume-v1-nano.txt "mitsume-v1-nano" "Apache-2.0" "unmodified" "english.dat" "sizumita/mitsume-v1-dataset"
 notice mitsume-single-kanji.txt "Mozc" "Redistribution and use in source and binary forms" "Neither the name of Google Inc."
-notice mitsume-signs.txt "Unicode" "UNICODE LICENSE V3"
+notice mitsume-signs.txt "Unicode" "UNICODE LICENSE V3" "Mozc" "Neither the name of Google Inc."
 notice ggml.txt "MIT License" "The ggml authors"
 notice dictionary-oss.txt "Mitsume's lexicon" "IPAdic is licensed as follows"
 notice sudachidict.txt "Mitsume's lexicon" "Apache License"

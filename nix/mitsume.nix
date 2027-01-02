@@ -23,12 +23,12 @@
 }:
 
 let
-  # mitsume-engine `main` at 2026-12-14; its third_party/ggml submodule is
+  # mitsume-engine `main` at 2027-01-01; its third_party/ggml submodule is
   # ggml-org/ggml 4b326040f9303c302abf1ab9703261be2286b167 (recorded by this
   # commit). The same hash is the importCargoLock output hash of the git
   # dependency (fetchgit with submodules, the same tree).
-  engineRev = "2eb502377e1b4fcb04fdd3fa20f801dca2b86772";
-  engineHash = "sha256-J583I5ILcNW1xN3nMGOXXx8NddazJam09f8FnLY78UM=";
+  engineRev = "07084fafe6afe64b7d0ac4af793977c7281d8c94";
+  engineHash = "sha256-TafgVn+PxFAc9ZoygzliYQwnZRlbNYZFBurq5NjKa3o=";
   engineUrl = "https://github.com/sizumita/mitsume-engine";
 
   modelRepo = "sizumita/mitsume-v1-nano";

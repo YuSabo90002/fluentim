@@ -85,7 +85,7 @@ fluentim で日本語を打つときの操作をまとめた手引きです。�
 日本語の中に英単語をそのまま打てます。切り替えのキーはありません。
 
 - ローマ字として読み切れない単語（`test`・`KeyBoard`・`is` など）の後で `Space` を押すと、その左の日本語を確定してから英単語を流し、後ろに半角の空白を付けます。
-- 空白なしで日本語と続けても書き分けます。`kyouhatest` は「今日はtest」、`googletokeiyakusuru` は「Googleと契約する」、`githubnipushsuru` は「GitHubにpushする」になります。英単語の場所は、変換モデルに付いている英単語の一覧（`english.dat`）で決めます。
+- 空白なしで日本語と続けても書き分けます。`kyouhatest` は「今日はtest」、`googletokeiyakusuru` は「Googleと契約する」、`githubnipushsuru` は「GitHubにpushする」になります。英単語の場所は、変換モデルに付いている英単語の一覧（`english.dat`）と、変換モデルで決めます。
 - 英単語の大文字小文字：
   - 全部小文字で打つと、一覧の書き方で流します（`google` → `Google`、`iphone` → `iPhone`）。一覧の書き方は、よく出てくる書き方の順です。そのため、ふつうの語も頭が大文字になることがあります（`meeting` → `Meeting`）。
   - 大文字を 1 つでも含めて打つと、打ったとおりに流します（`KeyBoard`、`Github`）。

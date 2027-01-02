@@ -111,7 +111,9 @@ const TABLE: &[(&str, &[&str])] = &[
     ("googletokeiyakusuru", &["Google"]),
     ("githubnipushsuru", &["GitHub", "push"]),
     ("takahashi", &[]),
-    ("tokyonisumu", &[]),
+    ("toukyounisumu", &[]),
+    // Not the spelling of 東京 (`toukyou`): the English word, as `tokyoha` was before.
+    ("tokyonisumu", &["TOKYO"]),
 ];
 
 /// Every row of [`TABLE`] flushes its English words and nothing else in letters.

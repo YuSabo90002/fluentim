@@ -30,7 +30,7 @@
 # nm failing, a missing file) is a failure, never a pass.
 set -uo pipefail
 
-PINNED_REV=2eb502377e1b4fcb04fdd3fa20f801dca2b86772
+PINNED_REV=07084fafe6afe64b7d0ac4af793977c7281d8c94
 PINNED_SOURCE="git+https://github.com/sizumita/mitsume-engine?rev=$PINNED_REV#$PINNED_REV"
 
 if [ "$#" -ne 1 ]; then
