@@ -80,17 +80,17 @@ fluentim は [sweet-ime](https://github.com/frost-1256/sweet-ime)（MIT）のソ
 
 2026-12-16 の憲章の訂正で、固定版の mitsume-engine（ggml を含む）を IME に組み込んでいます（それまでは評価だけで使っていました）。
 
-- エンジン: <https://github.com/sizumita/mitsume-engine>、rev `2eb502377e1b4fcb04fdd3fa20f801dca2b86772`（mitsume-core と mitsume-ggml。`fluentim.so` に静的に組み込み）。ライセンス: Apache-2.0。`share/fluentim/licenses/mitsume-engine.txt` に入れています。
+- エンジン: <https://github.com/sizumita/mitsume-engine>、rev `07084fafe6afe64b7d0ac4af793977c7281d8c94`（mitsume-core と mitsume-ggml。`fluentim.so` に静的に組み込み）。ライセンス: Apache-2.0。`share/fluentim/licenses/mitsume-engine.txt` に入れています。
 - モデル: <https://huggingface.co/sizumita/mitsume-v1-nano>、rev `439969321d08f1a198bb0ce77cb933d98b35bd3f`。ライセンス: Apache-2.0。english.dat を含む 5 つのファイルを変更せずに `share/fluentim/mitsume-v1-nano/` に入れています。出典と扱いを `share/fluentim/licenses/mitsume-v1-nano.txt` に書いています。
 - エンジンに入っている単漢字の表（Mozc の `single_kanji.tsv` から）: BSD-3-Clause（Google Inc.）。`share/fluentim/licenses/mitsume-single-kanji.txt` に入れています。
-- エンジンに入っている記号の表（Unicode のデータから）: Unicode License v3。`share/fluentim/licenses/mitsume-signs.txt` に入れています。
+- エンジンに入っている記号の表（Unicode のデータと、Mozc の記号・絵文字の読みから）: Unicode License v3 と BSD-3-Clause（Google Inc.）。`share/fluentim/licenses/mitsume-signs.txt` に入れています。
 - ggml: <https://github.com/ggml-org/ggml>（mitsume-engine の `third_party/ggml`、`4b326040f9303c302abf1ab9703261be2286b167`）。ライセンス: MIT（The ggml authors）。`share/fluentim/licenses/ggml.txt` に入れています。
 
 ### english.dat（Mitsume の英語ファイル）
 
 - 取得元: 上のモデルと同じ rev の `english.dat`（SHA-256 `53247a324f0baeb0da71999aabc991f364fc407209b1587fc9ab28263114e7e3`）。変更せずに入れています。ライセンス: Apache-2.0（モデルと同じ）。リポジトリには入れていません。
 - 中身: 英単語と、文章に出てきた回数、書き方（`github` → `GitHub`）。ほかに、英語とローマ字の綴りの統計があります。語と回数は、mitsume-v1-nano の作者がモデルの学習用の文章（`sizumita/mitsume-v1-dataset`）から数えたものです。
-- 使い方: 英単語の後に空白なしで日本語が続くとき、英単語の場所と書き方を決めるのに使います（固定版のエンジンの公開の `open_keys`。[english-mixing-plan.md](docs/english-mixing-plan.md)）。漢字への変換には使いません。
+- 使い方: 英単語の後に空白なしで日本語が続くとき、英単語の場所と書き方を決めるのに使います（固定版のエンジンの公開の `convert_keys`。[english-mixing-plan.md](docs/english-mixing-plan.md)）。漢字への変換には使いません。
 
 ### Mozc OSS 辞書
 

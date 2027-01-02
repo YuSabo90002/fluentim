@@ -1,15 +1,15 @@
 //! `keys::KeysFinder`: English segments of a letter run from the pinned
-//! engine's `open_keys` and the bundle's `english.dat` (docs/english-mixing-plan.md,
-//! owner rulings 2026-12-26 「1a、2b」 and 「1」), and the input machine with it.
+//! engine's `convert_keys` and the bundle's `english.dat` (docs/english-mixing-plan.md,
+//! owner rulings 2026-12-26 「1a、2b」 and 「1」; issue #52), and the input machine with it.
 //!
 //! Needs `FLUENTIM_TEST_MITSUME_IME` (the installed bundle with the bundle's own
 //! `english.dat`, `$(nix build .#fluentim --no-link --print-out-paths)/share/fluentim/mitsume-v1-nano`).
-//! The `spans` tests need no model.
+//! The `spans` and `chunks` tests need no model.
 
 use std::sync::{Arc, OnceLock};
 
 use fluentim_input::{EnglishFinder, EnglishSpan, InputMachine, Key};
-use fluentim_mitsume::keys::{KeysFinder, spans};
+use fluentim_mitsume::keys::{KeysFinder, chunks, spans};
 use fluentim_rule::RuleConfig;
 
 fn finder() -> Arc<KeysFinder> {
@@ -48,6 +48,40 @@ fn spans_refuse_a_japanese_part_with_leftover_letters() {
 #[test]
 fn spans_allow_unfinished_romaji_at_the_end() {
     assert_eq!(spans("googletok", "Googleとk"), Some(vec![sp(0, 6, "Google")]));
+}
+
+/// The chunks cover the keys in order and hold the input machine's own kana.
+#[test]
+fn chunks_are_the_input_machines_composition() {
+    let cut = |keys: &str| chunks(keys).into_iter().map(|c| (keys[c.start..c.end].to_string(), c.kana)).collect::<Vec<_>>();
+    let pairs = |v: &[(&str, &str)]| v.iter().map(|&(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
+    assert_eq!(cut("kittenda"), pairs(&[("ki", "き"), ("t", "っ"), ("te", "て"), ("n", "ん"), ("da", "だ")]));
+    assert_eq!(cut("xnya"), pairs(&[("xn", "ん"), ("ya", "や")]));
+    for keys in ["githubnipushsuru", "matchakan", "serverniaccesssuru", "nn", "ky", "a1-b", "sonnna"] {
+        let c = chunks(keys);
+        let mut end = 0;
+        for x in &c {
+            assert!(x.start == end && x.end > x.start && !x.kana.is_empty(), "{keys}: {c:?}");
+            end = x.end;
+        }
+        assert_eq!(end, keys.len(), "{keys}");
+        let kana: String = c.iter().map(|x| x.kana.as_str()).collect();
+        assert_eq!(kana, fluentim_input::kana::to_hiragana(keys), "{keys}");
+    }
+}
+
+/// Words the conversion without the character LM missed or cut short (`disc`, `mes`),
+/// written as `english.dat` lists them first.
+#[test]
+fn finder_finds_words_the_character_lm_tells() {
+    let f = finder();
+    assert_eq!(f.find("youtubedemiru"), Some(vec![sp(0, 7, "YouTube")]));
+    assert_eq!(f.find("kyouhadiscorddehanasu"), Some(vec![sp(6, 13, "Discord")]));
+    for (run, word) in [("messagedekakunin", "message"), ("commitsitekudasai", "commit"), ("reviewwoonegaishimasu", "review")] {
+        let got = f.find(run).expect(run);
+        assert_eq!(got.iter().map(|s| (s.start, s.end)).collect::<Vec<_>>(), vec![(0, word.len())], "{run}");
+    }
+    assert_eq!(f.find("raishuunomeetingdehappyousuru"), Some(vec![sp(9, 16, "Meeting")]));
 }
 
 #[test]

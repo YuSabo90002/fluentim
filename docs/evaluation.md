@@ -877,9 +877,9 @@ Mitsume の部品は `nix/mitsume.nix` が、コミットとハッシュを固�
 
 | 部品 | 出典 | 固定したもの | ライセンス |
 |------|------|--------------|------------|
-| mitsume-engine | <https://github.com/sizumita/mitsume-engine> | コミット `2eb502377e1b4fcb04fdd3fa20f801dca2b86772` | Apache-2.0 |
+| mitsume-engine | <https://github.com/sizumita/mitsume-engine> | コミット `07084fafe6afe64b7d0ac4af793977c7281d8c94` | Apache-2.0 |
 | エンジンに組み込まれた Mozc の表 `single_kanji.tsv` | mitsume-engine の中 | 同じコミット | BSD-3-Clause（Mozc） |
-| エンジンに組み込まれた Unicode の表 `signs.tsv`・`emoji_versions.tsv` | mitsume-engine の中 | 同じコミット | Unicode License v3 |
+| エンジンに組み込まれた記号の表 `signs.tsv`・`emoji_versions.tsv`（Unicode のデータと Mozc の読みから） | mitsume-engine の中 | 同じコミット | Unicode License v3 と BSD-3-Clause（Mozc） |
 | ggml | <https://github.com/ggml-org/ggml>（mitsume-engine の `third_party/ggml` のサブモジュール） | コミット `4b326040f9303c302abf1ab9703261be2286b167` | MIT |
 | mitsume-v1-nano の重み（`config.json`・`vocab.json`・`model.safetensors`） | <https://huggingface.co/sizumita/mitsume-v1-nano> | リビジョン `439969321d08f1a198bb0ce77cb933d98b35bd3f`、ファイルごとの SHA-256 | Apache-2.0 |
 | `lexicon.dict` | 同じリビジョン。中身は Mozc OSS の辞書と SudachiDict（Apache-2.0）から | 同じ | Mozc OSS の辞書の条件と Apache-2.0 |
